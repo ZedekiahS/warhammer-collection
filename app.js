@@ -676,7 +676,7 @@ function armyPage(){
 // Models the player owns. Each entry is one unit configuration (same shape as a roster row) held n times.
 const ownKey=storagePrefix+'liber-cn-owned-v1'
 let owned=[],ownError=false,ownOpen=-1,ownRemoved=null
-const ownFind={q:'',fac:''}
+const ownFind={q:'',fac:Object.hasOwn(factions,prefs.ownFac)?prefs.ownFac:''}
 try{
  const raw=JSON.parse(localStorage.getItem(ownKey)||'[]')
  if(!Array.isArray(raw)||raw.some(r=>byID[r?.id]?.kind!=='单位'||!(r.n>0)||!r.count))throw Error()
@@ -870,7 +870,7 @@ function handle6(ev){
   else a.dets[ds.dfac].fac=v
   redraw6();return
  }
- if(k==='ownq'||k==='ownfac'){ownFind[k==='ownq'?'q':'fac']=v;$('ownhit').innerHTML=ownHits();return}
+ if(k==='ownq'||k==='ownfac'){ownFind[k==='ownq'?'q':'fac']=v;if(k==='ownfac'){prefs.ownFac=v;persist()}$('ownhit').innerHTML=ownHits();return}
  const box=el.closest('[data-own]')
  if(box)return ownEdit(el,box,isChange)
  const edit=el.closest('[data-code]')
