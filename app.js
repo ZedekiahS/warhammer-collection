@@ -672,7 +672,7 @@ function armyPage(){
   ${d.rows.map((r,j)=>rosterRow(r,i,j)).join('')||`<div class="empty6">${btn6('pick:'+i,'选择第一个单位','plus','solid6')} ${btn6('ownpick:'+i,'从收藏挑选','units')} ${btn6('favpick:'+i,'从星标挑选','star')}</div>`}</section>`
  }).join('')}
  <div class="tools6">${field('增设分队',`<select id="newDet6">${selectChart(7,false)}</select>`)}${btn6('det','加入分队','plus')}</div>
- <p class="hint6">◆ 为优选位数。军表、收藏、星标及个人照片保存在此浏览器本机。导出为中文文本，不包含照片。</p></div>`
+ <p class="hint6">◆ 为优选位数。军表、收藏、星标及个人照片保存在此浏览器本机。「导出军表」生成当前军表的中文文本，不包含照片。</p>${backupBox()}</div>`
 }
 // Models the player owns. Each entry is one unit configuration (same shape as a roster row) held n times.
 const ownKey=storagePrefix+'liber-cn-owned-v1'
@@ -732,11 +732,12 @@ function ownedPage(){
  ${ownError?'<p class="warn6">本地保存不可用，本次修改在关闭页面后会丢失。</p>':''}
  <div class="tools6"><input id="ownq" type="search" placeholder="查找要添加的单位，中英文均可" aria-label="查找要添加的单位" value="${esc(ownFind.q)}">${field('派系',`<select id="ownfac">${facOpts(ownFind.fac,'选择派系')}</select>`)}${link6('army','我的军队','flag')}${link6('build','建军','plus')}</div>
  <div id="ownhit">${ownHits()}</div><div id="ownlist">${ownList()}</div>
- <p class="hint6">分数按单位基础分与所选换装累计，不含优选增益等军表内的调整。收藏保存在此浏览器本机。</p></div>`
+ <p class="hint6">分数按单位基础分与所选换装累计，不含优选增益等军表内的调整。收藏保存在此浏览器本机。</p>${backupBox()}</div>`
 }
 function redrawOwn(){
  keepOwn();drawNav()
  $('ownsum').innerHTML=ownMeter();$('ownhit').innerHTML=ownHits();$('ownlist').innerHTML=ownList()
+ if(incoming)$('backup6').outerHTML=backupBox()
 }
 function ownAction(act,i,b){
  const r=owned[i]
@@ -806,16 +807,130 @@ function download6(){
   }
  }
  parts.push('','核对提示',...warnings(),'请另核对换装互斥、分队资格和军书例外。')
+ saveFile((a.name.replace(/[\\/:*?"<>|]/g,'_')||'我的军队')+'.txt','\uFEFF'+parts.join('\r\n'),'text/plain')
+}
+function saveFile(name,text,type){
  const link=document.createElement('a')
- link.download=(a.name.replace(/[\\/:*?"<>|]/g,'_')||'我的军队')+'.txt'
- link.href=URL.createObjectURL(new Blob(['\uFEFF'+parts.join('\r\n')],{type:'text/plain;charset=utf-8'}))
+ link.download=name
+ link.href=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'}))
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),6000)
+}
+// Backup of the collection and every army list. Saved rows only hold positions in the current data, so the file
+// also names each unit, chart and wargear choice. Import matches by name and reports whatever it cannot place.
+const backupApp='liber-cn-hh3-backup'
+let incoming=null,beforeImport=null
+const unitName=e=>[e.en,e.fac,e.t],sameUnit=(e,n)=>e?.kind==='单位'&&e.fac===n[1]&&(e.en===n[0]||e.t===n[2])
+const chartName=t=>[t.en,t.i,t.typ,t.fac||'',t.cn],sameChart=(t,n)=>!!t&&chartName(t).slice(0,4).every((v,i)=>v===n[i])
+const gearText=r=>lines6(r).map(l=>l.v.name+'×'+l.n).join('、')
+const hasRows=a=>a.dets.some(d=>d.rows.length)
+const rowKey=r=>JSON.stringify([r.id,r.fac,r.adj,r.note,r.prime,r.extra,Object.entries(r.count).sort()])
+const armyKey=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.limit,a.fac,a.side,a.dets.map(d=>[d.k,d.fac,d.rows.map(rowKey)])])
+function exportBackup(){
+ const dets=armies.lists.flatMap(a=>a.dets),withGear=r=>({...r,gear:gearText(r)}),now=new Date()
+ const day=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
+ saveFile('军团档案馆备份-'+day+'.json',JSON.stringify({
+  app:backupApp,version:1,at:now.toISOString(),
+  units:Object.fromEntries([...owned,...dets.flatMap(d=>d.rows)].map(r=>[r.id,unitName(byID[r.id])])),
+  charts:Object.fromEntries(dets.map(d=>[d.k,chartName(charts[d.k])])),
+  owned:owned.map(withGear),
+  armies:{active:armies.active,lists:armies.lists.map(a=>({...a,dets:a.dets.map(d=>({...d,rows:d.rows.map(withGear)}))}))}
+ },null,1),'application/json')
+}
+function parseBackup(data){
+ const lost=new Set(),lostCharts=new Set(),changed=new Set()
+ const int=(v,min,max)=>Math.min(max,Math.max(min,Math.trunc(+v||0))),facOf=f=>Object.hasOwn(factions,f)?f:''
+ const row=r=>{
+  const n=data.units[r.id],e=sameUnit(byID[r.id],n)?byID[r.id]:cards.find(c=>sameUnit(c,n))
+  if(!e){lost.add(String(n[2]));return null}
+  const count={},groups=choices6.get(e.id)
+  for(const [k,v] of Object.entries(r.count)){
+   const [i,j]=k.split('-').map(Number)
+   if(groups[i]?.items[j]&&v>0)count[i+'-'+j]=int(v,1,999)
+  }
+  const out={id:e.id,adj:int(r.adj,-9999,9999),count,note:String(r.note||'').slice(0,420),prime:String(r.prime||''),extra:Object.hasOwn(roles,r.extra)?r.extra:''}
+  if(gearText(out)!==r.gear)changed.add(e.t)
+  return out
+ }
+ const ownRows=data.owned.map(r=>{
+  const out=row(r)
+  if(!out)return null
+  const fac=byID[out.id].fac
+  return {...out,fac:fac!=='Common'?fac:isLegion(r.fac)?facOf(r.fac):'',n:int(r.n,1,9999)}
+ }).filter(Boolean)
+ const lists=data.armies.lists.map(a=>{
+  const dets=a.dets.map(d=>{
+   const n=data.charts[d.k]
+   let k=sameChart(charts[d.k],n)?Number(d.k):charts.findIndex(t=>sameChart(t,n))
+   if(k<0){lostCharts.add(String(n[4]));k=0}
+   return {k,fac:facOf(d.fac),rows:d.rows.map(row).filter(Boolean)}
+  })
+  if(!dets.length)throw Error('empty army')
+  return {name:String(a.name||'未命名军队').slice(0,54),limit:int(a.limit,1,999999),fac:facOf(a.fac),side:['忠诚派','叛乱派'].includes(a.side)?a.side:'',dets,at:int(a.at,0,dets.length-1)}
+ })
+ if(!lists.length)throw Error('no army')
+ const at=new Date(data.at)
+ return {owned:ownRows,armies:{active:int(data.armies.active,0,lists.length-1),lists},at:isNaN(at)?'时间未知':at.toLocaleString('zh-CN'),lost:[...lost],lostCharts:[...lostCharts],changed:[...changed]}
+}
+async function readBackup(f){
+ if(!f)return
+ incoming=null
+ try{
+  const data=JSON.parse(await f.text())
+  if(data?.app!==backupApp)showNotice('这不是军团档案馆的备份文件')
+  else if(data.version!==1)showNotice('备份来自更新的版本，请先更新网页')
+  else incoming={...parseBackup(data),file:f.name}
+ }catch{showNotice('备份文件无法读取或内容不完整，没有导入任何内容')}
+ if($('backup6'))$('backup6').outerHTML=backupBox()
+}
+function backupBox(){
+ const about=(rows,lists)=>{const s=ownSum(rows);return `收藏 ${num6(s.squads)} 队、${num6(s.models)} 个模型，军表 ${lists.length} 份`}
+ const b=incoming,blank=!owned.length&&!armies.lists.some(hasRows)&&!ownError&&!saveError
+ const warn=(list,s)=>list.length?`<p class="warn6">${s}${esc(list.join('、'))}</p>`:''
+ return `<section id="backup6">${header('备份')}`+(b?`<p>${esc(b.file)}　·　${esc(b.at)}</p>
+ <p>备份内容：${about(b.owned,b.armies.lists)}<br>现有内容：${about(owned,armies.lists)}</p>
+ ${warn(b.lost,'当前资料里没有这些单位，将跳过：')}${warn(b.lostCharts,'当前资料里没有这些编制，将改为「'+esc(charts[0].cn)+'」：')}${warn(b.changed,'这些单位的换装选项与备份时不同，导入后请核对：')}
+ <div class="tools6">${blank?btn6('importall','导入','download','solid6'):btn6('importall','替换现有内容','download')+btn6('importadd','合并到现有内容','plus')}${btn6('importcancel','取消','close')}</div>
+ ${blank?'':'<p class="hint6">替换会清空现有的收藏和军表。合并会保留现有内容，配置相同的收藏取较多的队数，相同的军表和空军表不重复添加。</p>'}`
+ :`<div class="tools6">${btn6('backup','导出备份','download')}${btn6('restore','导入备份','file')}${beforeImport?btn6('importundo','撤销导入','back'):''}<input hidden type="file" id="backupFile" accept=".json,application/json"></div>
+ <p class="hint6">备份包含全部收藏和全部军表，不含星标和照片。${beforeImport?'撤销会回到导入前的状态，导入后所做的修改也会一并撤销。':'清除浏览器数据或更换设备前，请先导出一份。'}</p>`)+'</section>'
+}
+function applyBackup(merge){
+ const {owned:rows,armies:next}=incoming
+ beforeImport=structuredClone({owned,armies})
+ if(merge){
+  for(const r of rows){
+   const same=owned.find(o=>rowKey(o)===rowKey(r))
+   if(same)same.n=Math.max(same.n,r.n)
+   else owned.push(r)
+  }
+  const have=new Set(armies.lists.map(armyKey)),add=next.lists.filter(a=>hasRows(a)&&!have.has(armyKey(a)))
+  if(add.length&&armies.lists.length===1&&armyKey(armies.lists[0])===armyKey(blankArmy(1)))armies={active:0,lists:[]}
+  for(const a of add){
+   if(armies.lists.some(o=>o.name===a.name))a.name+='（导入）'
+   armies.lists.push(a)
+  }
+ }else{owned=rows;armies=next;ownError=saveError=false}
+ afterImport(merge?'已合并备份内容':'已导入备份')
+}
+function afterImport(done){
+ incoming=null;opened='';recentRemove=null;ownOpen=-1;ownRemoved=null;filter6.fac=force().fac
+ keep();keepOwn();drawNav()
+ $('main').innerHTML=current==='owned'?ownedPage():armyPage()
+ showNotice(ownError||saveError?done+'，但无法保存到浏览器，关闭页面后会丢失':done)
+}
+function backupAction(act){
+ if(act==='backup')return exportBackup()
+ if(act==='restore')return $('backupFile').click()
+ if(act==='importcancel'){incoming=null;$('backup6').outerHTML=backupBox();return}
+ if(act==='importundo'){({owned,armies}=beforeImport);beforeImport=null;return afterImport('已恢复到导入前')}
+ applyBackup(act==='importadd')
 }
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-run]')
  if(!b)return
  const [act,s,j]=b.dataset.run.split(':'),i=Number(s),a=force(),d=a.dets[i]
  if(act.startsWith('own')&&act!=='ownpick')return ownAction(act,i,b)
+ if(act==='backup'||act==='restore'||act.startsWith('import'))return backupAction(act)
  if(act==='add'||act==='deploy'){
   const src=act==='deploy'?owned[i]:null,e=byID[src?src.id:i],fac=src?.fac||e.fac
   if(!a.fac&&current==='build'&&filter6.fac&&inArmy(e,filter6.fac)&&a.at===0&&!a.dets[0].rows.length&&![10,11].includes(group6(e)))a.fac=filter6.fac
@@ -850,6 +965,7 @@ function setCount(el,r,edit,isChange){
 }
 function handle6(ev){
  const el=ev.target,ds=el.dataset,k=el.id,v=el.value,a=force(),isChange=ev.type==='change'
+ if(k==='backupFile'){if(isChange)readBackup(el.files[0]);return}
  if(el.type==='file'&&ds.photo6){if(isChange)addPicture(el.files[0],+ds.photo6);return}
  if(el.tagName==='SELECT'&&!isChange||isChange&&['q6','ownq'].includes(k))return
  if(k==='orgIndex'){location.hash='org/'+v;return}

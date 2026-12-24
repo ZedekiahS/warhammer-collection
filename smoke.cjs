@@ -1,6 +1,7 @@
 // Run with Node.js and Playwright, using the installed Chrome or a bundled Chromium.
 const assert = require('node:assert/strict')
 const {resolve} = require('node:path')
+const {readFileSync} = require('node:fs')
 const {pathToFileURL} = require('node:url')
 const {chromium} = require('playwright')
 
@@ -90,6 +91,47 @@ async function test() {
     await page.goto(url+'#build')
     await page.check('#own6')
     assert.equal(await page.locator('.tile6').count(),2)
+    // Backup: export, replace, undo, merge, renumbered or missing units, and files that must be refused.
+    const saved = ()=>page.evaluate(()=>[storagePrefix+'liber-cn-owned-v1',storagePrefix+'liber-cn-rosters-v1'].map(k=>localStorage.getItem(k)))
+    const pick = (data,name='backup.json')=>page.setInputFiles('#backupFile',{name,mimeType:'application/json',buffer:Buffer.from(typeof data==='string'?data:JSON.stringify(data))})
+    await page.goto(url+'#owned')
+    const before = await saved()
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="backup"]')])
+    assert.match(file.suggestedFilename(),/^军团档案馆备份-\d{4}-\d\d-\d\d\.json$/)
+    const backup = readFileSync(await file.path(),'utf8')
+    await pick(backup)
+    await page.click('[data-run="importadd"]')
+    assert.deepEqual(await saved(),before,'merging a file into the same data changes nothing')
+    await page.evaluate(()=>localStorage.clear())
+    await page.reload()
+    await totals('0 队')
+    await pick(backup)
+    await page.waitForSelector('[data-run="importall"]')
+    assert.equal(await page.locator('[data-run="importadd"]').count(),0)
+    await page.click('[data-run="importall"]')
+    await totals('147 分','3 队')
+    await page.reload()
+    await totals('147 分','3 队')
+    assert.deepEqual((await saved()).map(s=>JSON.parse(s)),before.map(s=>JSON.parse(s)))
+    const moved = JSON.parse(backup)
+    moved.units[1001] = ['Unknown unit','Common','不存在的单位']
+    for (const [a,b] of [[1000,1001],[1001,1000]]) moved.units['x'+a] = moved.units[b]
+    moved.owned = moved.owned.map(r=>({...r,id:'x'+(r.id===1000?1001:1000)}))
+    await pick(moved)
+    assert.match(await page.locator('#backup6').innerText(),/将跳过：不存在的单位/)
+    await page.click('[data-run="importall"]')
+    assert.equal(await page.locator('#ownlist .line6').count(),2,'rows follow the unit name, not its number')
+    await totals('92 分','2 队')
+    await page.click('[data-run="importundo"]')
+    await totals('147 分','3 队')
+    assert.deepEqual((await saved()).map(s=>JSON.parse(s)),before.map(s=>JSON.parse(s)))
+    for (const [data,text] of [['{','无法读取'],['[]','不是军团档案馆的备份'],[{...JSON.parse(backup),version:2},'更新的版本'],[{...JSON.parse(backup),armies:{lists:[]}},'无法读取'],[{...JSON.parse(backup),owned:null},'无法读取']]) {
+      await pick(data)
+      await page.waitForFunction(t=>document.querySelector('#notice').textContent.includes(t),text)
+      assert.equal(await page.locator('[data-run="importall"]').count(),0)
+      await page.evaluate(()=>{document.querySelector('#notice').textContent=''})
+    }
+    assert.deepEqual((await saved()).map(s=>JSON.parse(s)),before.map(s=>JSON.parse(s)))
     for (const width of [1280,360]) {
       await page.setViewportSize({width,height:860})
       for (const route of ['home','owned','stars','army','build','all','org','traits','history','weapons','rules','gear','about','e/1000','e/2000','e/3000','e/4000','e/5000']) {
