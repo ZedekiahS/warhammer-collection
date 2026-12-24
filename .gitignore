@@ -1,0 +1,23 @@
+# Generated pages and local source material
+/dist/
+/work/
+/outputs/
+/media/
+/private/
+*.json
+*.docx
+*.pdf
+*.webp
+*.jpg
+*.jpeg
+*.png
+*.zip
+*.txt
+
+# Machine-local settings and dependencies
+.env*
+__pycache__/
+*.py[cod]
+node_modules/
+.DS_Store
+Thumbs.db
