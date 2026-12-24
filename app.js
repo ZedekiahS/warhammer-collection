@@ -109,7 +109,8 @@ function tip(action,name,svg,cls=''){
 }
 function drawNav(){
  document.documentElement.classList.toggle('day',!!prefs.light)
- $('nav').innerHTML=nav.map(([k,i,n],ind)=>`${ind===6?'<div class="navcap">资料索引</div>':''}<a href="#${k}" class="navlink ${current===k||k==='home'&&legion(current)?'on':''}">${icon(i)}${n}${k==='army'?'<span class="badge">'+allRows().length+'</span>':k==='owned'?'<span class="badge">'+ownSum(owned).squads+'</span>':k==='stars'?'<span class="badge">'+prefs.stars.length+'</span>':''}</a>`).join('')
+ const portal=document.body.dataset.portal
+ $('nav').innerHTML=(portal?`<a href="${esc(portal)}" class="navlink">${icon('back')}全部游戏</a>`:'')+nav.map(([k,i,n],ind)=>`${ind===6?'<div class="navcap">资料索引</div>':''}<a href="#${k}" class="navlink ${current===k||k==='home'&&legion(current)?'on':''}">${icon(i)}${n}${k==='army'?'<span class="badge">'+allRows().length+'</span>':k==='owned'?'<span class="badge">'+ownSum(owned).squads+'</span>':k==='stars'?'<span class="badge">'+prefs.stars.length+'</span>':''}</a>`).join('')
  $('tools').innerHTML=`<button class="navlink" data-do="source">${icon('file')}三版原站 ${icon('external',14)}</button><div class="flex"><a href="#about" class="navlink ${current==='about'?'on':''}">${icon('info')}版本与来源</a>${tip('theme',prefs.light?'深色模式':'浅色模式',prefs.light?'moon':'sun')}</div>`
  $('mobile').innerHTML=tip('menu','切换目录','menu')+'<a href="#home">军团档案馆 · 三版</a>'+tip('find','搜索','search')
 }

@@ -50,9 +50,28 @@ python build.py --data ../work
 
 每次构建都会覆盖 `dist/index.html`。其中包含本次使用的数据和图片。`dist/` 默认由 Git 忽略，请勿公开上传含有未获授权素材的生成文件。
 
+## 其他游戏的查询页
+
+`codex.js` 是一个通用查询页，用来查阅其他游戏的派系、单位、武器和规则，目前不含收藏和建军功能。运行以下命令可以生成首页入口和虚构的演示页，结果放在 `dist/codex/`。
+
+```sh
+python build_codex.py
+```
+
+如已持有有权使用的本地资料，可以指定数据目录。脚本读取其中的 `40k.json`、`kt.json`、`aos.json` 和 `tow.json`，为每个游戏生成一个单文件网页，并在 `index.html` 汇总入口。数据结构见 `codex-demo.js`。
+
+```sh
+python build_codex.py --data ../data --out ../site --hh hh.html --hh-count 554
+python build.py --data ../work --portal index.html
+```
+
+`--hh` 填写同一目录里荷鲁斯之乱页面的文件名，`--hh-count` 是首页显示的单位数。`build.py` 的 `--portal` 会在荷鲁斯之乱页面的菜单里加上返回首页的链接。生成的网页包含完整数据，请勿公开上传未获授权的内容。
+
 ## 浏览器测试
 
 在已有 Node.js、Playwright 和 Chromium 的环境中运行 `node smoke.cjs`。也可在构建演示版后运行 `node smoke.cjs dist/index.html`。如要使用本机安装的 Chrome，请将环境变量 `BROWSER_CHANNEL` 设置为 `chrome`。
+
+运行 `build_codex.py` 后，可以用 `node smoke-codex.cjs` 测试首页入口和通用查询页。
 
 测试覆盖中英文搜索、星标、收藏统计、收藏缺口、增编、换装计分、刷新后的军表、文本导出、桌面及窄屏布局，并检查浏览时是否有意外的网络请求。
 

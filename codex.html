@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<title>战锤档案馆</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="codex.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="insignia" viewBox="0 0 64 60">
+<path fill="currentColor" d="M32 0l3.5 14.5-3.5-1.7-3.5 1.7zM15 6l9 8-5 2zm34 0-4 10-5-2zM18.5 35.5l6 2-8 12zm27 0 2 14-8-12zM28 38l4 1 4-1-4 22z"/>
+<path stroke="currentColor" stroke-width="2.3" fill="none" d="M2.8 26C15 19 21 15.5 32 15.5S49 19 61.2 26C49 33 43 36.5 32 36.5S15 33 2.8 26Z"/>
+<path fill="currentColor" d="M8 26l13-6q-3 6 0 12zm48 0-13-6q3 6 0 12z"/>
+<circle cx="32" cy="26" r="8.5" stroke="currentColor" fill="none" stroke-width="1.8"/>
+<path fill="currentColor" d="M32 19q6 7 0 14-6-7 0-14"/>
+</symbol></defs></svg>
+<div id="scrim" data-do="menu"></div>
+<aside id="rail">
+<a class="brand" href="#home"><svg aria-hidden="true"><use href="#insignia"/></svg><span>战锤档案馆<small>GAME_LABEL</small></span></a>
+<nav aria-label="主导航" id="nav"></nav>
+<div id="tools"></div>
+</aside>
+<div id="mobile"></div>
+<main id="main"></main>
+<dialog id="find" aria-label="搜索">
+<div class="searchrow" id="searchrow"><input id="query" type="text" placeholder="搜索中英文名称、武器或规则…" aria-label="输入关键词" autocomplete="off" maxlength="90"><button class="iconbtn" data-do="closefind" aria-label="关闭搜索" title="关闭搜索">✕</button></div>
+<div class="searchtabs" id="searchtabs"></div>
+<div class="resultlist" id="resultlist"></div>
+</dialog>
+<div id="notice" role="status"></div>
+<script src="codex-demo.js"></script>
+<script src="codex.js"></script>
+</body></html>

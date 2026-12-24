@@ -1,6 +1,7 @@
 """Build a standalone archive from the demo or a trusted, local data directory."""
 import argparse
 import base64
+import html
 import json
 from pathlib import Path
 
@@ -37,13 +38,15 @@ def local_data(folder):
     return "\n".join(assets), ";\n".join(lines)
 
 
-def build(folder=None):
+def build(folder=None, portal=None):
     page = read(ROOT / "index.html")
     if folder:
         media, data = local_data(folder)
         page = page.replace('<body class="demo">', '<body>')
     else:
         media, data = "", read(ROOT / "demo.js")
+    if portal:
+        page = page.replace('<body', f'<body data-portal="{html.escape(portal)}"', 1)
     page = page.replace('<link rel="stylesheet" href="style.css">',
                         "<style>" + read(ROOT / "style.css") + "</style>")
     page = page.replace('<script src="app.js"></script>',
@@ -58,4 +61,6 @@ def build(folder=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, help="Trusted local archive directory")
-    build(parser.parse_args().data)
+    parser.add_argument("--portal", help="Address of the game selection page to link in the menu")
+    options = parser.parse_args()
+    build(options.data, options.portal)
