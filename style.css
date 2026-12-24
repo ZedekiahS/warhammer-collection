@@ -419,3 +419,6 @@ article .fieldnote{font-size:14px;padding:6px 14px;border-left:2px solid var(--b
 .demo .banner{background:radial-gradient(ellipse at 76% 5%,#63523c,transparent 58%),linear-gradient(130deg,#0e1117,#363336)}
 .demo .thumb6{height:90px}
 .demo .thumb6:has(img){height:155px}
+.have6{display:block;color:var(--gold)!important}.qty6{display:flex;align-items:center;gap:10px;margin-top:8px}.qty6 .act6{min-height:32px;min-width:36px;padding:3px 10px}.qty6 .act6:disabled{opacity:.4;cursor:default}.qty6 b{color:var(--gold);font-weight:500;min-width:42px;text-align:center}
+.ownhit6{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.ownhit6 small{display:block}.desk6 .shead .hint6{margin:0}
+@media(max-width:510px){.ownhit6{gap:8px}.ownhit6 .act6{white-space:normal}.desk6 .shead{flex-wrap:wrap}}
