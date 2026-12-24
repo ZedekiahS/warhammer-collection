@@ -15,3 +15,4 @@
 a.game:hover{border-color:var(--gold);color:#fff}.game h2{font-size:clamp(22px,2.6vw,31px)}.game p{color:#d3cec3;margin-top:5px}.game b{font:600 clamp(22px,2.6vw,32px) Georgia,serif;color:#e3c48a;display:block;text-align:right}.game small{color:#c3beb4;display:block;text-align:right}.game.wait{opacity:.55}
 @media(max-width:500px){.codexbanner{min-height:200px}.game{grid-template-columns:1fr auto}.resultlist button>small{max-width:40%}}
 .ruletext li.sub{margin-left:calc(var(--deep)*1.4em);list-style-type:circle}
+@media(max-width:480px){.codexstats table{width:100%}.codexstats th,.codexstats td{padding-inline:1px;font-size:13px}.codexstats th:first-child,.codexstats td:first-child{min-width:70px;max-width:96px;padding-left:7px}.codexstats th:not(:first-child),.codexstats td:not(:first-child){min-width:0}}
