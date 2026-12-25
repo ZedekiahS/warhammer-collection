@@ -33,8 +33,8 @@ const index=[
  ...G.rules.map((r,i)=>({h:'r/'+i,t:r.n,e:r.en,s:r.c,k:'规则'})),
  ...wlist.map((w,i)=>({h:'w/'+i,t:w.n,e:w.en,s:w.u.size+' 个单位使用',k:'武器'}))
 ].map(x=>({...x,q:norm(x.t)+'|'+norm(x.e)}))
-const nav=[['home','home',G.facWord||'派系'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则'],...(G.army?[['army','flag','我的军队'],['owned','box','我的收藏']]:[]),['stars','star','我的星标'],['history','clock','最近查看']].filter(([k])=>k!=='rules'||G.rules.length)
-const names={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',build:'添加单位'}
+const nav=[['home','home',G.facWord||'派系'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则'],...(G.army?[['army','flag',G.army.sizes?'我的军队':'我的小队'],['owned','box','我的收藏']]:[]),['stars','star','我的星标'],['history','clock','最近查看']].filter(([k])=>k!=='rules'||G.rules.length)
+const names={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',build:G.army?.sizes?'添加单位':'添加特工'}
 let page='home',args=[]
 const text=t=>{
  let out='',list=false
@@ -92,7 +92,7 @@ function unit(u){
  const named=(h,ks)=>ks.length?head(h)+rows(ks.filter(Boolean).map(x=>unitRow(x))):''
  return crumbs([f.n,'f/'+f.id],[u.n])+`<div class="inside paper"><div class="readtools"><a href="#f/${f.id}">${icon('back',15)}${esc(f.n)}</a>${link(u.url,'原文')}${star('u/'+u.k,true)}</div>
  <div class="unithead"><div><p class="kicker">${esc(f.n)}　/　${esc(u.r)}${u.leg?'　/　'+esc(G.legWord):''}</p><div class="utitle"><h1>${esc(u.n)}</h1>${cost(u)}</div><div class="enname">${esc(u.en)}</div><div class="tags">${(u.kw||[]).map(k=>`<span>${esc(k)}</span>`).join('')}</div></div></div>
- ${u.buy?`<div class="tools6">${act('take:'+u.k,'加入军队','plus')}${ownBtn(u)}</div>`:''}${stats}${u.note?`<div class="ruletext note6">${text(u.note)}</div>`:''}<article>${(u.wp||[]).filter(t=>t.r.length).length?head('武器')+u.wp.filter(t=>t.r.length).map(grid).join(''):''}
+ ${u.buy?`<div class="tools6">${act('take:'+u.k,'加入'+W.army,'plus')}${ownBtn(u)}</div>`:''}${stats}${u.note?`<div class="ruletext note6">${text(u.note)}</div>`:''}<article>${(u.wp||[]).filter(t=>t.r.length).length?head('武器')+u.wp.filter(t=>t.r.length).map(grid).join(''):''}
  ${items(u.sec)}${(u.li||[]).filter(l=>l.l.length).map(l=>head(l.h)+`<div class="ruletext">${text(l.l.map(x=>l.plain?x:'• '+x).join('\n'))}</div>`).join('')}
  ${(u.pts||[]).length?head('分数')+`<div class="rows">${u.pts.map(p=>`<div class="entryrow prices"><div>${esc(p[0])}</div><b>${esc(p[1])} 分</b></div>`).join('')}</div>`:''}
  ${named(G.leadWord||'可以加入的单位',(u.lead||[]).map(k=>units.get(k)))}${named(G.ledWord||'可以带领本单位的角色',by)}</article><footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`

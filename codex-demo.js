@@ -1,7 +1,8 @@
 // Original test fixtures for the generic reader. No published profiles are bundled.
 // `army` (limits, allies) together with buy/opt/fl/fk on units and `m` on detachments switches on lists and collection:
 //  buy.t  first copy of each price tier; buy.s [size key, label, models, prices per tier, prices as an ally]; buy.b default gear [flat, per model, names]
-//  opt    [{l: line in 换装选项 or t: title, i: [[name, English, points]], m: ['n', max] | ['m', per model] | ['p', models, per block]}]
+//  opt    [{l: line in 换装选项 or t: title, i: [[name, English, points]], m: ['n', max] | ['m', per model] | ['p', models, per block],
+//         u:1 no duplicates, r:1 a choice is required, x:1 each item once per list}]
 //  fl     C character, E epic hero, B battleline, D transport, L leader, S support, M must / N cannot be warlord, U one per army, T titanic
 //  m      dp points, tag, e enhancements [name, English, points, 1 = upgrade, unit keys, extra units it may lead], bl units made battleline, n note
 //  army.sizes  points, dp, enhancements, copies per datasheet (doubled for battleline and transports), solo = dp allowed for a single detachment
@@ -21,3 +22,16 @@ const G={id:'demo',title:'演示战棋',edition:'虚构示例',updated:'2026-12-
   {k:'a3',f:'lamp',n:'灯塔车',en:'Beacon Wagon',r:'载具',o:2,leg:0,fl:'',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[90]]]},pts:[['1 个模型','90']],sec:[],li:[],kw:['载具']},
   {k:'b1',f:'tide',n:'领航员',en:'Pilot',r:'角色',o:0,leg:0,fl:'CS',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[30],[45]]]},pts:[['1 个模型','30'],['援军 · 1 个模型','45']],sec:[],li:[],kw:['步兵'],lead:['a2']}],
  rules:[{c:'通用规则',n:'照明',en:'Illuminate',t:'命中后目标点亮至回合结束。'}]}
+// demo.html?squad shows the same units as a skirmish game: without `sizes`, lists fill the slots of faction.team. See squad.js.
+if(location.search==='?squad'){
+ Object.assign(G,{id:'demo-squad',title:'演示小队',facWord:'队伍',army:{kit:{max:2,uni:'通用装备',own:'派系装备',ploys:['战略计策']}}})
+ for(const u of G.units)Object.assign(u,{r:u.fl.includes('C')?'队长':'特工',pts:[],opt:undefined,buy:{t:[1],s:[['','固定装备',1,[0]]]}})
+ G.units[1].buy.s=[['horn','雾号',1,[0]],['lamp','强光灯',1,[0]]]
+ G.units[2].opt=[{t:'灯色',i:[['红灯','Red'],['绿灯','Green']],m:['n',1],r:1,x:1}]
+ G.rules.push(...[['绳梯','Ladder'],['沙袋','Sandbags'],['提灯','Lantern']].map(([n,en])=>({c:'通用装备',n,en,t:n+'的说明。'})))
+ G.fac[0].sec.push({h:'派系装备',items:[['备用灯芯','Spare wick','重新点亮一盏灯。','']]},{h:'战略计策',items:[['守望','Long watch','本回合更警觉。','']]})
+ const crew=[2,'特工',[['a2',['horn'],1,1],['a2',['lamp'],0,1]]],lamps={t:'强光灯最多 1 盏',n:1,s:[['a2','lamp',1]]}
+ G.fac[0].team={ploy:[1,1],n:['出发前选定一处信标。'],v:[['','只用本队',[[1,'队长',[['a1',0,0,1]]],crew,[1,'特工',[['a2',0,0,1],['a3',0,1,.5]]]],[lamps]],
+  ['ally','借调领航员',[[1,'队长',[['a1',0,0,1]]],crew,[1,'借调',[['b1',0,1,1]]]],[lamps,{t:'带领航员时必须同时带巡灯小队',if:['b1'],need:['a2']}]]]}
+ G.fac[1].team={v:[['','',[[1,'队长',[['b1',0,0,1]]]],[]]]}
+}

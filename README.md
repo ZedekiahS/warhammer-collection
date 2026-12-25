@@ -59,6 +59,7 @@ python build.py --data ../work
 
 - 先选对战规模和派系，再选分队和单位。分数、分队点、强化数量和同名单位上限按所选规模检查，自定义分数只检查总分、与规模无关的限制和盟军上限。
 - 可设置人数、换装、强化、军阀和附属关系，并检查盟军限制。换装之间的互斥需要自行核对。
+- 数据中没有对战规模时，页面改用 `squad.js` 提供的“我的小队”，按名额组队，不计分数：选定队伍后自动加入固定成员，再按编制清单添加特工和选择装备。页面会检查名额、每种特工和武器的上限、必须同时携带的特工，以及装备数量。
 - 收藏可分别登记不同配置，并与军表比较模型数量。军表和收藏保存在浏览器中，可以导出和导入备份。
 
 运行以下命令可以生成首页入口和虚构的演示页，结果放在 `dist/codex/`。
@@ -67,7 +68,7 @@ python build.py --data ../work
 python build_codex.py
 ```
 
-如已持有有权使用的本地资料，可以指定数据目录。脚本读取其中的 `40k.json`、`kt.json`、`aos.json` 和 `tow.json`，为每个游戏生成一个单文件网页，并在 `index.html` 汇总入口。数据结构见 `codex-demo.js`，规模、盟军和分队的限制也由数据提供。
+如已持有有权使用的本地资料，可以指定数据目录。脚本读取其中的 `40k.json`、`kt.json`、`aos.json` 和 `tow.json`，为每个游戏生成一个单文件网页，并在 `index.html` 汇总入口。数据结构见 `codex-demo.js`，规模、盟军、分队和小队编制的限制也由数据提供。
 
 ```sh
 python build_codex.py --data ../data --out ../site --hh hh.html --hh-count 554
@@ -80,7 +81,7 @@ python build.py --data ../work --portal index.html
 
 在已有 Node.js、Playwright 和 Chromium 的环境中运行 `node smoke.cjs`。也可在构建演示版后运行 `node smoke.cjs dist/index.html`。如要使用本机安装的 Chrome，请将环境变量 `BROWSER_CHANNEL` 设置为 `chrome`。
 
-运行 `build_codex.py` 后，可以用 `node smoke-codex.cjs` 测试首页入口、通用查询页，以及其中的军表、收藏和备份。
+运行 `build_codex.py` 后，可以用 `node smoke-codex.cjs` 测试首页入口、通用查询页，以及其中的军表、小队、收藏和备份。在演示页网址后加上 `?squad`，可以查看按名额组队的示例。
 
 测试覆盖中英文搜索、星标、收藏统计、收藏缺口、增编、换装计分、刷新后的军表、文本导出、备份与导入、桌面及窄屏布局，并检查浏览时是否有意外的网络请求。
 

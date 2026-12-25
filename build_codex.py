@@ -31,8 +31,10 @@ def page(data, label, accent, script=None):
         script = "const G=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{script}</script>")
     shell = shell.replace('<script src="codex.js"></script>', f"<script>{read('codex.js')}</script>")
-    muster = f"<script>{read('muster.js')}</script>" if data is None or "army" in data else ""
-    return shell.replace('<script src="muster.js"></script>', muster)
+    for name in ("squad.js", "muster.js"):
+        script = f"<script>{read(name)}</script>" if data is None or "army" in data else ""
+        shell = shell.replace(f'<script src="{name}"></script>', script)
+    return shell
 
 
 def portal(stats):

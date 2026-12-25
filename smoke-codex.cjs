@@ -130,6 +130,75 @@ async function muster(page) {
   await page.waitForSelector('#rows6')
 }
 
+// The same page without battle sizes: slots, shared limits, equipment and variants.
+async function squad(page) {
+  const url = page.url().split(/[?#]/)[0]+'?squad'
+  const text = s=>page.locator(s).innerText()
+  const checks = async want=>assert.deepEqual(await page.locator('#check6 > details:first-child p').allTextContents(), want)
+  await page.goto(url+'#army')
+  await page.selectOption('[data-army="fac"]', 'lamp')
+  assert.equal(await page.locator('#rows6 .line6').count(), 1) // the fixed leader joins at once
+  await checks(['特工（2 个名额）：还差 2 个名额。', '特工（1 个名额）：还差 1 个名额。'])
+  assert.match(await text('#check6'), /出发前选定一处信标/)
+  await page.click('a.solid6[href="#build"]')
+  for (const k of ['a2', 'a2', 'a3', 'a3']) await page.click(`[data-run="add:${k}"]`)
+  await page.click('a.solid6[href="#army"]')
+  await page.waitForSelector('#rows6')
+  // The second squad got the other loadout; two half slots fill one, but the wagon is limited to one copy.
+  await checks(['灯塔车 有 2 名，上限 1 名。', '灯塔车 还没有选择灯色。'])
+  await page.locator('#rows6 [data-run^="remove:"], #rows6 .line6:last-child [data-run^="edit:"]').last().click()
+  await page.click('[data-run^="remove:"]')
+  await page.locator('#rows6 .line6:last-child [data-run^="edit:"]').click()
+  await page.locator('.bundle6 summary').click()
+  await page.fill('[data-gear="0:Red"]', '1')
+  await checks([])
+  assert.match(await text('#meter6'), /4[\s\S]*名特工[\s\S]*4\/4[\s\S]*0\/2/)
+  // A shared limit, then a ploy that takes a slot, then too much equipment.
+  await page.locator('#rows6 [data-run^="edit:"]').nth(1).click()
+  await page.selectOption('[data-set="s"]', 'lamp')
+  await checks(['强光灯最多 1 盏，现有 2。'])
+  await page.selectOption('[data-set="s"]', 'horn')
+  await page.locator('[data-army="det"]').nth(1).selectOption('Long watch')
+  await checks(['特工（2 个名额）：超出 1 个名额。'])
+  await page.click('[data-run="undet:Long watch"]')
+  for (const x of ['Ladder', 'Sandbags', 'Spare wick']) await page.locator('[data-army="det"]').first().selectOption(x)
+  await checks(['装备选了 3 项，上限 2 项。'])
+  await page.click('[data-run="undet:Sandbags"]')
+  await page.reload()
+  await page.waitForSelector('#rows6')
+  await checks([])
+  let [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="text"]')])
+  const list = await readFile(await file.path(), 'utf8')
+  for (const x of ['4 名特工', '装备：绳梯、备用灯芯', '- 巡灯小队：雾号', '- 灯塔车：红灯', '- 提灯人：信号枪']) assert.ok(list.includes(x), x)
+  assert.ok(!/分\b|undefined/.test(list), list)
+  // Another variant has other slots; units from outside it are reported.
+  await page.selectOption('[data-army="size"]', 'ally')
+  await checks(['借调：还差 1 个名额。', '灯塔车 不在当前的编制清单中。'].map(x=>x.replace('借调', '领航员')))
+  await page.goto(url+'#u/b1')
+  await page.click('[data-run="take:b1"]')
+  await page.click('[data-run="own:b1"]')
+  await page.click('#nav a[href="#owned"]')
+  assert.equal(await text('#ownsum'), '1 个模型')
+  assert.ok(!/ 分/.test(await text('#ownlist')))
+  await page.click('#nav a[href="#army"]')
+  await page.waitForSelector('#lack6')
+  await checks(['灯塔车 不在当前的编制清单中。'])
+  // Changing the team replaces the operatives and can be undone; the backup restores everything.
+  await page.selectOption('[data-army="fac"]', 'tide')
+  assert.equal(await page.locator('#rows6 .line6').count(), 1)
+  await page.click('[data-run="undo"]')
+  assert.equal(await page.locator('#rows6 .line6').count(), 5)
+  const state = ()=>page.evaluate(()=>[armyKey, ownKey].map(k=>localStorage.getItem(k)))
+  const before = await state()
+  ;[file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="backup"]')])
+  await page.evaluate(()=>localStorage.clear())
+  await page.reload()
+  await page.setInputFiles('#backupFile', await file.path())
+  await page.click('[data-run="importall"]')
+  assert.deepEqual(await state(), before)
+  await page.goto(url.replace('?squad', ''))
+}
+
 async function test() {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
   try {
@@ -175,11 +244,12 @@ async function test() {
     await page.fill('#facq','战线')
     assert.equal(await page.locator('.entryrow:visible').count(), 1)
     await muster(page)
+    await squad(page)
     await page.click('#nav a[href="index.html"]')
     await page.waitForSelector('.game')
     for (const width of [1280, 390]) {
       await page.setViewportSize({width, height:800})
-      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about', '#army', '#build', '#owned']) {
+      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about', '#army', '#build', '#owned', '?squad#army', '?squad#build']) {
         await page.goto(pathToFileURL(resolve(process.argv[2] || 'dist/codex', 'demo.html')).href+hash)
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${width} ${hash} overflows`)
       }
