@@ -18,9 +18,52 @@ def read(path):
     return path.read_text(encoding="utf-8-sig")
 
 
+def attach_roster(data, roster):
+    """Join by verified positions. Saved armies reference positions, not display names."""
+    units, tabs = data["units3"], data["org"]["tabs"]
+    if (roster["version"] != 1 or len(roster["profiles"]) != len(units)
+            or len(roster["tabs"]) != len(tabs)):
+        raise ValueError("roster6.json 与单位卡或编制表版本不匹配")
+    for i, (unit, profile) in enumerate(zip(units, roster["profiles"])):
+        if any(unit[k] != profile[k] for k in ("key", "fac", "role", "en")):
+            raise ValueError(f"单位卡 {i + 1000} 与换装数据顺序不一致")
+        groups = profile["groups"]
+        keys = {f"{g}-{j}" for g, group in enumerate(groups)
+                for j in range(len(group["items"]))}
+        for g, group in enumerate(groups):
+            if "table" in group and not 0 <= group["table"] < len(data["armours"]):
+                raise ValueError(f"单位卡 {i + 1000} 第 {g} 组军械表不存在")
+            if any(not 0 <= idx < len(groups) for field in ("when", "unless")
+                   for idx in group.get(field, [])):
+                raise ValueError(f"单位卡 {i + 1000} 第 {g} 组前置组不存在")
+            for item in group["items"]:
+                if "delta" in item and len(item["delta"]) != len(profile["base"]):
+                    raise ValueError(f"单位卡 {i + 1000} 第 {g} 组模型数量维度不符")
+                for obj in (group, item, item.get("arm", {})):
+                    for field in ("needs", "excludes", "remaining", "availableAfter", "with", "without"):
+                        if not keys.issuperset(obj.get(field, [])):
+                            raise ValueError(f"单位卡 {i + 1000} 第 {g} 组引用不存在的选项 {field}")
+        unit["roster"] = profile
+    for i, (tab, rules) in enumerate(zip(tabs, roster["tabs"])):
+        if any(tab[k] != rules[k] for k in ("i", "en", "typ")):
+            raise ValueError(f"编制表 {i} 与规则数据顺序不一致")
+        for key in ("only", "army", "by", "lords", "smith", "ride"):
+            if key in tab and key not in rules:
+                raise ValueError(f"编制表 {i} 缺少结构化字段 {key}")
+        tab.update(rules)
+    by_code = {r["code"]: r for r in data["commonRules"]}
+    expected = {r["code"] for r in data["commonRules"] if r["cat"] in ("专属优选", "骑士阶级")}
+    if {entry["code"] for entry in roster["advantages"]} != expected:
+        raise ValueError("优选增益或骑士阶级与规则卡不匹配")
+    for entry in roster["advantages"]:
+        by_code[entry["code"]]["prime"] = entry["rule"]
+    data["org"]["policy"] = roster["policy"]
+
+
 def local_data(folder):
     data = {key: json.loads(read(folder / f"{stem}.json"))
             for key, stem in SOURCES.items()}
+    attach_roster(data, json.loads(read(folder / "roster6.json")))
     # The application uses numeric media keys for the cover and legion plates.
     ids = {264, 277, 143, 166, 185, 207, 235, 251, 267, 283, 294, *range(901, 910)}
     for unit in data["units3"]:

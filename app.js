@@ -390,8 +390,17 @@ const btn6=(id,s,ic='',cls='')=>`<button class="act6 ${cls}" data-run="${esc(id)
 const link6=(id,s,ic='',cls='')=>`<a class="act6 ${cls}" href="#${id}">${ic?icon(ic,16):''}${esc(s)}</a>`
 const inArmy=(e,fac)=>!fac||e.fac===fac||e.fac==='Common'&&[...foes,...allies].includes(fac)
 const facOpts=(selected,blank='全部派系')=>opt6('',blank,selected)+Object.entries(factions).map(([k,v])=>opt6(k,v,selected)).join('')
-const group6=e=>!e?0:e.aux?org.groups.indexOf(factions[e.fac]):1
+const policy=org.policy
+const hasTag=(e,t)=>e.roster.tags.includes(t)
+const group6=e=>e?.roster.book??0
 const orgId=fac=>group6(cards.find(e=>e.fac===fac))
+const armyChoices=a=>Object.entries(policy.choices||{}).filter(([k,s])=>
+ (s.primary!=null?a.dets[0].k===s.primary:a.dets.some(d=>chartIndex(d).i===s.book||orgId(d.fac||a.fac)===s.book||d.rows.some(r=>group6(byID[r.id])===s.book)))&&
+ (!s.requires||a.dets.some(d=>d.rows.some(r=>hasTag(byID[r.id],s.requires)))||a[k]))
+const choiceSpec=s=>s.sameAs?policy.choices[s.sameAs]:s
+const cultOf=r=>byID[r.id].roster.cult||r.cult
+const heretic6=r=>hasTag(byID[r.id],'heterodox')||r.heterodox==='yes'
+const reserved6=e=>Object.values(policy.bonuses).find(b=>b.reserved&&hasTag(e,b.reserved))?.reserved
 const chartText=t=>`<div class="slots6">${Object.keys(t.slots).map(k=>`<span>${roles[k]} ×${t.slots[k]}${t.primes[k]?'<b> ◆'+t.primes[k]+'</b>':''}</span>`).join('')}</div>`
 const further6={5:'骑士阶级',2:'民兵起源',3:'辅助军教义',7:'机械神术',9:'以太领域'}
 function orgMore(i){
@@ -474,127 +483,60 @@ function favorites(){
  const arr=prefs.stars.map(i=>byID[i]).filter(Boolean),units=arr.filter(e=>e.kind==='单位'),rest=arr.filter(e=>e.kind!=='单位')
  return bar('stars')+`<div class="inside catalog desk6"><h1>我的星标</h1><div class="tools6">${link6('army','我的军表','flag')}${field('加入当前军表 · '+force().name,`<select id="at6">${detOpts(force().at)}</select>`)}</div>${units.length?header('星标单位')+'<div class="tiles6">'+units.map(unitCard).join('')+'</div>':''}${rest.length?header('武器与规则')+asrows(rest,true):''}${!arr.length?`<div class="empty">${icon('star',32)}点击单位或规则旁的星标，即可在这里快速查阅。${link6('all','浏览全部单位','units')}</div>`:''}</div>`
 }
+// Group and item indices are also the persisted keys of a collection or roster.
 function groups6(e){
- const out=[]
- const item=(name,s,note='')=>({name,v:Number(s?.match(/[+-]?\d+/)?.[0]||0),unknown:!s,note})
- for(const h of e.extra){
-  let m=h.match(/最多增编 (\d+) × (.+?)（每个 \+(\d+) 分）/)
-  if(m)out.push({h:'增编 · '+m[2]+'（最多 '+m[1]+'）',cap:+m[1],grow:true,items:[item(m[2],m[3])]})
-  else if(h.includes('驯兽师可带'))out.push({h,items:['獒犬','猫科兽','凯门鳄','猛禽'].map((n,j)=>item(n,['10','10','15','8'][j]))})
-  else if(/免费|[+]?\d+ 分/.test(h))out.push({h,cap:/\/ 模型/.test(h)?0:1,items:[item(h,h.match(/\+?(\d+) 分/)?.[1]||'免费')]})
- }
- e.opts.forEach((o,oi)=>{
-  const h=o[0][0]
-  if(h==='无')return
-  const items=o.slice(1).flatMap(([n,c])=>{
-   const t=acards.find(a=>n.includes('「'+a.cn+'表」'))
-   return t?t.items.map(x=>item(x.cn,x.cost,x.note)):[item(n,c||(/免费/.test(h)?'免费':''))]
-  })
-  if(!items.length){
-   const tables=e.arm.map(i=>acards[i]).filter(a=>h.includes('「'+a.cn+'表」'))
-   if(h.includes('「机械神术仪式表」')&&acards[30])tables.push(acards[30])
-   if(tables.length){
-    for(const m of h.matchAll(/([\u4e00-\u9fff]+)[ （]*(免费|\+\d+ 分)/g)){
-     const name=m[1].split(/换为|换成|、|或从/).at(-1)
-     if(name&&!name.endsWith('项'))items.push(item(name,m[2]))
-    }
-    for(const a of tables)for(const x of a.items)items.push(item(x.cn,h.includes('免表列费用')?'免费':x.cost,x.note))
-   }else items.push(item(h,h.match(/[+-]\d+ 分|免费/)?.[0]))
-  }
-  let cap=+(h.match(/(?:至多|最多|须选|选)\s*(\d+)/)?.[1]||0)
-  if(!cap&&!/任意|每|所有|全队|均可|各可|分别|和.或|任何|全部|至多|多名|每件|不限|两件/.test(h))cap=1
-  if(/(?:每|任意|所有|各可|全部|全队|每名|每个|任何|均可)/.test(h)&&!/^至多/.test(h))cap=0
-  if(/和.或|分别换/.test(h))cap=0
-  if(/至多选 2|须从下列选 2|必须选 2/.test(h))cap=2
-  if(/已把.*的模型可选/.test(h))cap=0
-  if(/每件|每名|每个模型|每 \d+ 个模型|任意|各可/.test(h))cap=0
-  if(/^至多 \d+ 名/.test(h))cap=+h.match(/\d+/)[0]
-  if(h.includes('任意数量'))cap=0
-  if(/任选一项|选一项/.test(h)&&!h.includes('任意模型'))cap=1
-  out.push({h,items,cap,tag:e.optionTags?.[oi],paired:h.includes('套成对武器'),must:h.includes('须')&&!/若|如果/.test(h)})
- })
- if(!isDemo&&(e.fac==='Thousand Sons'||e.fac==='Common')&&!/独一无二|载具|自动机/.test(e.cnType.join(' '))){
-  out.push({h:'千子专用 · 普罗斯佩罗秘法（已有者不能再选）',ts:true,tag:'prosperine-arcana',leg:'Thousand Sons',cap:1,items:psyMap.theprosperinearcana.split('|').map(x=>item(findRule(x).cn,'10'))})
- }
- // Legion armouries and upgrades (`add` tables: see README). They come last, so that the choices of saved lists keep their places.
- if(!e.cnType.join().includes('独一无二'))for(const a of acards.filter(a=>a.add)){
-  const loan=acards.some(b=>b.add&&b.fac===e.fac)&&rcards.some(x=>x.prime?.lure&&x.prime.fac===a.fac)
-  if(e.fac!=='Common'&&e.fac!==a.fac&&!loan)continue
-  const items=a.items.filter(x=>e.cnType.some((_,i)=>fits6(x,e,i))&&(!x.from||mayHold(e,out,x.from.split('|')))).map(x=>({...item(x.cn,x.price?.[e.en]!=null?'+'+x.price[e.en]:x.cost,x.note),arm:x,leg:x.fac||a.fac}))
-  if(items.length)out.push({h:a.cn,arm:a,leg:a.fac,cap:a.cap||0,solo:!out.some(g=>g.grow)&&/^1 [^,，、]+$/.test(e.cnComp),items})
- }
- return out
+ return e.roster.groups.map(g=>g.table==null?g:{...g,arm:acards[g.table]})
 }
-// Whether an armoury item is open to the models of type line `i` of a unit
-const fits6=(x,e,i)=>{
- const [name,type]=e.types[i].includes(': ')?e.types[i].split(': '):[e.en,'']
- return (!x.sub||new RegExp(x.sub).test(e.cnType[i].split(': ').at(-1)))&&(!x.body||new RegExp(x.body).test(name))&&(!x.on||new RegExp(x.on).test(e.en+' / '+(type||e.types[i])))&&(!x.role||e.role===x.role)
-}
-// Weapons a piece of text names, as [name, number]. Of 'A → B' and '将 A 换为 B' it is B.
-const arms6=s=>s.split(/→|换为/).at(-1).replace(/ ?\+\d+ 分.*$/,'').replace(/（.*?）/g,'').split(/和|、|，/).map(x=>x.trim().match(/^(\d*) ?(对?)(.*)$/)).map(m=>[(m[2]?'成对':'')+m[3].replace('一对','成对'),+m[1]||1])
-const armsOf=(s,from)=>arms6(s).reduce((n,[w,k])=>n+(from.includes(w)?k:0),0)
-const mayHold=(e,groups,from)=>e.gear.some(([,ws])=>ws.some(w=>armsOf(w[1],from)))||groups.some(g=>!g.arm&&g.items.some(v=>armsOf(v.name,from)))
 const choices6=new Map(cards.map(e=>[e.id,groups6(e)]))
 const groupsFor=r=>choices6.get(r.id)
 function lines6(r){
  const ls=[]
  groupsFor(r).forEach((g,i)=>g.items.forEach((v,j)=>{
   const n=r.count[i+'-'+j]||0
-  if(n)ls.push({i,j,g,n,v,sub:v.v*n})
+  if(n)ls.push({i,j,code:i+'-'+j,g,n,v,sub:v.v*n})
  }))
  return ls
 }
-// How many models of each type line the unit has, after growth and replacements
+// One count per model type, including growth and replacements in the chosen loadout.
 function bodies(r){
- const e=byID[r.id],names=e.cnType.map(t=>t.includes(': ')?t.split(': ')[0]:''),n=names.map(()=>0)
- const comp=[...e.cnComp.matchAll(/(?:^|[,，、]\s*)(\d+) ([^,，、*]+)/g)].map(m=>[m[2].trim(),+m[1]])
- const at=s=>{const i=names.indexOf(s);return i<0?Math.min(Math.max(comp.findIndex(x=>x[0]===s),0),n.length-1):i}
- for(const [s,k] of comp)n[at(s)]+=k
- for(const l of lines6(r)){
-  if(l.g.grow){n[at(l.v.name)]+=l.n;continue}
-  const m=e.extra.includes(l.g.h)&&l.g.h.match(/^(?:.*?将 \d+ 名(.+?))?可?替换为 ?(?:\d+ )?(.+?)(?:\u3000| ?\+|（免费）)/)
-  if(m){n[at(m[2])]+=l.n;n[m[1]?at(m[1]):0]-=l.n}
- }
+ const n=[...byID[r.id].roster.base]
+ for(const {v,n:qty} of lines6(r))v.delta?.forEach((delta,i)=>n[i]+=delta*qty)
  return n
 }
-// How many of the weapons `from` the models that fit have at hand to exchange. Options that leave open what was given up, or by whom, take none away.
+const nModels=r=>bodies(r).reduce((a,b)=>a+b,0)
 function held(r,ok,from){
- const e=byID[r.id],names=e.cnType.map(t=>t.split(': ')[0]),n=bodies(r),all=names.every((_,i)=>ok(i))
- let sum=0
- for(const [who,ws] of e.gear)for(const w of ws)n.forEach((k,i)=>{if(ok(i)&&(!who||who===names[i]))sum+=k*armsOf(w[1],from)})
- for(const l of lines6(r)){
-  if(l.g.arm)continue
-  sum+=armsOf(l.v.name,from)*l.n
-  const off=(l.g.h.match(/将([^换]*)换为/)?.[1]||l.g.h.match(/的((?:两|每)件[^换]*)可替换为/)?.[1]||'').replace(/^中|每件/g,'').replace('两件','2 ').replace(' 件','')
-  if(all&&off&&!off.includes('或'))sum-=armsOf(off,from)*l.n
- }
- return Math.max(0,sum)
+ const n=bodies(r),stock=byID[r.id].roster.stock,all=n.every((_,i)=>ok(i))
+ const sum=items=>from.reduce((s,k)=>s+(items?.[k]||0),0)
+ let have=n.reduce((s,m,i)=>s+(ok(i)?m*sum(stock[i]):0),0)
+ for(const {v,n:qty} of lines6(r))have+=qty*(sum(v.gives)-(all?sum(v.takes):0))
+ return Math.max(0,have)
 }
 // Why the armoury choice `l` does not suit the unit or the army
 function misfit(l,r,d){
- const e=byID[r.id],x=l.v.arm,leg=legOf(r,d),rows=allRows(),mine=lines6(r).filter(o=>o.v.arm),named=s=>lines6(r).some(o=>new RegExp(s).test(o.v.name)),ok=o=>i=>fits6(o.v.arm,e,i),sum=xs=>xs.reduce((s,o)=>s+o.n*(o.v.arm.uses||1),0)
+ const e=byID[r.id],x=l.v.arm,leg=legOf(r,d),rows=allRows(),mine=lines6(r).filter(o=>o.v.arm),named=ids=>ids.some(k=>r.count[k]),ok=o=>i=>o.v.arm.models.includes(i),sum=xs=>xs.reduce((s,o)=>s+o.n*(o.v.arm.uses||1),0)
  const models=bodies(r).reduce((s,k,i)=>s+(ok(l)(i)?k:0),0),out=[]
  if(l.v.leg&&leg&&leg!==l.v.leg)out.push('限'+factions[l.v.leg])
- if(x.side&&(force().side&&force().side!==x.side||e.cnTraits.some(t=>/^(忠诚|叛乱)派$/.test(t)&&t!==x.side)))out.push('限'+x.side)
+ if(x.side&&(force().side&&force().side!==x.side||e.roster.side&&e.roster.side!==x.side))out.push('限'+x.side)
  if(x.main&&chartIndex(d).typ!=='主力')out.push('只能用在主力分队')
- if(x.army&&!rows.some(o=>new RegExp(x.army[0]).test(byID[o.id].en)))out.push('须军中有'+x.army[1])
+ if(x.army&&!rows.some(o=>x.army[0].includes(o.id)))out.push('须军中有'+x.army[1])
  if(x.with&&!named(x.with)||x.without&&named(x.without))out.push(x.say)
  if(!x.from){if(l.n>models)out.push('选了 '+l.n+' 份，合适的模型只有 '+models+' 个');return out}
- const src=x.from.split('|'),pack=Math.max(1,...e.gear.flatMap(([,ws])=>ws.map(w=>armsOf(w[1],src)))),have=Math.min(held(r,ok(l),src),models*pack)
- if(sum([l])>have)return [...out,'选了 '+sum([l])+' 件，可换下的'+src.join('、')+'只有 '+have+' 件']
+ const src=x.from,pack=x.pack,label=keys=>keys.map(k=>e.roster.weapons[k]).join('、'),have=Math.min(held(r,ok(l),src),models*pack)
+ if(sum([l])>have)return [...out,'选了 '+sum([l])+' 件，可换下的'+label(src)+'只有 '+have+' 件']
  // Several choices may draw on the same weapons
  const near=mine.filter(o=>o.i===l.i&&o.j===l.j),from=new Set(src)
- for(const m of near)for(const o of mine)if(!near.includes(o)&&o.v.arm.from?.split('|').some(s=>from.has(s))){near.push(o);o.v.arm.from.split('|').forEach(s=>from.add(s))}
+ for(const m of near)for(const o of mine)if(!near.includes(o)&&o.v.arm.from?.some(s=>from.has(s))){near.push(o);o.v.arm.from.forEach(s=>from.add(s))}
  const total=held(r,i=>near.some(o=>ok(o)(i)),[...from])
- if(sum(near)>total&&near.every(o=>o.i>l.i||o.i===l.i&&o.j>=l.j))out.push('与'+near.slice(1).map(o=>o.v.name).join('、')+'共换 '+sum(near)+' 件，可换下的'+[...from].join('、')+'只有 '+total+' 件')
+ if(sum(near)>total&&near.every(o=>o.i>l.i||o.i===l.i&&o.j>=l.j))out.push('与'+near.slice(1).map(o=>o.v.name).join('、')+'共换 '+sum(near)+' 件，可换下的'+label([...from])+'只有 '+total+' 件')
  return out
 }
-const nModels=r=>[...byID[r.id].cnComp.matchAll(/(?:^|[,，、]\s*)(\d+) /g)].reduce((s,m)=>s+Number(m[1]),0)+lines6(r).filter(l=>l.g.grow).reduce((s,l)=>s+l.n,0)
-// Prime advantages of the books. `prime` says who may take one and what it brings: see README.
-const boons=new Map(rcards.filter(x=>x.cat==='专属优选').map(x=>[x.t,x.prime||{}]))
-const boonOf=r=>boons.get(r.prime)||{}
+// Standard advantages and those from the books share the same rule format.
+const boons=new Map(),ranks6=new Map()
+for(const {prime} of rcards)if(prime)(prime.rank?ranks6:boons).set(prime.key,prime)
+const bonus6=p=>boons.get(p)||ranks6.get(p)||(Object.hasOwn(policy.bonuses,p)?policy.bonuses[p]:{})
+const boonOf=r=>bonus6(r.prime)
 // Positions an advantage may add to this detachment, of which one is chosen
-const adds6=p=>p==='后勤优势'?Object.keys(roles).filter(k=>!['High Command','Command','Warlord','Lords of War','Fortification'].includes(k)):boons.get(p)?.add||[]
+const adds6=p=>bonus6(p).add||[]
 const open6=(p,t)=>adds6(p).filter(k=>t.fixed==null||k===t.fixed)
 const pickOf=r=>boonOf(r).pick?.find(x=>x[0]===r.extra)
 const prime6=r=>r.prime+(pickOf(r)?' · '+r.extra+(pickOf(r)[1]?' '+sign6(pickOf(r)[1]):''):roles[r.extra]?' · '+roles[r.extra]:'')
@@ -621,7 +563,7 @@ function sit(r,d,k){
  for(const l of lines6(r))if(l.i===to.i)delete r.count[l.i+'-'+l.j]
  r.count[to.i+'-'+to.j]=1
 }
-const roleOf=(r,d)=>{const k=byID[r.id].role;return seated(r,d)||(r.prime==='特别委任'&&k==='High Command'?'Command':k)}
+const roleOf=(r,d)=>{const k=byID[r.id].role,b=boonOf(r);return seated(r,d)||(b.as&&b.role===k?b.as:k)}
 // A primarch's rule may turn every troop position of the primary detachment into a prime one, or let positions change role (`sire` of the rule: see README).
 const sires=new Map(rcards.filter(x=>x.sire).map(x=>[x.en,x]))
 const sireOf=d=>chartIndex(d).typ==='主力'?allRows().flatMap(rulesOf).map(n=>sires.get(n)).find(x=>x?.sire.fac===factionOf(d)):null
@@ -636,7 +578,7 @@ function sired(d){
   return rulesOf(r).some(id=>rules?.includes(id))||!!tag&&lines6(r).some(l=>l.g.tag===tag||l.v.arm?.tag===tag)
  }
  const n=rows.filter(fits).length
- return n>=4&&(!s.every||n===rows.length)&&Object.entries(s.min||{}).every(([en,m])=>count(en)>=m)?s:null
+ return n>=policy.sireMinimum&&(!s.every||n===rows.length)&&Object.entries(s.min||{}).every(([en,m])=>count(en)>=m)?s:null
 }
 // What the rule still asks for: where prime positions are short, or (`over`) the role it may change others into
 function sireHint(d,k,over){
@@ -652,14 +594,14 @@ function slotsOf(d){
   const k=roleOf(r,d);used[k]=(used[k]||0)+1
   if(r.prime)primes[k]=(primes[k]||0)+1
   if(adds6(r.prime).includes(r.extra))more(r.extra,1)
-  if(r.prime==='教团特工')more('Support',1)
-  if(r.prime==='刺客特工')more('Support',3)
+  for(const [role,n] of Object.entries(boonOf(r).grantSlots||{}))more(role,n)
  }
  // `n` positions that several roles share, besides those a role has of its `own`: what is taken counts first, the rest is open to each of them
  const t=chartIndex(d),share=(ks,n,own={})=>{const take=k=>Math.max(0,(used[k]||0)-(own[k]||0)),free=Math.max(0,n-ks.reduce((s,k)=>s+take(k),0));for(const k of ks){const m=Math.min(take(k),n);n-=m;if(m+free||used[k]||slots[k])slots[k]=(own[k]||0)+m+free}}
- if(t.plus)share(t.plus.to,t.plus.per.length?d.rows.filter(r=>t.plus.per.includes(roleOf(r,d))).length:allRows().filter(r=>!typesOf(byID[r.id]).some(x=>/^载具/.test(x))).length)
+ if(t.plus)share(t.plus.to,t.plus.per.length?d.rows.filter(r=>t.plus.per.includes(roleOf(r,d))).length:allRows().filter(r=>!hasTag(byID[r.id],'vehicle')).length)
  for(const [k,from] of Object.entries(t.swap?.[factionOf(d)]||{}))share([from,k],slots[from])
  const best={...t.primes},kept={},s=sired(d)
+ if(t.typ==='战争之王'&&policy.freeRankHouse&&force().house===policy.freeRankHouse&&orgId(factionOf(d))===policy.books.knights)best['Lords of War']=slots['Lords of War']
  if(s?.swap){
   // Changed positions take only the units named; `left` counts the role's own positions still open to others
   const [from,k,ens]=s.swap,own=slots[k]||0
@@ -670,178 +612,239 @@ function slotsOf(d){
 // What a commander unlocks: `n` auxiliary detachments, or one apex detachment, or `tank` auxiliary detachments of vehicles
 const rulesOf=r=>byID[r.id].rules.flatMap(x=>x[1])
 function leadOf(r,d,ally){
- const k=roleOf(r,d),hc=k==='High Command'
- if(r.prime==='特别委任'||!hc&&k!=='Command'||hc&&ally)return null
- const has=re=>Math.max(0,...[...rulesOf(r),...lines6(r).map(l=>l.v.name)].map(s=>+s.match(re)?.[1]||0))
- return {r,hc,n:hc?1:Math.max(has(/^Officer of the Line \((\d)/),has(/阵线军官（(\d)/),r.prime==='禁军长官'?2:1),apex:hc||rulesOf(r).includes('Consul-Delegatus'),tank:has(/^Tank Commander \((\d)/)}
+ const k=roleOf(r,d),hc=k==='High Command',b=boonOf(r),e=byID[r.id]
+ if(b.noUnlock||!hc&&k!=='Command'||hc&&ally)return null
+ const n=hc?1:Math.max(1,e.roster.officer||0,b.officer||0,...lines6(r).map(l=>l.v.officer||0))
+ return {r,hc,n,apex:hc||envoy6(e),tank:e.roster.tank||0}
 }
 // Gives every detachment that names its officer (`by`) one of its own. Returns the officers used and the detachments left without.
 function officers(dets,leads){
- const by=new Map(),fits=(d,l)=>!l.hc&&new RegExp(chartIndex(d).by[0]).test(byID[l.r.id].t),give=(d,seen)=>leads.some(l=>{
+ // Only an officer assigned to the matching doctrine's first detachment unlocks a second.
+ const first=[],repeated=[],seen=new Map()
+ for(const d of dets){
+  const t=chartIndex(d),key=d.k+'|'+factionOf(d)
+  if(t.repeatDoctrine&&force().doctrine===t.repeatDoctrine&&seen.has(key)){
+   repeated.push([d,seen.get(key)]);seen.delete(key)
+  }else{first.push(d);seen.set(key,d)}
+ }
+ const by=new Map(),fits=(d,l)=>!l.hc&&chartIndex(d).by[0].includes(l.r.id),give=(d,seen)=>leads.some(l=>{
   if(seen.has(l)||!fits(d,l))return false
   seen.add(l)
   if(by.has(l)&&!give(by.get(l),seen))return false
   by.set(l,d);return true
  })
- return {lone:dets.filter(d=>!give(d,new Set())),used:[...by.keys()],any:d=>leads.some(l=>fits(d,l))}
+ const lone=first.filter(d=>!give(d,new Set()))
+ const extra=repeated.filter(([,base])=>!lone.includes(base)).length
+ for(const [d,base] of repeated)if(lone.includes(base))lone.push(d)
+ return {lone,extra,used:[...by.keys()],any:d=>leads.some(l=>fits(d,l))}
 }
 // Further detachments and how many the commanders allow, first for the main force and then for every ally: those an ally unlocks are of its own faction.
 function unlocks(){
  const a=force(),typ=d=>chartIndex(d).typ,allies=[...new Set(a.dets.filter(d=>typ(d)==='盟军').map(factionOf))].filter(f=>f&&f!==a.fac)
- const chaos=a.dets[0].rows.some(r=>rulesOf(r).includes('Harbinger of Chaos'))
+ const primaryRules=new Set(a.dets[0].rows.flatMap(rulesOf))
  return ['',...allies].map(f=>{
   const mine=a.dets.filter(d=>(allies.includes(factionOf(d))?factionOf(d):'')===f)
   const leads=mine.filter(d=>(f?['盟军']:['主力','顶级']).includes(typ(d))).flatMap(d=>d.rows.map(r=>leadOf(r,d,!!f))).filter(Boolean)
-  const aux=mine.filter(d=>typ(d)==='辅助'&&chartIndex(d).from==null&&!(chaos&&chartIndex(d).en==='Daemonic Manifestation')),apex=mine.filter(d=>typ(d)==='顶级').length
-  const {lone,used,any}=officers(aux.filter(d=>chartIndex(d).by),leads),free=leads.filter(l=>!used.includes(l)).sort((x,y)=>x.tank-y.tank||x.n-y.n)
+  const aux=mine.filter(d=>typ(d)==='辅助'&&chartIndex(d).from==null&&!primaryRules.has(chartIndex(d).freeRule)),apex=mine.filter(d=>typ(d)==='顶级').length
+  const {lone,used,any,extra}=officers(aux.filter(d=>chartIndex(d).by),leads),free=leads.filter(l=>!used.includes(l)).sort((x,y)=>x.tank-y.tank||x.n-y.n)
   // Those who may take an apex detachment do so first, a tank commander last. Then tank commanders take detachments of vehicles.
   for(let n=apex;n>0;n--){const i=free.findIndex(l=>l.apex);if(i>=0)free.splice(i,1)}
-  let tanks=aux.filter(d=>!chartIndex(d).by&&Object.keys(chartIndex(d).slots).join()==='Armour').length,cap=used.length
+  let tanks=aux.filter(d=>!chartIndex(d).by&&chartIndex(d).tank).length,cap=used.length+extra
   for(const l of free){const n=Math.min(l.tank,tanks);tanks-=n;cap+=Math.max(l.n,n)}
   return {f,aux:aux.length,cap,apex,top:leads.filter(l=>l.apex&&!used.includes(l)).length,lone,any,at:t=>a.dets.indexOf(mine.findLast(d=>typ(d)===t))}
  })
 }
 // Which units a detachment takes. Some charts take units of other books: group numbers of org.groups. A chart may also name the units of a position: `only`.
-const guests6={'Daemonic Manifestation':[9],'Ætheric Incursion Detachment':[9],'Antemasque Detachment':[9],'Iron Tercio':[7],'Helot Tercio':[2],'Automata Talon':[7],'Yeomanry Mesnie':[2,3]}
-const inDet=(e,d)=>{const t=chartIndex(d),g=guests6[t.en]||([9,11].includes(t.i)?[t.i]:null);return g?g.includes(group6(e)):inArmy(e,factionOf(d))||lures(d,e.role)>0&&lured(e,d)}
+const inDet=(e,d)=>{
+ const t=chartIndex(d),reserved=reserved6(e)
+ if(reserved)return d.rows.some(r=>boonOf(r).reserved===reserved)
+ if(t.onlyBook)return group6(e)===t.onlyBook
+ return t.guests?t.guests.includes(group6(e)):inArmy(e,factionOf(d))||lures(d,e.role)>0&&lured(e,d)
+}
 // Positions for units of other legions (`lure`), and the units that may take them
 const lures=(d,k)=>d.rows.filter(r=>boonOf(r).lure&&r.extra===k).length
-const lured=(e,d)=>isLegion(e.fac)&&e.fac!==factionOf(d)&&!e.cnType.join('').includes('独一无二')
-const army6=e=>[e.g,e.t,...e.cnTraits].join(' ')
-const named6=(e,d,k)=>{const x=chartIndex(d).only?.[k];return !x||new RegExp(x).test(e.t)}
-// At most one in the army: "0-1" before the name
-const single6=e=>/^0-1 /.test(e.en)
-const envoy6=e=>e.rules.some(x=>x[1].includes('Consul-Delegatus'))
-const typesOf=e=>e.cnType.map(x=>x.replace(/^[^:：]*[:：]/,'').trim())
+const lured=(e,d)=>isLegion(e.fac)&&e.fac!==factionOf(d)&&!hasTag(e,'unique')
+const named6=(e,d,k)=>{const x=chartIndex(d).only?.[k];return !x||x.includes(e.id)}
+const single6=e=>hasTag(e,'single')
+const envoy6=e=>hasTag(e,'envoy')
 // Limits a special primary detachment puts on the whole army: which detachments may join it (`also`), and why it keeps a unit out, '' when it does not
 const mayJoin=t=>{const {also}=chartIndex(force().dets[0]);return !also||also.includes(t.typ==='统帅'?'Warlord':t.en)}
 const joinText=p=>p.cn+'只可另选'+p.also.map(en=>charts.find(t=>t.en===en).cn+(p.most?.[en]?'（至多 '+p.most[en]+' 支）':'')).join('、')
 function barred(e,d){
- const p=chartIndex(force().dets[0]),types=typesOf(e)
- if(p.lords&&chartIndex(d).typ==='战争之王'&&!types.some(x=>new RegExp(p.lords).test(x)))return p.cn+'的战争之王分队只收运输载具'
- if(p.smith&&types.some(x=>new RegExp(p.smith[0]).test(x))&&!e.rules.some(x=>x[1].some(n=>n.startsWith('Battlesmith'))))return p.cn+'的'+p.smith[1]+'须有战争铁匠（X）'
- return p.still&&e.models.some(m=>['0','-'].includes(m[1]))?p.cn+'不收移动值为 0 或横线的单位':''
+ const p=chartIndex(force().dets[0])
+ if(p.lords&&chartIndex(d).typ==='战争之王'&&!p.lords.includes(e.id))return p.cn+'的战争之王分队只收运输载具'
+ if(p.smith&&p.smith[0].includes(e.id))return p.cn+'的'+p.smith[1]+'须有战争铁匠（X）'
+ return p.still&&hasTag(e,'still')?p.cn+'不收移动值为 0 或横线的单位':''
 }
 // Why a unit may not take a prime advantage in this detachment, '' when it may
 function noPrime(r,d,p=r.prime){
- const e=byID[r.id],t=chartIndex(d),side=force().side,types=typesOf(e),all=re=>types.every(x=>re.test(x)),some=re=>types.some(x=>re.test(x)),trait=re=>e.cnTraits.some(x=>re.test(x)),is=(...xs)=>xs.includes(e.en)
  if(!p)return ''
+ const e=byID[r.id],t=chartIndex(d),side=force().side,b=bonus6(p)
  if(rulesOf(r).includes('Inductii'))return '新征者不能领取优选增益'
- if(some(/独一无二/)&&!['后勤优势','特别委任'].includes(p))return '独一无二单位只能选特别委任或后勤优势'
+ if(hasTag(e,'unique')&&!b.unique)return '独一无二单位只能选特别委任或后勤优势'
+ if(t.rankOnly&&!b.rank)return '仅可选家族阶级'
+ if(b.exclude?.includes(e.role))return '此位置不能领取该优选增益'
+ if(b.cult&&cultOf(r)!==b.cult)return b.who
  if(t.prime&&p!==t.prime)return t.cn+'只能选'+t.prime
- if(t.fixed!=null&&(['刺客特工','教团特工'].includes(p)||adds6(p).length&&!open6(p,t).length))return t.cn+'不能用优选增益添加位置'
- const once=(own,other)=>t.typ!=='主力'?'只能用在主力分队':side===other||e.cnTraits.includes(other)?'限'+own:''
- const need=(ok,s)=>ok?'':s
- switch(p){
-  case '资深士官':return need(some(/士官/),'须有士官亚型的模型')
-  case '战斗典范':return need(some(/指挥/),'须有指挥亚型的模型')
-  case '特别委任':return need(e.role==='High Command','只用于让最高指挥占用指挥位')
-  case '刺客特工':return once('忠诚派','叛乱派')
-  case '教团特工':return once('叛乱派','忠诚派')
-  case '战争先古':return need(t.en==='Fury Of The Ancients','只用于远古之怒')||need(types.some(x=>/步行机甲/.test(x)&&!/邪[祟魔]/.test(x)),'须有非邪魔的步行机甲')
-  case '娴熟骑手':return need(t.en==='Sky-Hunter Phalanx','只用于天猎者方阵')
-  case '拦截战团':return need(is('Tactical Squad','Despoiler Squad'),'限战术小队或掠夺小队')
-  case '金属典范':return need(all(/智械/)&&trait(/智械派|\[机械教\]/),'限纯智械派智械')
-  case '优选标本':return need(all(/步兵/)&&trait(/血肉派|\[机械教\]/),'限纯血肉派步兵')
-  case '优选运输':return need(all(/载具/)&&!some(/超重型/)&&nModels(r)===1,'限单辆非超重型载具')
-  case '萨拉克斯领队':return need(is('Thallax Cohort'),'限赛莱克斯兵团')
-  case '禁军长官':return need(is('Shield Captain'),'限盾卫连长')
-  case '亲卫禁军':return need(trait(/^帝皇禁军$/)&&some(/步兵|骑兵/),'限帝皇禁军的步兵或骑兵')
- }
- if(rankOf(p))return need(all(/[(（].*骑士/),'限纯骑士亚型单位')
- const b=boons.get(p)||{},other=b.side==='叛乱派'?'忠诚派':'叛乱派'
+ if(t.fixed!=null&&(b.grantSlots||adds6(p).length&&!open6(p,t).length))return t.cn+'不能用优选增益添加位置'
+ if(b.main&&t.typ!=='主力')return '只能用在主力分队'
  if(b.fac&&factionOf(d)!==b.fac)return '限'+factions[b.fac]
- if(b.side&&(side===other||e.cnTraits.includes(other)))return '限'+b.side
- if(b.role&&e.role!==b.role)return '限'+roles[b.role]+'单位'
- return need((!b.en||is(...b.en))&&(!b.type||all(new RegExp(b.type))),b.who)
+ if(b.side&&(side&&side!==b.side||e.roster.side&&e.roster.side!==b.side))return '限'+b.side
+ if(b.role&&e.role!==b.role)return b.as?b.who:'限'+roles[b.role]+'单位'
+ if(b.chart&&t.en!==b.chart[0])return b.chart[1]
+ if(b.units&&!b.units.includes(e.id)||b.en&&!b.en.includes(e.en)||b.tag&&!hasTag(e,b.tag)||b.size&&nModels(r)!==b.size)return b.who
+ return ''
 }
-// What the wargear of a unit, or the rest of the army, still lacks for its advantage
+// Prerequisite and conflicting choices refer to the same coordinates as r.count.
 function amiss(r,d){
- const b=boonOf(r),e=byID[r.id],ls=lines6(r),named=x=>ls.some(l=>new RegExp(x).test(l.v.name)),took=b.took?.[e.en]
- // 'A and/or B' leaves open which of the two was exchanged, unless both were
- const gone=l=>{const from=l.v.arm?.from||l.g.h.match(/将([^换]*)换为/)?.[1]||l.g.h.match(/配备(.*)时/)?.[1]||'';return new RegExp(took).test(from)&&(!from.includes('和/或')||ls.filter(x=>x.i===l.i).reduce((s,x)=>s+x.n,0)>1)}
+ const b=boonOf(r),ls=lines6(r),q=b.checks?.[r.id]||{},named=keys=>keys?.some(k=>r.count[k])
+ const both=q.both&&ls.some(l=>q.both.includes(l.code)&&ls.filter(x=>x.i===l.i).reduce((s,x)=>s+x.n,0)>1)
  return [
-  b.with&&!named(b.with)||b.without&&named(b.without)?b.who:'',
+  q.with&&!named(q.with)||named(q.without)?b.who:'',
   b.bare&&ls.length?'不能再选其他换装':'',
-  took&&ls.some(gone)?'须用原有的'+took.replace('|','和')+'交换，不能另选改动它的换装':'',
+  named(q.taken)||both?'须用原有的'+q.exchange+'交换，不能另选改动它的换装':'',
   b.must&&!pickOf(r)?'须从'+b.pick.map(x=>x[0]).join('、')+'中选一件':'',
-  b.have&&pickOf(r)&&!named(b.have)?'换'+r.extra+'须先选'+b.have:'',
+  q.have&&pickOf(r)&&!named(q.have)?'换'+r.extra+'须先选'+q.label:'',
   b.mate&&force().dets.filter(x=>factionOf(x)===b.fac).flatMap(x=>x.rows).filter(x=>byID[x.id].role==='Command').length<2?'军中须另有一支'+factions[b.fac]+'的指挥单位':''
  ].filter(Boolean)
 }
-const rankOf=p=>rcards.find(x=>x.cat==='骑士阶级'&&x.t===p)
+function checkOptions(r,d,at){
+ const e=byID[r.id],side=force().side,f=factionOf(d),ls=lines6(r),counts=bodies(r),models=counts.reduce((s,n)=>s+n,0)
+ const total=keys=>keys.reduce((s,k)=>s+(r.count[k]||0),0)
+ const supreme=ls.some(l=>l.v.supreme),cult=cultOf(r)
+ if(heretic6(r)&&(side==='忠诚派'||cult==='Malagra'))at('异端资格限叛乱派，执法派不可选。')
+ for(const lim of e.roster.limits||[])if(total(lim.choices)>(lim.max??models))at(lim.label+'超过可用数量。')
+ if(counts.some(n=>n<0))at('换出的模型超过现有人数。')
+ if(r.seat&&chartIndex(d).seat?.[r.seat]&&!seated(r,d))at('占用'+roles[r.seat]+'位须选择相应的车长升级。')
+ for(const l of ls){
+  const v=l.v
+  if(v.unknown)at('存在未列价的换装，按 0 分暂计，请核对。')
+  if(v.heretic&&(!heretic6(r)||side==='忠诚派'||cult==='Malagra'))at('异端神术限叛乱异端，执法派不可选。')
+  if(v.factions&&f&&!v.factions.includes(f))at(v.name+' 限定其他军团。')
+  if(v.denied)at(v.denied)
+  if(v.cult&&cult!==v.cult&&(v.supreme||!supreme))at(v.name+' 须选择'+policy.cultures[v.cult]+'。')
+  if(v.needs&&total(v.needs)<l.n)at(v.explain+'。')
+  if(v.arm)for(const reason of misfit(l,r,d))at(v.name+' '+reason+'。')
+ }
+ groupsFor(r).forEach((g,i)=>{
+  const chosen=ls.filter(l=>l.i===i),qty=chosen.reduce((s,l)=>s+l.n*(l.v.weight||1),0)
+  if(!qty&&!g.must&&!g.perModel)return
+  const pool=g.pool?g.pool.reduce((s,k)=>s+counts[k],0):models
+  if(g.when&&!g.when.every(k=>ls.some(l=>l.i===k))||g.unless?.some(k=>ls.some(l=>l.i===k))){
+   if(qty)at(g.explain+'。')
+   return
+  }
+  if(g.withoutUnit&&allRows().some(o=>g.withoutUnit.includes(o.id)))at('与军中其他单位冲突 · '+g.h)
+  if(g.allyUnit&&!force().dets.some(other=>factionOf(other)===f&&other.rows.some(o=>g.allyUnit.includes(o.id))))at('须有同派系单位 · '+g.h)
+  if(g.ts&&e.fac!=='Thousand Sons'&&f!=='Thousand Sons')at('普罗斯佩罗秘法限千子。')
+  if(g.role&&roleOf(r,d)!==g.role||g.side&&(side&&side!==g.side||e.roster.side&&e.roster.side!==g.side))at('不符合选用条件 · '+g.h)
+  if(g.size&&models!==g.size||g.minSize&&models<g.minSize)at('人数不符合条件 · '+g.h)
+  if(g.needs&&total(g.needs)<qty||g.excludes&&total(g.excludes)||g.remaining&&total(g.remaining)+qty>pool)at(g.explain+'。')
+  if(g.per&&qty>Math.floor(pool/g.per[0])*g.per[1]||g.pool&&!g.each&&qty>pool)at('超过当前人数可选数量 · '+g.h)
+  if(g.perModel&&qty!==pool)at('现有 '+pool+' 个模型，须逐人选武器。')
+  else if(g.must&&!g.perModel&&qty<(g.cap||1))at('需要选择 · '+g.h)
+  if(g.allOrNone&&qty&&qty!==pool)at('须为全部 '+pool+' 个适用模型换装 · '+g.h)
+  if(g.same&&chosen.length>1)at('全队须选同一项 · '+g.h)
+  if(g.each&&chosen.some(l=>l.n>(g.each==='models'?pool-(g.availableAfter?total(g.availableAfter):0):g.each)))at('超过单项可选数量 · '+g.h)
+  if(g.bayonet&&qty>pool)at('刺刀数量超过模型数。')
+  if(g.cap&&qty>g.cap)at('选择数量超过限制 · '+g.h)
+ })
+}
+const matchesArmy=t=>force().dets.some(d=>d.rows.some(r=>t.army[0].includes(r.id)&&(!t.leaderCult||(!cultOf(r)||cultOf(r)===t.leaderCult)&&roleOf(r,d)==='High Command')))
+const chartAllowance=t=>{
+ if(t.from!=null)return force().dets.filter(d=>d.k===t.from).length
+ if(!t.rank)return Infinity
+ const free=t.freeHouse&&force().house===t.freeHouse&&force().dets.some(d=>['主力','战争之王'].includes(chartIndex(d).typ)&&orgId(factionOf(d))===policy.books.knights)
+ return allRows().filter(r=>r.prime===t.rank).length+(free?1:0)
+}
 function warnings(){
- const a=force(),w=[],rows=allRows(),primary=chartIndex(a.dets[0]),knight=primary.i===5,titan=primary.i===6
+ const a=force(),w=[],rows=allRows(),primary=chartIndex(a.dets[0]),knight=primary.i===policy.books.knights,titan=primary.i===policy.books.titans
  const conf=(k,t)=>w.push(spot('conf:'+k,t))
+ for(const [k,s] of armyChoices(a)){
+  const spec=choiceSpec(s),v=a[k],side=spec.sides?.[v]
+  if(side&&a.side&&side!==a.side)conf(k,spec.values[v]+'只限'+side+'。')
+  if(v&&s.requires&&!rows.some(r=>hasTag(byID[r.id],s.requires)))conf(k,s.label+'须有行星霸主。')
+  if(v&&s.sameAs&&v===a[s.sameAs])conf(k,s.label+'不能重复。')
+ }
+ if(titan&&a.titanMission!=='allowed')conf('titanMission','泰坦序列须获任务明确许可，核心任务不可用。')
  if(!a.fac)conf('fac','还没有选择主力派系。')
  if(sum6(rows)>a.limit)conf('limit','全军超出 '+(sum6(rows)-a.limit)+' 分。')
  const count=typ=>a.dets.filter(d=>chartIndex(d).typ===typ)
  const block=(d,t)=>w.push(spot('block:'+a.dets.indexOf(d),t)),last=ok=>{const i=a.dets.findLastIndex(d=>d.rows.some(ok));return 'open:'+i+':'+a.dets[i]?.rows.findLastIndex(ok)}
- if(sum6(count('盟军').flatMap(d=>d.rows))>Math.ceil(a.limit/2))block(count('盟军').at(-1),'盟军分队超过总上限的一半。')
- if(!knight&&!titan&&sum6(rows.filter(r=>['Warlord','Lords of War'].includes(byID[r.id].role)))>Math.ceil(a.limit/4))w.push(spot(last(r=>['Warlord','Lords of War'].includes(byID[r.id].role)),'统帅和战争之王合计超过 '+Math.ceil(a.limit/4)+' 分。'))
- if(a.limit<3000&&(rows.some(r=>byID[r.id].role==='Warlord')||count('统帅').length))conf('limit','统帅要求军队上限至少为 3000 分。')
+ if(sum6(count('盟军').flatMap(d=>d.rows))>Math.ceil(a.limit/policy.points.alliedDivisor))block(count('盟军').at(-1),'盟军分队超过总上限的一半。')
+ if(!knight&&!titan&&sum6(rows.filter(r=>['Warlord','Lords of War'].includes(byID[r.id].role)))>Math.ceil(a.limit/policy.points.lordDivisor))w.push(spot(last(r=>['Warlord','Lords of War'].includes(byID[r.id].role)),'统帅和战争之王合计超过 '+Math.ceil(a.limit/policy.points.lordDivisor)+' 分。'))
+ if(a.limit<policy.points.warlordMinimum&&(rows.some(r=>byID[r.id].role==='Warlord')||count('统帅').length))conf('limit','统帅要求军队上限至少为 '+policy.points.warlordMinimum+' 分。')
  if(knight&&(count('盟军').length+count('战争之王').length+count('统帅').length))block([...count('盟军'),...count('战争之王'),...count('统帅')][0],'骑士家族主力禁止另设盟军、统帅及战争之王分队。')
- if(count('统帅').length>1||count('战争之王').length>1)block([...count('统帅').slice(1),...count('战争之王').slice(1)][0],'统帅、战争之王分队各限一个。')
+ for(const [typ,limit] of Object.entries(policy.charts))if(!(titan&&typ==='战争之王')&&count(typ).length>limit)block(count(typ)[limit],typ+'分队至多 '+limit+' 个。')
  for(const d of a.dets.slice(1))if(!mayJoin(chartIndex(d)))block(d,chartIndex(d).cn+' · '+joinText(primary)+'。')
  for(const en in primary.most){const ds=a.dets.filter(d=>chartIndex(d).en===en);if(ds.length>primary.most[en])block(ds.at(-1),chartIndex(ds[0]).cn+' · '+primary.cn+'至多带 '+primary.most[en]+' 支，现有 '+ds.length+' 支。')}
  if(primary.ride){
-  const fits=r=>new RegExp(primary.ride[0]).test([...typesOf(byID[r.id]),...rulesOf(r),r.prime==='黑甲卫'?'Deep Strike':''].join()),left=rows.filter(r=>!fits(r))
-  if(left.length&&!rows.some(r=>fits(r)&&typesOf(byID[r.id]).some(x=>x.includes('运输'))))w.push(spot(last(r=>!fits(r)),primary.cn+' · '+[...new Set(left.map(r=>byID[r.id].t))].join('、')+'不是'+primary.ride[1]+'，须搭乘这类运输载具，军中还没有。'))
+  const fits=r=>primary.ride[0].includes(r.id)||primary.rideGrant&&boonOf(r).grants===primary.rideGrant,left=rows.filter(r=>!fits(r))
+  if(left.length&&!rows.some(r=>fits(r)&&hasTag(byID[r.id],'transport')))w.push(spot(last(r=>!fits(r)),primary.cn+' · '+[...new Set(left.map(r=>byID[r.id].t))].join('、')+'不是'+primary.ride[1]+'，须搭乘这类运输载具，军中还没有。'))
  }
  const envoys=rows.filter(r=>envoy6(byID[r.id])).length
  if(envoys>1)w.push(spot(last(r=>envoy6(byID[r.id])),'军团代表全军至多一名，现有 '+envoys+' 名。'))
  for(const [i,d] of a.dets.entries()){
   const t=chartIndex(d),f=factionOf(d),tag=t.cn+' · ',{slots,used,primes,best,kept}=slotsOf(d),det=t=>w.push(spot('detset:'+i,t))
   if(!d.rows.length)block(d,tag+'还未加入单位。')
-  if(t.typ==='统帅'&&!d.rows.some(r=>byID[r.id].cnType.join('').includes('典范')))block(d,tag+'须包括至少一个典范模型。')
+  if(t.typ==='统帅'&&f!==a.fac)det(tag+'须与主力派系相同。')
+  if(titan&&t.typ==='战争之王'&&d.rows.some(r=>group6(byID[r.id])===policy.books.titans))block(d,tag+'泰坦序列另设的战争之王分队不得选泰坦军团。')
+  if(t.doctrine&&t.doctrine!==a.doctrine)conf('doctrine',tag+'须采用'+policy.choices.doctrine.values[t.doctrine]+'。')
+  if(t.samePattern){
+   const chosen=d.rows.filter(r=>t.only[roleOf(r,d)])
+   if(!t.samePattern.some(ids=>chosen.every(r=>ids.includes(r.id))))block(d,tag+'侍从和重型突击须选同一种终结者甲型。')
+  }
+  if(['顶级','辅助'].includes(t.typ)){
+   const members=d.rows.filter(r=>group6(byID[r.id])===policy.books.mechanicum)
+   const kinds=new Set(members.map(cultOf).filter(Boolean))
+   const exception=r=>d.rows.some(o=>boonOf(o).logistics&&o.extra===roleOf(r,d))
+   if(kinds.size>1&&![...kinds].some(c=>members.every(r=>!cultOf(r)||cultOf(r)===c||exception(r))))block(d,tag+'机械教特质须统一，后勤优势新增位置可例外。')
+   if(members.some(r=>hasTag(byID[r.id],'daemonEngine'))&&!a.dets.some(o=>['主力','盟军'].includes(chartIndex(o).typ)&&factionOf(o)===f&&o.rows.some(heretic6)))block(d,tag+'纳入邪械须在所属主力或盟军分队内有异端模型。')
+  }
+  for(const b of Object.values(policy.bonuses).filter(b=>b.reserved)){
+   const n=d.rows.filter(r=>boonOf(r)===b).length*b.grantSlots.Support
+   if(d.rows.filter(r=>hasTag(byID[r.id],b.reserved)).length>n)block(d,tag+'专属特工超过获准的 '+n+' 个支援位。')
+  }
+  const reserved=d.rows.reduce((n,r)=>n+(boonOf(r).reserved?boonOf(r).grantSlots.Support:0),0)
+  if(reserved&&d.rows.filter(r=>roleOf(r,d)==='Support'&&!reserved6(byID[r.id])).length>slots.Support-reserved)block(d,tag+'特工专属支援位不能放普通单位。')
+  if(t.typ==='统帅'&&!d.rows.some(r=>hasTag(byID[r.id],'paragon')))block(d,tag+'须包括至少一个典范模型。')
   if(t.typ==='盟军'&&a.fac&&f===a.fac)det(tag+'请指定与主力不同的盟军派系。')
   if(t.fac&&f&&t.fac!==f)det(tag+'专属分队须核对所属军团。')
-  if(t.i>0&&f&&orgId(f)!==t.i&&t.i!==11&&t.i!==9&&t.typ!=='附加')det(tag+'请核对军书是否允许此分队。')
+  if(t.i>0&&f&&orgId(f)!==t.i&&t.i!==policy.books.fortifications&&t.i!==policy.books.daemons&&t.typ!=='附加')det(tag+'请核对军书是否允许此分队。')
   if(t.side&&a.side&&a.side!==t.side)block(d,tag+'只限'+t.side+'。')
-  if(t.army&&!rows.some(r=>new RegExp(t.army[0]).test(army6(byID[r.id]))))block(d,tag+'军中须有'+t.army[1]+'。')
+  if(t.army&&!matchesArmy(t))block(d,tag+'军中须有'+t.army[1]+'。')
   for(const [j,r] of d.rows.entries()){
    const e=byID[r.id],k=roleOf(r,d),name=e.t+' · ',at=t=>w.push(spot('open:'+i+':'+j,t))
-   if(['主力','顶级','辅助','盟军','统帅'].includes(t.typ)&&f&&!inDet(e,d)&&t.i!==5)at(name+'派系与分队不同，核对跨军书例外。')
+   if(['主力','顶级','辅助','盟军','统帅'].includes(t.typ)&&f&&!inDet(e,d)&&t.i!==policy.books.knights)at(name+'派系与分队不同，核对跨军书例外。')
    if(t.typ==='战争之王'&&f&&!inDet(e,d))at(name+'与分队派系不同，战争之王分队须全部选自同一派系。')
+   if(t.requiredTag&&!hasTag(e,t.requiredTag))at(name+t.note)
+   if(t.requiredUpgrade&&!lines6(r).some(l=>l.g.tag===t.requiredUpgrade))at(name+t.note)
+   if(t.requiredPrime?.[k]&&r.prime!==t.requiredPrime[k])at(name+'须选择'+t.requiredPrime[k]+'。')
+   if(hasTag(e,'selectCult')&&!cultOf(r))at(name+'请选择机械教特质。')
+   if(t.typ==='盟军'&&orgId(a.fac)===policy.books.emperor&&a.dets[0].rows.some(o=>hasTag(byID[o.id],'custodes'))&&!hasTag(e,'talon'))at(name+'禁军主力的盟军须有帝皇之爪特质。')
+   if(e.roster.domain&&a.domain&&a.domain!==e.roster.domain&&orgId(a.fac)===policy.books.daemons)at(name+'固定以太领域与主力不同。')
    if(barred(e,d))at(name+barred(e,d)+'。')
    if(!named6(e,d,k))at(name+'不在本分队'+roles[k]+'位的允许范围内。'+t.note)
-   if(a.side&&e.cnTraits.includes(a.side==='忠诚派'?'叛乱派':'忠诚派'))at(name+'固定阵营不符。')
+   if(a.side&&e.roster.side&&e.roster.side!==a.side)at(name+'固定阵营不符。')
    if(rows.filter(o=>o.id===r.id).length>1){
-    if(e.cnType.join('').includes('独一无二'))at(name+'独一无二模型重复。')
+    if(hasTag(e,'unique'))at(name+'独一无二模型重复。')
     else if(single6(e))at(name+'0–1 单位，全军至多一支。')
    }
    const no=noPrime(r,d)
    if(no)at(name+'优选增益「'+r.prime+'」不可用，'+no+'。')
    else for(const s of amiss(r,d))at(name+'优选增益「'+r.prime+'」'+s+'。')
    if(t.fixed&&!no&&adds6(r.prime).length&&r.extra!==t.fixed)at(name+t.cn+'的'+r.prime+'只能添加'+roles[t.fixed]+'位。')
-   const ls=lines6(r)
-   if(ls.some(l=>l.v.note.includes('异端仪式'))&&(a.side==='忠诚派'||e.cnTraits.includes('执法派')))at(name+'异端神术限叛乱异端，执法派不可选。')
-   if(ls.some(l=>l.v.unknown))at(name+'存在未列价的换装，按 0 分暂计，请核对。')
-   if(ls.some(l=>l.g.ts)&&e.fac!=='Thousand Sons'&&f!=='Thousand Sons')at(name+'普罗斯佩罗秘法限千子。')
-   if(ls.some(l=>l.g.ts&&l.v.name==='奥西里斯学派')&&!/^(Praetor|Centurion) in Saturnine |^Saturnine Terminator /.test(e.en)&&!typesOf(e).every(x=>/^步行机甲/.test(x)))at(name+'奥西里斯学派限土星型终结者甲的执政官、百夫长、指挥组和小队，以及全员步行机甲的单位。')
-   for(const l of ls)if(l.v.arm)for(const s of misfit(l,r,d))at(name+l.v.name+' '+s+'。')
-   if(r.seat&&chartIndex(d).seat?.[r.seat]&&!seated(r,d))at(name+'占用'+roles[r.seat]+'位须选择相应的车长升级。')
-   for(const l of ls)if(f&&!l.v.arm&&l.v.note.startsWith('仅限具有')&&!l.v.note.includes('「'+factions[f]+'」'))at(name+l.v.name+' 限定其他军团。')
-   groupsFor(r).forEach((g,i)=>{
-    const qty=ls.filter(l=>l.i===i).reduce((s,l)=>s+l.n*(g.paired&&l.v.name.startsWith('成对')?2:1),0)
-    const ratio=g.h.match(/每 (\d+) 个模型中，1 /)
-    if(ratio&&qty>Math.floor(nModels(r)/Number(ratio[1])))at(name+'超过当前人数可选数量 · '+g.h)
-    if(g.h==='全队每个模型须从下列选 1'&&qty!==nModels(r))at(name+'现有 '+nModels(r)+' 个模型，须逐人选武器。')
-    if(g.h.includes('灵能学派')&&ls.some(l=>l.i===i&&l.n>1))at(name+'请核对重复选择的灵能学派。')
-    if(/任意配备爆弹枪的模型/.test(g.h)&&qty>nModels(r))at(name+'刺刀数量超过模型数。')
-    if(g.cap&&qty>g.cap)at(name+'选择数量超过限制 · '+g.h)
-    if(g.must&&qty<(g.cap||1))at(name+'需要选择 · '+g.h)
-   })
+   checkOptions(r,d,s=>at(name+s))
   }
   for(const k in used)if(used[k]>(slots[k]||0))w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 超出基础编制 '+(used[k]-(slots[k]||0))+' 位，请核对额外位置或调整分队。'+sireHint(d,k,true)))
   else if(kept[k]?.left<0)w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 由其他位置换来的只能填入'+onlyNames(kept[k].ens)+'，现有 '+-kept[k].left+' 支不符。'))
   for(const k in used){
    const n=lures(d,k),es=d.rows.filter(r=>roleOf(r,d)===k).map(r=>byID[r.id]),guests=es.filter(e=>lured(e,d)).length
    if(n&&guests>n)w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 只有 '+n+' 个位置可收其他军团的单位，现有 '+guests+' 支。'))
-   if(n&&es.filter(e=>e.fac===f||e.cnType.join('').includes('独一无二')).length>(slots[k]||0)-n)w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 有 '+n+' 个增加的位置不能放'+factions[f]+'专属或独一无二单位。'))
+   if(n&&es.filter(e=>e.fac===f||hasTag(e,'unique')).length>(slots[k]||0)-n)w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 有 '+n+' 个增加的位置不能放'+factions[f]+'专属或独一无二单位。'))
   }
   for(const k in primes)if(primes[k]>(best[k]||0))w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 优选位不足。'+sireHint(d,k)))
-  for(const s of ['后勤优势','资深士官'])if(d.rows.filter(r=>r.prime===s).length>1)block(d,tag+s+' 每分队限一次。')
+  for(const [s,b] of Object.entries(policy.bonuses))if(b.perDet&&d.rows.filter(r=>r.prime===s).length>b.perDet)block(d,tag+s+' 每分队限一次。')
  }
  const us=unlocks()
  for(const u of us){
@@ -858,11 +861,11 @@ function warnings(){
   }
  }
  for(const [k,t] of charts.entries()){
-  const ds=a.dets.filter(d=>d.k===k),n=t.from!=null?a.dets.filter(d=>d.k===t.from).length:t.rank?rows.filter(r=>r.prime===t.rank).length:Infinity
+  const ds=a.dets.filter(d=>d.k===k),n=chartAllowance(t)
   if(ds.length>n)block(ds.at(-1),t.cn+' · '+(t.rank?(ds.length===n+1&&t.way?'只有'+t.way+'可免条件增设一支，否则':'')+'须有'+(n?'另一支':'')+'单位选择家族阶级「'+t.rank+'」。':'每支'+charts[t.from].cn+'只能带一支，现有 '+n+' 支。'))
  }
  for(const p of new Set(rows.map(r=>r.prime))){
-  const rank=rankOf(p),lim=['刺客特工','教团特工'].includes(p)||boons.get(p)?.once||rank&&/每军至多一次/.test(rank.summary)&&!/不限次数/.test(rank.summary)?1:p==='亲卫禁军'?1+rows.filter(r=>byID[r.id].cnTraits.includes('黄金典范')).length:Infinity
+  const b=bonus6(p),lim=b.once&&!(b.unlimitedHouse&&b.unlimitedHouse===a.house)?1:b.limitBonus?1+rows.filter(r=>hasTag(byID[r.id],b.limitBonus)).length:Infinity
   if(rows.filter(r=>r.prime===p).length>lim)w.push(spot(last(r=>r.prime===p),'优选增益「'+p+'」全军至多 '+lim+' 次。'))
  }
  return [...new Set(w)]
@@ -874,7 +877,7 @@ function selectChart(selected,primary){
  }).join('')
 }
 const priceMap6=new Map(acards.flatMap(a=>a.items).map(it=>[it.cn,it]))
-const tally6=(g,i,r)=>{const n=g.items.reduce((s,x,j)=>s+(r.count[i+'-'+j]||0),0);return `<small data-tally="${i}" class="${g.cap&&n>g.cap?'warn6':''}">${g.cap?n+' / '+g.cap:n?'已选 '+n:g.items.length+' 个选项'}</small>`}
+const tally6=(g,i,r)=>{const n=g.items.reduce((s,x,j)=>s+(r.count[i+'-'+j]||0)*(x.weight||1),0);return `<small data-tally="${i}" class="${g.cap&&n>g.cap?'warn6':''}">${g.cap?n+' / '+g.cap:n?'已选 '+n:g.items.length+' 个选项'}</small>`}
 function option6(g,i,r,d){
  // What belongs to another legion shows only while something of it is chosen
  const leg=legOf(r,d),off=(s,j)=>s&&s!==leg&&!Object.keys(r.count).some(k=>j==null?k.startsWith(i+'-'):k===i+'-'+j)
@@ -888,23 +891,25 @@ function option6(g,i,r,d){
   const original=priceMap6.get(x.name)
   const lookup=rcards.find(v=>v.t===x.name)||wcards.find(v=>v.t===x.name)||(original&&(findRule(original.en)||weaponMap.get(norm(original.en))?.[0]))
   const label=lookup?`<a href="#e/${lookup.id}">${esc(x.name)} ↗</a>`:esc(x.name)
-  const inp=one?`<input type="checkbox" data-cnt="${code}" ${n?'checked':''} aria-label="${esc(g.items.length===1&&!g.arm?g.h:x.name)}">`:`<input aria-label="${esc(x.name)}数量" type="number" min="0" max="${g.paired&&x.name.startsWith('成对')?1:g.cap||999}" step="1" data-cnt="${code}" value="${n}">`
+  const inp=one?`<input type="checkbox" data-cnt="${code}" ${n?'checked':''} aria-label="${esc(g.items.length===1&&!g.arm?g.h:x.name)}">`:`<input aria-label="${esc(x.name)}数量" type="number" min="0" max="${x.weight>1?1:g.cap||999}" step="1" data-cnt="${code}" value="${n}">`
   return `<div class="opt6">${inp}<div>${g.items.length===1&&!g.arm?title:label}${x.note?'<small>'+esc(x.note)+'</small>':''}</div><b>${x.unknown?'待核价':sign6(x.v)}</b></div>`
  }).join('')
  if(g.items.length===1&&!g.arm)return rows
  return `<details class="bundle6" ${g.items.some((x,j)=>r.count[i+'-'+j])?'open':''}><summary>${title} ${tally6(g,i,r)}</summary>${rows}</details>`
 }
 function editor6(r,di,ri){
- const code=di+':'+ri,e=byID[r.id],d=force().dets[di],more=open6(r.prime,chartIndex(d)),{pick,must}=boonOf(r),seats=Object.keys(chartIndex(d).seat||{}).filter(k=>seatFor(e,d,k));let pr=['','资深士官','战斗老兵','战斗典范','特别委任','后勤优势','刺客特工','教团特工']
- const available=rcards.filter(x=>x.cat==='专属优选'&&x.url.startsWith(org.links[group6(e)])||x.cat==='骑士阶级')
- if(chartIndex(d).i===5)pr.splice(1)
- pr.push(...available.map(x=>x.t));pr=pr.filter(p=>!noPrime(r,d,p))
+ const code=di+':'+ri,e=byID[r.id],d=force().dets[di],more=open6(r.prime,chartIndex(d)),{pick,must}=boonOf(r),seats=Object.keys(chartIndex(d).seat||{}).filter(k=>seatFor(e,d,k));let pr=['',...Object.keys(policy.bonuses)]
+ const available=rcards.filter(x=>x.prime?.rank||x.prime?.books?.includes(group6(e)))
+ if(chartIndex(d).rankOnly)pr.splice(1)
+ pr.push(...available.map(x=>x.prime.key));pr=pr.filter(p=>!noPrime(r,d,p))
  if(!pr.includes(r.prime))pr.push(r.prime)
- const bonus=available.find(x=>x.t===r.prime)
+ const bonus=available.find(x=>x.prime.key===r.prime)
  return `<div class="edit6" data-code="${code}"><div class="opthead6"><div><small>${e.g}　/　${factions[e.fac]}</small><h2>${esc(e.t)}</h2></div><b data-cost>${price6(r)} 分</b></div>${stats(e)}<div class="hint6">基础 ${e.pt} 分　·　${esc(e.cnComp)}</div>
  <div class="tools6">${btn6('edit:'+code,'完成','','solid6')}${btn6('copy:'+code,'复制','copy')}${link6('e/'+e.id,'单位卡','book')}${btn6('remove:'+code,'移出','close')}</div>
  <div class="tools6">${field('分队',`<select data-move6>${detOpts(di)}</select>`)}${seats.length?field('占用位置',`<select data-prop="seat">${opt6('',roles[e.role],r.seat)+seats.map(k=>opt6(k,roles[k],r.seat)).join('')}</select>`):''}${field('优选增益',`<select data-prop="prime">${pr.map(n=>opt6(n,n||'未使用',r.prime)).join('')}</select>`)}
  ${more.length?field('额外位置',`<select data-prop="extra">${more.map(k=>opt6(k,roles[k],r.extra)).join('')}</select>`):''}${pick?field('增益换装',`<select data-prop="extra">${must?'':opt6('','不换',r.extra)}${pick.map(([n,v])=>opt6(n,n+'　'+sign6(v),r.extra)).join('')}</select>`):''}
+ ${hasTag(e,'selectCult')?field('机械教特质',`<select data-prop="cult">${opt6('','未选',r.cult)}${Object.entries(policy.cultures).map(([k,n])=>opt6(k,n,r.cult)).join('')}</select>`):''}
+ ${hasTag(e,'theurgist')&&!hasTag(e,'heterodox')?field('异端资格',`<select data-prop="heterodox">${opt6('','无',r.heterodox)+opt6('yes','异端',r.heterodox)}</select>`):''}
  ${photoInput(e)}</div>
  ${bonus?ruleLine(bonus.t,bonus.en,bonus.summary,bonus):''}${groupsFor(r).map((g,i)=>option6(g,i,r,d)).join('')}
  <div class="tools6">${field('手动调分（可负）',`<input type="number" data-prop="adj" min="-9999" max="9999" value="${r.adj}">`)}
@@ -914,7 +919,7 @@ function editor6(r,di,ri){
 function offer6(e,d,k=e.role){
  const up=k!==e.role&&seatFor(e,d,k)?.v
  const n=allRows().filter(r=>r.id===e.id||envoy6(e)&&envoy6(byID[r.id])).length
- return {k:e.id,n:e.t,sub:[up?'带'+up.name:'',e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+(up?up.v:0)+' 分',have:n,max:e.cnType.join('').includes('独一无二')||single6(e)||envoy6(e)?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).length>0,hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
+ return {k:e.id,n:e.t,sub:[up?'带'+up.name:'',e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+(up?up.v:0)+' 分',have:n,max:hasTag(e,'unique')||single6(e)||envoy6(e)?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).length>0,hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
 }
 const entry6=(r,i,j)=>{const e=byID[r.id];return entryView({id:i+':'+j,on:opened===i+':'+j,n:e.t,sub:nModels(r)+' 个模型　·　'+(describe6(r)||e.cnComp),pts:price6(r)+' 分',img:e.pics.length||shots.has(e.id)?thumb(e):''})}
 function plan(){
@@ -923,15 +928,15 @@ function plan(){
  const block=(d,i)=>{
   // Its own units first, then those of every legion, then those on loan
   const rank=e=>lured(e,d)?2:+(e.fac==='Common')
-  const t=chartIndex(d),{slots,used,primes,best,kept}=slotsOf(d),mine=cards.filter(e=>inDet(e,d)&&!(off&&e.cnTraits.includes(off))).sort((x,y)=>rank(x)-rank(y))
+  const t=chartIndex(d),{slots,used,primes,best,kept}=slotsOf(d),mine=cards.filter(e=>inDet(e,d)&&!(off&&e.roster.side===off)).sort((x,y)=>rank(x)-rank(y))
   return {id:String(i),t:t.typ+' · '+t.cn,sub:d.rows.length+' 个单位',sum:sum6(d.rows)+' 分',place:1,head:1,note:t.note,
    tools:`<button class="conf6 ${opened==='d'+i?'on':''} ${badAt('detset:'+i)?'bad6':''}" data-run="detset:${i}"><small>分队设置</small><span>${esc([factions[factionOf(d)]||'未限定派系',i&&!d.fac?'沿用主力':''].filter(Boolean).join('　·　'))}</span>${icon('next',13)}</button>`,
    parts:Object.keys({...slots,...used}).map(k=>({id:k,t:roles[k],lim:`${used[k]||0} / ${slots[k]||0}${best[k]?`　◆ ${primes[k]||0} / ${best[k]}`:''}`,bad:(used[k]||0)>(slots[k]||0),
     rows:d.rows.map((r,j)=>roleOf(r,d)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>(e.role===k||seatFor(e,d,k))&&named6(e,d,k)&&!barred(e,d)&&!(kept[k]?.left<=0&&!kept[k].ens.includes(e.en))).map(e=>offer6(e,d,k))}))}
  }
- return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">自动检查分数、基础位置和部分资格。兵种比例、换装互斥与军书例外仍需按条文核对。◆ 为优选位。</p>',
+ return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">◆ 为优选位。自动检查分数、编制、换装数量和前置条件。逐模型的装备分配、运输容量与任务特例仍需核对。</p>',
   top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download'),
-  conf:[{at:'fac',t:'主力派系',v:factions[a.fac]||'未选择'},{at:'side',t:'阵营',v:a.side||'未选'},{at:'limit',t:'分数上限',v:num6(a.limit)+' 分'}],
+  conf:[{at:'fac',t:'主力派系',v:factions[a.fac]||'未选择'},{at:'side',t:'阵营',v:a.side||'未选'},{at:'limit',t:'分数上限',v:num6(a.limit)+' 分'},...armyChoices(a).map(([k,s])=>({at:k,t:s.label,v:choiceSpec(s).values[a[k]]||'未选'}))],
   blocks:a.dets.map(block),tail:`<div class="tools6">${btn6('adddet','增设分队','plus')}</div>${lack()}`,
   opts:()=>r?editor6(r,i,j):opened==='+'?addPanel():opened[0]==='d'&&a.dets[opened.slice(1)]?detPanel(+opened.slice(1)):confPanel()}
 }
@@ -941,9 +946,15 @@ const showCard=k=>unitSection(byID[k])
 const nameField=a=>field('军表名称',`<input id="name6" value="${esc(a.name)}" maxlength="54">`)
 const limitField=a=>`<div data-at="limit">${field('分数上限',`<input type="number" min="1" max="999999" id="limit6" value="${a.limit}">`)}</div>`
 const sideField=a=>`<div data-at="side">${field('阵营',`<select id="side6">${['','忠诚派','叛乱派'].map(v=>opt6(v,v||'未选',a.side)).join('')}</select>`)}</div>`
+function rulesPanel(a){
+ return armyChoices(a).map(([k,s])=>{
+  const options=Object.entries(choiceSpec(s).values).map(([id,name])=>opt6(id,name,a[k])).join('')
+  return `<div data-at="${k}">${field(s.label,`<select data-rule6="${k}">${opt6('','未选',a[k])}${options}</select>`)}</div>`
+ }).join('')
+}
 function confPanel(){
  const a=force()
- return `<div class="opthead6"><h2>军表设置</h2></div><div class="sets6">${nameField(a)}<div data-at="fac">${field('主力派系',`<select id="armyFac6">${facOpts(a.fac,'暂不限定')}</select>`)}</div>${sideField(a)}${limitField(a)}</div><div class="tools6">${link6('org/'+orgId(a.fac),'编制规则','book')}</div>`
+ return `<div class="opthead6"><h2>军表设置</h2></div><div class="sets6">${nameField(a)}<div data-at="fac">${field('主力派系',`<select id="armyFac6">${facOpts(a.fac,'暂不限定')}</select>`)}</div>${sideField(a)}${limitField(a)}${rulesPanel(a)}</div><div class="tools6">${link6('org/'+orgId(a.fac),'编制规则','book')}</div>`
 }
 function detPanel(i){
  const d=force().dets[i],t=chartIndex(d)
@@ -955,9 +966,10 @@ function detPanel(i){
 function lacking(t,k){
  const a=force(),rows=allRows(),mine=a.dets.filter(d=>d.k===k).length,p=chartIndex(a.dets[0]),most=p.most?.[t.en]
  if(mine>=most)return p.cn+'至多带 '+most+' 支'
- if(t.army&&!rows.some(r=>new RegExp(t.army[0]).test(army6(byID[r.id]))))return '军中还没有'+t.army[1]
- if(t.rank&&rows.filter(r=>r.prime===t.rank).length<=mine)return '还没有单位选择家族阶级「'+t.rank+'」'
- if(t.from!=null&&a.dets.filter(d=>d.k===t.from).length<=mine)return '还没有可以带它的'+charts[t.from].cn
+ if(t.army&&!matchesArmy(t))return '军中还没有'+t.army[1]
+ if(t.doctrine&&t.doctrine!==a.doctrine)return '需要'+policy.choices.doctrine.values[t.doctrine]
+ if(t.rank&&chartAllowance(t)<=mine)return '还没有单位选择家族阶级「'+t.rank+'」'
+ if(t.from!=null&&chartAllowance(t)<=mine)return '还没有可以带它的'+charts[t.from].cn
  if(!t.by)return ''
  const leads=a.dets.flatMap(d=>['主力','顶级','盟军'].includes(chartIndex(d).typ)?d.rows.map(r=>leadOf(r,d,chartIndex(d).typ==='盟军')):[]).filter(Boolean),named=a.dets.filter(d=>chartIndex(d).by)
  return officers([...named,{k}],leads).lone.length>officers(named,leads).lone.length?'指挥位上还没有可用的'+t.by[1]:''
@@ -966,9 +978,9 @@ function lacking(t,k){
 function addPanel(){
  const a=force(),facs=[...new Set(a.dets.map(factionOf).filter(Boolean))],us=unlocks(),n=typ=>a.dets.filter(d=>chartIndex(d).typ===typ).length
  const side=(x,y)=>us.filter(u=>!u.f||u[y]).map(u=>(u.f?'盟军（'+factions[u.f]+'）':'')+u[x]+' / '+u[y]).join('　')
- const lim={辅助:side('aux','cap'),顶级:side('apex','top'),统帅:n('统帅')+' / 1',战争之王:n('战争之王')+' / 1'}
+ const lim={辅助:side('aux','cap'),顶级:side('apex','top'),统帅:n('统帅')+' / '+policy.charts.统帅,战争之王:n('战争之王')+' / '+policy.charts.战争之王}
  const why={辅助:'每个指挥位或最高指挥位解锁一个，阵线军官（X）解锁 X 个。盟军的指挥位只给该盟军解锁。',顶级:'主力和顶级分队的每个最高指挥位解锁一个，会占去一个辅助分队的名额。',盟军:'合计不超过分数上限的一半，派系须与主力不同。',统帅:'分数上限至少 3000 分。'}
- const main=chartIndex(a.dets[0]),list=charts.map((t,k)=>({t,k})).filter(({t})=>t.typ!=='主力'&&mayJoin(t)&&!(t.side&&a.side&&t.side!==a.side)&&(!facs.length||(!t.fac||facs.includes(t.fac))&&([0,11].includes(t.i)||t.i===9&&a.side!=='忠诚派'||facs.some(f=>orgId(f)===t.i))))
+ const main=chartIndex(a.dets[0]),list=charts.map((t,k)=>({t,k})).filter(({t})=>t.typ!=='主力'&&mayJoin(t)&&!(t.side&&a.side&&t.side!==a.side)&&(!facs.length||(!t.fac||facs.includes(t.fac))&&([0,policy.books.fortifications].includes(t.i)||t.i===policy.books.daemons&&a.side!=='忠诚派'||facs.some(f=>orgId(f)===t.i))))
  return `<div class="opthead6"><h2>增设分队</h2></div>${main.also?`<p class="hint6">${esc(joinText(main))}。</p>`:''}`+['辅助','顶级','盟军','战争之王','统帅','附加'].map(typ=>{
   const xs=list.filter(x=>x.t.typ===typ);return xs.length?`<h3>${typ}分队 <small>${lim[typ]||n(typ)||''}</small></h3>${why[typ]?`<p class="hint6">${why[typ]}</p>`:''}${xs.map(({t,k})=>`<div class="take6"><span>${esc(t.cn)}<small>${Object.entries(t.slots).map(([r,n])=>roles[r]+' ×'+n).join('、')}</small>${t.note?`<small>${esc(t.note)}</small>`:''}${lacking(t,k)?`<small class="warn6">${esc(lacking(t,k))}</small>`:''}</span><span></span><b></b>${small('det:'+k,'增设'+t.cn,'plus')}</div>`).join('')}`:''
  }).join('')
@@ -978,7 +990,7 @@ const armyPage=()=>blank6(force())?startPage():bar('lists',force().name)+deskPag
 // A new roster: name, limit, allegiance and faction, as in BattleScribe's dialog. The faction opens it.
 function startPage(){
  const a=force(),legionOf=(xs,ls)=>`<div class="armies">${xs.map((f,i)=>factions[f]?`<button class="army army-${ls===friends?'loyal':ls[i].pic}" style="--hue:${ls[i].color}" data-run="fac:${esc(f)}">${plate(ls[i])}</button>`:'').join('')}</div>`
- const rest=Object.keys(factions).filter(f=>f!=='Common'&&![...foes,...allies].includes(f)&&![10,11].includes(orgId(f)))
+ const rest=Object.keys(factions).filter(f=>f!=='Common'&&![...foes,...allies].includes(f)&&!policy.books.nonPrimary.includes(orgId(f)))
  return bar('lists','新建军表')+`<div class="inside catalog desk6 start6"><h1>新建军表</h1>${saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':''}<span id="undo6">${undo6()}</span><div class="settings6">${nameField(a)}${limitField(a)}${sideField(a)}</div>
  <div class="startfac6"><h2>选择主力派系</h2><input type="search" id="start6" placeholder="查找派系" aria-label="查找派系"></div><section>${header('叛乱军团')}${legionOf(foes,legions)}</section><section>${header('忠诚军团')}${legionOf(allies,friends)}</section>
  ${rest.length?`<section>${header('其他势力')}<div class="cats">${rest.map(f=>`<button data-run="fac:${esc(f)}">${icon('flag',22)}<b>${factions[f]}</b><small>${cards.filter(e=>e.fac===f).length}</small><span>${esc(f)}</span></button>`).join('')}</div></section>`:''}${current==='lists'?backupBox():''}</div>`
@@ -1116,11 +1128,14 @@ function update6(r){
 }
 function download6(){
  const a=force(),parts=[a.name+'　|　'+sum6(allRows())+' / '+a.limit+' 分',[a.side,factions[a.fac]].filter(Boolean).join('　'),'荷鲁斯之乱 · 黑暗纪年第三版']
+ for(const [k,s] of armyChoices(a))if(a[k])parts.push(s.label+'　'+choiceSpec(s).values[a[k]])
  for(const d of a.dets){
   parts.push('','【'+chartIndex(d).typ+' · '+tag6(d)+'】 '+sum6(d.rows)+' 分')
   for(const r of d.rows){
    const e=byID[r.id]
    parts.push(roles[roleOf(r,d)]+'　'+e.t+'（'+e.en+'）　'+price6(r)+' 分','  '+e.cnComp+'　基础 '+e.pt+' 分')
+   if(cultOf(r))parts.push('  机械教特质　'+policy.cultures[cultOf(r)])
+   if(heretic6(r))parts.push('  异端')
    for(const l of lines6(r))parts.push('  '+l.v.name+' ×'+l.n+'　'+(l.v.unknown?'待核价':sign6(l.sub)))
    if(r.prime)parts.push('  优选　'+prime6(r))
    if(r.adj||r.note)parts.push('  '+(r.adj?'手调 '+sign6(r.adj)+'　':'')+r.note)
@@ -1143,8 +1158,8 @@ const unitName=e=>[e.en,e.fac,e.t],sameUnit=(e,n)=>e?.kind==='单位'&&e.fac===n
 const chartName=t=>[t.en,t.i,t.typ,t.fac||'',t.cn],sameChart=(t,n)=>!!t&&chartName(t).slice(0,4).every((v,i)=>v===n[i])
 const gearText=r=>lines6(r).map(l=>l.v.name+'×'+l.n).join('、')
 const hasRows=a=>a.dets.some(d=>d.rows.length)
-const rowKey=r=>JSON.stringify([r.id,r.fac,r.adj,r.note,r.prime,r.extra,r.seat,Object.entries(r.count).sort()])
-const armyKey=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.limit,a.fac,a.side,a.dets.map(d=>[d.k,d.fac,d.rows.map(rowKey)])])
+const rowKey=r=>JSON.stringify([r.id,r.fac,r.adj,r.note,r.prime,r.extra,r.seat,r.cult||'',r.heterodox||'',Object.entries(r.count).sort()])
+const armyKey=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.limit,a.fac,a.side,Object.keys(policy.choices||{}).map(k=>a[k]||''),a.dets.map(d=>[d.k,d.fac,d.rows.map(rowKey)])])
 function exportBackup(){
  const dets=armies.lists.flatMap(a=>a.dets),withGear=r=>({...r,gear:gearText(r)}),now=new Date()
  const day=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
@@ -1168,6 +1183,8 @@ function parseBackup(data){
    if(groups[i]?.items[j]&&v>0)count[i+'-'+j]=int(v,1,999)
   }
   const out={id:e.id,adj:int(r.adj,-9999,9999),count,note:String(r.note||'').slice(0,420),prime:String(r.prime||''),extra:Object.hasOwn(roles,r.extra)||pickOf(r)?r.extra:'',...Object.hasOwn(roles,r.seat)&&{seat:r.seat}}
+  if(hasTag(e,'selectCult')&&Object.hasOwn(policy.cultures,r.cult))out.cult=r.cult
+  if(hasTag(e,'theurgist')&&r.heterodox==='yes')out.heterodox='yes'
   if(gearText(out)!==r.gear)changed.add(e.t)
   return out
  }
@@ -1185,7 +1202,8 @@ function parseBackup(data){
    return {k,fac:facOf(d.fac),rows:d.rows.map(row).filter(Boolean)}
   })
   if(!dets.length)throw Error('empty army')
-  return {name:String(a.name||'未命名军队').slice(0,54),limit:int(a.limit,1,999999),fac:facOf(a.fac),side:['忠诚派','叛乱派'].includes(a.side)?a.side:'',dets,at:int(a.at,0,dets.length-1)}
+  const settings=Object.fromEntries(Object.entries(policy.choices||{}).filter(([k,s])=>Object.hasOwn(choiceSpec(s).values,a[k])).map(([k])=>[k,a[k]]))
+  return {...settings,name:String(a.name||'未命名军队').slice(0,54),limit:int(a.limit,1,999999),fac:facOf(a.fac),side:['忠诚派','叛乱派'].includes(a.side)?a.side:'',dets,at:int(a.at,0,dets.length-1)}
  })
  if(!lists.length)throw Error('no army')
  const at=new Date(data.at)
@@ -1268,8 +1286,8 @@ document.addEventListener('click',ev=>{
   const preview=!src&&previewOffer?.id===i&&(b.closest('.peek6')||entry?.id===i)?previewOffer:null
   const to=preview?a.dets.indexOf(preview.det):b.closest('[data-to]')?.dataset.to,part=preview?.part||b.closest('[data-part]')?.dataset.part.split('|')[1]
   if(to!=null&&a.dets[to])a.at=+to
-  if((a.fac||fac)==='Questoris Familia'&&a.at===0&&!a.dets[0].rows.length&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===5&&t.typ==='主力')
-  if(!a.fac&&fac!=='Common'&&!a.dets[0].rows.length&&a.at===0&&![10,11].includes(group6(e)))a.fac=fac
+  if((a.fac||fac)==='Questoris Familia'&&a.at===0&&!a.dets[0].rows.length&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===policy.books.knights&&t.typ==='主力')
+  if(!a.fac&&fac!=='Common'&&!a.dets[0].rows.length&&a.at===0&&!policy.books.nonPrimary.includes(group6(e)))a.fac=fac
   det().rows.push({id:e.id,adj:0,count:{...src?.count},note:src?.note||'',prime:'',extra:''})
   if(part&&part!==e.role)sit(det().rows.at(-1),det(),part)
   const at=a.at+':'+(det().rows.length-1)
@@ -1285,7 +1303,7 @@ document.addEventListener('click',ev=>{
  if(act==='drop'){gone('删除 '+armies.lists[i].name);armies.lists.splice(i,1);if(!armies.lists.length)armies.lists.push(blankArmy(1));if(armies.active>=i)armies.active=Math.max(0,armies.active-1);opened='';freshOffer()}
  if(act==='det'){
   // A detachment of an ally's book is the ally's.
-  const t=charts[i],own=t.fac||t.i&&![9,11].includes(t.i)&&orgId(a.fac)!==t.i&&a.dets.map(factionOf).find(f=>f&&orgId(f)===t.i)||''
+  const t=charts[i],own=t.fac||t.i&&![policy.books.daemons,policy.books.fortifications].includes(t.i)&&orgId(a.fac)!==t.i&&a.dets.map(factionOf).find(f=>f&&orgId(f)===t.i)||''
   a.dets.push({k:i,fac:own===a.fac?'':own,rows:[]});a.at=a.dets.length-1;offer.to=String(a.at);offer.only='';offer.fold.clear();opened='d'+a.at;redraw6()
   // Allies and lords of war choose their own faction; the others go on with the list.
   return ['盟军','战争之王'].includes(t.typ)?showIn('opts',{}):showIn('army',{slot:'block-'+a.at})
@@ -1296,7 +1314,7 @@ document.addEventListener('click',ev=>{
  if(act==='remove'){gone('移出 '+byID[d.rows[j].id].t);d.rows.splice(j,1);opened='';if(!wide.matches&&viewOf()==='opts'){keep();return go6('army')}}
  redraw6()
 })
-function setFac(f){const a=force();a.fac=f;if(f==='Questoris Familia'&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===5&&t.typ==='主力')}
+function setFac(f){const a=force();a.fac=f;if(f==='Questoris Familia'&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===policy.books.knights&&t.typ==='主力')}
 function setCount(el,r,edit,isChange){
  const ds=el.dataset,v=el.value,g=groupsFor(r)[ds.cnt.split('-')[0]]
  let n=el.type==='checkbox'?Number(el.checked):Math.max(0,Math.min(+el.max||999,Math.trunc(+v||0)))
@@ -1317,6 +1335,7 @@ function handle6(ev){
  if(k!=='ownfac'&&!el.closest('[data-own]'))recentRemove=null
  if(k==='name6'){a.name=v.trim()||'未命名军队';update6();return}
  if(k==='limit6'){a.limit=Math.max(1,Math.min(999999,Math.trunc(+v||0)));if(isChange)el.value=a.limit;update6();return}
+ if(ds.rule6){a[ds.rule6]=v;redraw6();return}
  if(k==='armyFac6'||k==='side6'){
   if(k==='armyFac6')setFac(v);else a.side=v
   redraw6();return
@@ -1338,6 +1357,7 @@ function handle6(ev){
  if(ds.prop==='seat'){sit(r,d,v);redraw6();return}
  if(ds.prop){
   r[ds.prop]=ds.prop==='adj'?Math.min(9999,Math.max(-9999,Math.trunc(+v||0))):v
+  if(ds.prop==='cult'||ds.prop==='heterodox'){redraw6();return}
   if(ds.prop==='adj'&&isChange)el.value=r.adj
   if(['prime','extra'].includes(ds.prop)){if(ds.prop==='prime')r.extra=open6(v,chartIndex(d))[0]||(boonOf(r).must?boonOf(r).pick[0][0]:'');redraw6();return}
   update6(r)

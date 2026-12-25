@@ -12,16 +12,19 @@ async function rules(browser,url,errors) {
   await page.goto(url)
   await page.waitForSelector('.tile6')
   await page.evaluate(()=>{
+    byID[1001].roster.officer=2
     byID[1001].rules.push(['',['Officer of the Line (2)']])
+    byID[1002].roster.tags.push('single')
     byID[1002].en='0-1 Hill Observer'
-    charts.push({cn:'勘测队',en:'Survey team',i:0,typ:'辅助',slots:{Support:1},primes:{},by:['^哨站指挥员$','哨站指挥员']},
+    charts.push({cn:'勘测队',en:'Survey team',i:0,typ:'辅助',slots:{Support:1},primes:{},by:[[1001],'哨站指挥员']},
       {cn:'友军',en:'Friends',i:0,typ:'盟军',slots:{Command:1},primes:{}},
       {cn:'高台',en:'High seat',i:0,typ:'战争之王',slots:{Command:1,Troops:1},primes:{}},
       {cn:'专精队',en:'Picked column',i:0,typ:'主力',slots:{Command:1,Troops:3},primes:{Troops:1},prime:'战斗老兵',also:['Observation post'],most:{'Observation post':1},plus:{per:['Troops'],to:['Support']}})
+    byID[1003].roster.tags.push('envoy')
     byID[1003].rules.push(['',['Consul-Delegatus']])
-    const boon=(t,prime)=>{rcards.push({id:9000+boons.size,cat:'专属优选',t,en:t,url:'',summary:t,prime});boons.set(t,prime)}
+    const boon=(t,prime)=>{Object.assign(prime,{key:t,books:[1]});rcards.push({id:9000+boons.size,cat:'专属优选',t,en:t,url:'',summary:t,prime});boons.set(t,prime)}
     boon('开路',{fac:'Iron Warriors',role:'Command',add:['Troops','Support'],lure:true})
-    boon('校镜',{fac:'Iron Warriors',type:'^步兵',pick:[['单筒镜',0],['双筒镜',5]],must:true,once:true})
+    boon('校镜',{fac:'Iron Warriors',units:[1000,1001,1002,1003,1004],pick:[['单筒镜',0],['双筒镜',5]],must:true,once:true})
     boon('守望',{fac:'Imperial Fists'})
     window.offered = j=>[...new DOMParser().parseFromString(editor6(force().dets[0].rows[j],0,j),'text/html').querySelectorAll('[data-prop="prime"] option')].map(o=>o.value).filter(p=>boons.has(p))
     window.give = (j,prime,extra)=>{Object.assign(force().dets[0].rows[j],{prime,extra});return warnings().filter(t=>/优选增益|派系与分队不同|超出基础|位置可收|增加的位置/.test(t))}
@@ -74,6 +77,34 @@ async function rules(browser,url,errors) {
   assert.deepEqual(await give(1,'校镜','双筒镜'),[])
   assert.deepEqual(await page.evaluate(()=>{const r=force().dets[0].rows[1];return [price6(r)-price6({...r,extra:'单筒镜'}),prime6(r)]}),[5,'校镜 · 双筒镜 +5 分'])
   assert.match((await give(2,'校镜','单筒镜')).join(),/「校镜」全军至多 1 次/)
+  // Options and unlocks use typed fields even when the text is edited after importing a roster.
+  const checks=await page.evaluate(()=>{
+    const d=force().dets[0],e=byID[1000],r={id:e.id,count:{},prime:'',extra:'',adj:0,note:''}
+    const groups=groupsFor(r),before=groups.length
+    const item=name=>({name,note:'仅限具有「不存在」',v:2})
+    groups.push({h:'设备',cap:0,per:[5,2],items:[item('A')]},
+      {h:'队员',cap:0,perModel:true,same:true,items:[item('甲'),item('乙')]},
+      {h:'附加',cap:0,needs:[before+'-0'],explain:'需要设备',items:[item('B')]})
+    const run=(extra,n,left,right,b)=>{
+      r.count={'0-0':extra,[before+'-0']:n,[(before+1)+'-0']:left,[(before+1)+'-1']:right,[(before+2)+'-0']:b}
+      const issues=[]
+      checkOptions(r,d,s=>issues.push(s))
+      return [nModels(r),price6(r),issues.join()]
+    }
+    const valid=run(1,2,5,0,2),over=run(0,2,4,0,0),mixed=run(1,2,3,2,2),missing=run(1,1,4,0,2)
+    const names=[e.cnComp,e.cnType,e.cnTraits]
+    e.cnComp='100 名';e.cnType=['独一无二'];e.cnTraits=['叛乱派']
+    groups[before].h='每 99 个模型中，1 名'
+    const renamed=run(1,2,5,0,2)
+    ;[e.cnComp,e.cnType,e.cnTraits]=names
+    groups.length=before
+    return {valid,over,mixed,missing,renamed}
+  })
+  assert.deepEqual(checks.valid,[5,64,''])
+  assert.deepEqual(checks.renamed,checks.valid)
+  assert.match(checks.over[2],/超过当前人数/)
+  assert.match(checks.mixed[2],/全队须选同一项/)
+  assert.match(checks.missing[2],/须逐人选武器.*需要设备/)
   // A primarch's rule: four matching troop units make every troop position of the primary detachment a prime one.
   await army([0,'',1001,1000,1000,1000,1000])
   const troops = ()=>page.evaluate(()=>[warnings().filter(t=>t.includes('部队 优选位不足')).join(),plan().blocks[0].parts.find(x=>x.id==='Troops').lim])
@@ -81,7 +112,7 @@ async function rules(browser,url,errors) {
   assert.deepEqual(await troops(),['先遣队 · 部队 优选位不足。','4 / 4　◆ 4 / 1'])
   await page.evaluate(()=>{
     sires.set('Sire of the demo',{t:'军团之父',sire:{fac:'Iron Warriors',gear:{tag:'signal-flag'},every:true,say:'每队须有号旗'}})
-    byID[1000].optionTags={0:'signal-flag'}
+    byID[1000].roster.groups[1].tag='signal-flag'
     choices6.set(1000,groups6(byID[1000]))
     byID[1001].rules.push(['',['Sire of the demo']])
   })
@@ -108,8 +139,14 @@ async function rules(browser,url,errors) {
   // The armoury of a legion: open to its own units, within the models and the weapons they have to exchange.
   await army([0,'',1001,1000,1002])
   await page.evaluate(()=>{
-    acards.push({cn:'工兵武备',add:true,fac:'Iron Warriors',items:[{cn:'远讯发射器',cost:'+4',note:'',from:'信号发射器'},{cn:'近讯发射器',cost:'+2',note:'',from:'信号发射器'},{cn:'校准镜',cost:'+3',note:'',sub:'步兵',on:'^Beacon Patrol ',side:'叛乱派'}]},
-      {cn:'领队升级',add:true,cap:1,items:[{cn:'领队',en:'Patrol officer',cost:'+7',note:'',on:'Hill Observer '}]})
+    const leg='Iron Warriors',arm={models:[0],from:['signal'],pack:1}
+    byID[1000].roster.groups.push({table:0,h:'工兵武备',leg,cap:0,items:[
+      {name:'远讯发射器',v:4,note:'',leg,arm},{name:'近讯发射器',v:2,note:'',leg,arm},
+      {name:'校准镜',v:3,note:'',leg,arm:{models:[0],side:'叛乱派'}}
+    ]})
+    byID[1002].roster.groups.push({table:0,h:'领队升级',cap:1,items:[
+      {name:'领队',v:7,note:'',arm:{en:'Patrol officer',models:[0]}}
+    ]})
     for(const e of cards)choices6.set(e.id,groups6(e))
     charts[0].seat={Command:['Patrol officer']}
     window.arm = (j,want)=>{
