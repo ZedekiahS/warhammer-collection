@@ -13,6 +13,9 @@
 *.png
 *.zip
 *.txt
+# Original emblems and banners, drawn by art/render.cjs
+!/art/*.webp
+!/art/looks.json
 
 # Machine-local settings and dependencies
 .env*

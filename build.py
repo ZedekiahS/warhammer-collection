@@ -49,8 +49,9 @@ def build(folder=None, portal=None):
         page = page.replace('<body', f'<body data-portal="{html.escape(portal)}"', 1)
     page = page.replace('<link rel="stylesheet" href="style.css">',
                         "<style>" + read(ROOT / "style.css") + "</style>")
-    page = page.replace('<script src="app.js"></script>',
-                        "<script>" + read(ROOT / "app.js") + "</script>")
+    for script in ("browse.js", "app.js"):
+        page = page.replace(f'<script src="{script}"></script>',
+                            "<script>" + read(ROOT / script) + "</script>")
     page = page.replace('<script src="demo.js"></script>',
                         media + "<script>" + data + "</script>")
     OUTPUT.parent.mkdir(exist_ok=True)

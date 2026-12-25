@@ -84,7 +84,7 @@ function teamHits(a){
   const us=[...new Set(g.es.map(e=>e[0]))].filter(k=>!seen.has(k));us.forEach(k=>seen.add(k))
   return us.length?head(h,`<span class="hint6">${Math.ceil(g.used)} / ${g.n}</span>`)+us.map(k=>{
    const u=units.get(k),es=g.es.filter(e=>e[0]===k),n=a.rows.filter(r=>r.u===k).length,max=es.every(e=>e[2])?es.reduce((s,e)=>s+e[2],0):0,own=ownSum(owned.filter(r=>r.u===k)).squads
-   return `<div class="ownhit6"><a href="#u/${k}">${esc(u.n)}<small>${[esc(u.en),max?'最多 '+max+' 名':'',es[0][3]!==1?'占 '+(es[0][3]===.5?'半':es[0][3])+' 个名额':'',own?'已拥有 '+own+' 个':''].filter(Boolean).join('　·　')}</small></a><span></span>${act('add:'+k,n?`已选 ${n}，再加`:'加入小队','plus')}</div>`}).join(''):''
+   return `<div class="ownhit6"><a href="#u/${k}">${esc(u.n)}<small>${[esc(u.en),max?'最多 '+max+' 名':'',es[0][3]!==1?'占 '+(es[0][3]===.5?'半':es[0][3])+' 个名额':'',own?'已拥有 '+own+' 个':''].filter(Boolean).join('　·　')}</small></a><span></span>${act('add:'+k,n?'已选 '+n:'加入','plus')}</div>`}).join(''):''
  }).join('')
 }
 const teams={det:(id,en)=>extras(id).find(x=>x.en===en),joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,rows:teamRows,

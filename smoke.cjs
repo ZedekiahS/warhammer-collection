@@ -88,9 +88,58 @@ async function test() {
     assert.equal(await page.locator('[data-price6]').last().innerText(),'52 分')
     // The army now needs 6 + 6 of the 10 owned models.
     assert.match(await page.locator('#lack6').textContent(),/需要 12 个模型，已有 10 个，还差 2 个/)
-    await page.goto(url+'#build')
+    // Units and roster share one page: adding keeps both in view, and a new unit opens at once.
+    await page.goto(url+'#army')
+    assert.equal(await page.locator('#nav a[href="#build"]').count(),0)
     await page.check('#own6')
     assert.equal(await page.locator('.tile6').count(),2)
+    const taken = await page.locator('#roster6 .line6').count()
+    await page.locator('#hit6 [data-run^="add:"]').first().click()
+    assert.equal(await page.locator('#roster6 .line6').count(),taken+1)
+    assert.ok(await page.isVisible('#shop6')&&await page.isVisible('.edit6'))
+    await page.click('.edit6 [data-run^="remove:"]')
+    assert.equal(await page.locator('#roster6 .line6').count(),taken)
+    // Narrow screens show one side at a time, and several units can be added in a row.
+    await page.setViewportSize({width:390,height:800})
+    assert.deepEqual([await page.isVisible('#shop6'),await page.isVisible('#roster6')],[false,true])
+    await page.click('.tally6 a[href="#build"]')
+    await page.waitForSelector('.adding')
+    for (let i=0;i<2;i++) await page.locator('#hit6 [data-run^="add:"]').first().click()
+    assert.deepEqual([await page.isVisible('#shop6'),await page.isVisible('#roster6')],[true,false])
+    await page.click('.tally6 a[href="#army"]')
+    await page.waitForSelector('.bench6:not(.adding)')
+    assert.equal(await page.locator('#roster6 .line6').count(),taken+2)
+    for (let i=0;i<2;i++) {
+      if (!await page.locator('.edit6').count()) await page.locator('#roster6 [data-run^="edit:"]').last().click()
+      await page.click('.edit6 [data-run^="remove:"]')
+    }
+    await page.setViewportSize({width:1280,height:720})
+    await page.uncheck('#own6')
+    // Long lists open with their categories. The demo is too small for that, so it gets more units and weapons first.
+    await page.evaluate(()=>{
+      for (let i=0;i<90;i++) cards.push({...cards[0],id:90000+i,t:'演示单位 '+i,en:'Sample '+i,role:i%2?'Troops':'Elites',g:roles[i%2?'Troops':'Elites']})
+      const names=[['Boltgun','爆弹枪'],['Meltagun','热熔枪'],['Chainsword','链锯剑']]
+      for (let i=0;i<90;i++) wcards.push({...wcards[0],id:91000+i,en:names[i%3][0]+' '+i,cn:names[i%3][1],t:names[i%3][1]+' '+i,group:i%3>1?'近战武器':'远程武器',row:[...wcards[0].row.slice(0,7),'-','-']})
+    })
+    for (const [route,q] of [['all','sample 7'],['weapons','meltagun 7']]) {
+      await page.evaluate(r=>{location.hash=r},route)
+      await page.waitForSelector('.cats')
+      const sizes = (await page.locator('.cats a small').allTextContents()).map(Number)
+      assert.ok(sizes.length>1&&sizes.reduce((a,b)=>a+b)>90,route)
+      await page.fill('[data-seek=""]',q)
+      assert.equal(await page.locator('.cats').count(),0,route)
+      const found = await page.locator('#browsehit [data-star]').count()
+      assert.ok(found>1&&found<25,`${route}: ${found}`)
+      await page.click('[data-seekclear]')
+      await page.locator('.cats a').first().click()
+      await page.waitForSelector('.pickcat')
+    }
+    assert.ok((await page.locator('.pickcat a').allTextContents()).some(t=>/热熔与聚变/.test(t)))
+    await page.evaluate(()=>{location.hash='army'})
+    await page.waitForSelector('#hit6 .cats')
+    await page.click('#hit6 [data-run="role:Troops"]')
+    assert.equal(await page.inputValue('#role6'),'Troops')
+    assert.ok(await page.locator('#hit6 .tile6').count()>40)
     // Backup: export, replace, undo, merge, renumbered or missing units, and files that must be refused.
     const saved = ()=>page.evaluate(()=>[storagePrefix+'liber-cn-owned-v1',storagePrefix+'liber-cn-rosters-v1'].map(k=>localStorage.getItem(k)))
     const pick = (data,name='backup.json')=>page.setInputFiles('#backupFile',{name,mimeType:'application/json',buffer:Buffer.from(typeof data==='string'?data:JSON.stringify(data))})

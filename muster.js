@@ -15,7 +15,7 @@ const int=(v,min,max)=>Math.min(max,Math.max(min,Math.trunc(+v||0)))
 const has=(u,c)=>(u.fl||'').includes(c)
 const usualSize=A.size||A.sizes?.at(-1).k||''
 const blankArmy=n=>({name:`第 ${n} 支${W.army}`,size:usualSize,limit:3000,fac:'',dets:[],rows:[],next:1})
-let armies={active:0,lists:[blankArmy(1)]},owned=[],unsaved=false,openRow=0,openOwn=-1,undo=null,incoming=null,beforeImport=null
+let armies={active:0,lists:[blankArmy(1)]},owned=[],unsaved=false,openRow=0,added=0,openOwn=-1,undo=null,incoming=null,beforeImport=null
 let find={q:'',role:'',ally:false,star:false,own:false,to:''},ownFind={q:'',fac:''}
 
 // Wargear is stored as "<option index>:<English item>", sizes by model count, so a list survives small data updates.
@@ -237,22 +237,23 @@ function rowInfo(a,r){
 function rowEditor(a,r){
  const u=units.get(r.u),es=mode.fields?[]:enhFor(a,u),bodies=a.rows.filter(x=>x.id!==r.id&&leadsOf(a,r).includes(x.u)),now=enhOf(a,r.e)
  const which=x=>{const xs=a.rows.filter(y=>y.u===x.u);return units.get(x.u).n+(xs.length>1?`（第 ${xs.indexOf(x)+1} 支）`:'')}
- return `<div class="edit6" data-row="${r.id}"><div class="tools6">${sizeField(r)}
+ return `<div class="edit6" data-row="${r.id}">${mini(u)}<div class="tools6">${sizeField(r)}
  ${mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:r.e)+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
  ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,bodies.length?'不附属':'军中没有可加入的单位',r.to)}${bodies.map(x=>opt(x.id,which(x),r.to)).join('')}</select>`):''}
  ${mayRule(a,u)||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`:''}`}</div>
  ${mode.notes?mode.notes(a,r):''} ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${gearEditor(r)}
  <div class="tools6">${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装、归属等">`)}</div>
- <div class="tools6">${act('edit:'+r.id,'完成','','solid6')}${act('copy:'+r.id,'复制一'+W.n,'plus')}${jump('u/'+u.k,'完整单位卡','book')}${act('remove:'+r.id,'移出'+W.army,'close')}</div></div>`
+ <div class="tools6">${act('edit:'+r.id,'完成','','solid6')}${act('copy:'+r.id,'复制一'+W.n,'plus')}${jump('u/'+u.k,'完整单位卡','book')}${act('remove:'+r.id,'移出'+W.list,'close')}</div></div>`
 }
 const price=(a,r)=>scored?costOf(a,r)+' 分':''
-const armyRow=(a,r)=>{const u=units.get(r.u);return `<section class="line6" id="row-${r.id}"><div class="linehead6 bare6"><div>${r.to||!native(a,u)?`<small>${esc(u.r)}${u.f!==a.fac?'　/　'+esc(facs.get(u.f).n):''}</small>`:''}<h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(rowInfo(a,r))}</small></div><b data-cost>${price(a,r)}</b>${act('edit:'+r.id,openRow===r.id?'收起':'编辑')}</div>${openRow===r.id?rowEditor(a,r):''}</section>`}
+const armyRow=(a,r)=>{const u=units.get(r.u);return `<section class="line6 ${added===r.id?'new6':''}" id="row-${r.id}"><div class="linehead6 bare6"><div>${r.to||!native(a,u)?`<small>${esc(u.r)}${u.f!==a.fac?'　/　'+esc(facs.get(u.f).n):''}</small>`:''}<h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(rowInfo(a,r))}</small></div><b data-cost>${price(a,r)}</b>${act('edit:'+r.id,openRow===r.id?'收起':'编辑')}</div>${openRow===r.id?rowEditor(a,r):''}</section>`}
+const more=n=>`<button class="act6 plus6" data-run="role:${esc(n)}" aria-label="添加${esc(n)}" title="添加${esc(n)}">${icon('plus',15)}</button>`
 function armyRows(a){
  if(mode.rows)return mode.rows(a)
  // Leaders and support units are listed right after the unit they join.
  const top=a.rows.filter(r=>!a.rows.some(x=>x.id===r.to)),order=r=>native(a,units.get(r.u))?units.get(r.u).o:100
  const heads=[...new Set(top.map(order))].sort((x,y)=>x-y)
- return heads.map(o=>{const rs=top.filter(r=>order(r)===o),all=rs.flatMap(r=>[r,...attached(a,r)]);return head(o===100?'盟军':units.get(rs[0].u).r,`<span class="hint6" data-sum="${all.map(r=>r.id).join()}">${num(total(a,all))} 分</span>`)+rs.map(r=>armyRow(a,r)+attached(a,r).map(x=>`<div class="joined6">${armyRow(a,x)}</div>`).join('')).join('')}).join('')
+ return heads.map(o=>{const rs=top.filter(r=>order(r)===o),all=rs.flatMap(r=>[r,...attached(a,r)]);return head(o===100?'盟军':units.get(rs[0].u).r,`<span class="hint6" data-sum="${all.map(r=>r.id).join()}">${num(total(a,all))} 分</span>${o===100?'':more(units.get(rs[0].u).r)}`)+rs.map(r=>armyRow(a,r)+attached(a,r).map(x=>`<div class="joined6">${armyRow(a,x)}</div>`).join('')).join('')}).join('')
 }
 function detPicker(a){
  if(mode.picker)return mode.picker(a)
@@ -262,19 +263,28 @@ function detPicker(a){
  +`<div class="tools6">${field('加入分队',`<select data-army="det">${opt('','选择分队','')}${free.map(d=>opt(d.en,`${d.n} · ${d.tag}${d.m.ch?' · '+A.chapters[d.m.ch]:''}`,'')).join('')}</select>`)}</div>`
 }
 const facOptions=(now,list=G.fac)=>{const gs=[...new Set(list.map(f=>f.group))],of=g=>list.filter(f=>f.group===g).map(f=>opt(f.id,f.n,now)).join('');return opt('','选择'+(G.facWord||'派系'),now)+(gs[0]?gs.map(g=>`<optgroup label="${esc(g)}">${of(g)}</optgroup>`).join(''):of(gs[0]))}
-function armyPage(){
- const a=army()
- find.to=''
- return desk('army',`<div class="head6"><div class="kicker">${a.fac?esc(facs.get(a.fac).n):'未选'+(G.facWord||'派系')}${scored?'　/　'+(sizeRule(a)?.n||'自定义分数'):a.fac&&planOf(a)[1]?'　/　'+esc(planOf(a)[1]):''}</div><div id="meter6">${a.fac?meter(a):''}</div></div>
+// One page to write a list: what can be taken on the left, what is taken on the right, points and problems above both.
+// Narrow screens show one side at a time: #build the units, #army the list.
+const wide=matchMedia('(min-width:1100px)')
+// The number of problems is read from the check box below it, so that both always say the same.
+const flag=c=>{const [,cls,t]=/<summary class="(.*?)">(.*?)<\/summary>/.exec(c);return `<button id="flag6" class="${cls}" data-run="tocheck">${t}</button>`}
+function showChecks(a){const c=checks(a);$('check6').innerHTML=c;$('flag6').outerHTML=flag(c)}
+function benchPage(){
+ const a=army(),c=a.fac?checks(a):'',open=G.fac.filter(mode.open||(()=>true)),gs=[...new Set(open.map(f=>f.group||''))]
+ const top=`<div class="benchtop"><h1>${names.army}</h1>
  ${unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':''}
- <div class="tools6">${field('当前'+W.list,`<select data-army="pick">${armies.lists.map((o,i)=>opt(i,o.name,armies.active)).join('')}</select>`)}${act('new','新建'+W.list,'plus')}${armies.lists.length>1?act('drop','删除此'+W.list,'close'):''}${a.rows.length?act('text','导出文本','save'):''}</div>
- <div class="settings6">${field(W.army+'名称',`<input data-army="name" value="${esc(a.name)}" maxlength="54">`)}
+ <div class="settings6">${field('当前'+W.list,`<select data-army="pick">${armies.lists.map((o,i)=>opt(i,o.name,armies.active)).join('')}</select>`)}
+ ${field(W.list+'名称',`<input data-army="name" value="${esc(a.name)}" maxlength="54">`)}
  ${scored?field('对战规模',`<select data-army="size">${A.sizes.map(s=>opt(s.k,`${s.n} · ${num(s.pts)} 分`,a.size)).join('')+opt('x','自定义分数',a.size)}</select>`):teamOf(a)?.v.length>1?field('编制方式',`<select data-army="size">${teamOf(a).v.map(v=>opt(v[0],v[1],planOf(a)[0])).join('')}</select>`):''}
  ${a.size==='x'?field('分数上限',`<input type="number" min="1" max="999999" data-army="limit" value="${a.limit}">`):''}
- ${field(G.facWord||'派系',`<select data-army="fac" ${scored&&a.fac&&a.rows.length?'disabled title="已有单位时不能更换，请新建军表"':''}>${facOptions(a.fac,G.fac.filter(mode.open||(()=>true)))}</select>`)}</div>
- ${undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):''}
- ${a.fac?`<div id="check6">${checks(a)}</div>${mode.picker?'':head(G.detWord)}${detPicker(a)}
- <div class="tools6">${jump('build','添加'+W.unit,'plus','solid6')}${jump('owned','我的收藏','box')}</div><div id="rows6">${armyRows(a)}</div>`:`<div class="empty">${scored?'先选择派系，再添加单位。':'先选择队伍，固定成员会自动加入。'}</div>`}${backupBox()}`)
+ ${field(G.facWord||'派系',`<select data-army="fac" ${scored&&a.fac&&a.rows.length?'disabled title="已有单位时不能更换，请新建军表"':''}>${facOptions(a.fac,open)}</select>`)}</div>
+ <div class="tools6">${act('new','新建'+W.list,'plus')}${armies.lists.length>1?act('drop','删除此'+W.list,'close'):''}${a.rows.length?act('text','导出文本','save'):''}</div></div>`
+ const undoing=undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):''
+ return crumbs([names.army])+`<div class="inside catalog desk6 bench6 ${page==='build'?'adding':''}">${top}
+ ${a.fac?`<div class="tally6"><div id="meter6">${meter(a)}</div>${flag(c)}<span id="undo6">${undoing}</span><nav>${jump('army',`已选 ${a.rows.length}`,'list',page==='build'?'':'on')}${jump('build','添加'+W.unit,'plus',page==='build'?'on':'')}</nav></div>
+ <div class="bench"><section id="shop6">${shop(a)}</section><section id="roster6"><div id="check6">${c}</div>${mode.picker?'':head(G.detWord)}${detPicker(a)}
+ <div id="rows6">${armyRows(a)||`<div class="empty">还没有选单位。从「添加${W.unit}」里挑第一支。</div>`}</div></section></div>`
+ :`<span id="undo6">${undoing}</span><p class="hint6">${scored?'这份军表用哪个派系？选好后就能添加单位。':'这份名单用哪支队伍？固定成员会自动加入。'}</p>${gs.map(g=>(g?head(g):'')+`<div class="armies dense">${open.filter(f=>(f.group||'')===g).map(f=>plate(f,'button',f.n,f.en)).join('')}</div>`).join('')}`}${backupBox()}</div>`
 }
 const roleOf=(a,u)=>mode.role?.(a,u)||[u.o,u.r]
 function buildHits(){
@@ -282,18 +292,25 @@ function buildHits(){
  const a=army(),f=find,ws=f.q.trim().split(/\s+/).map(norm).filter(Boolean)
  const hit=G.units.filter(u=>u.buy&&joins(a,u)&&(f.ally||native(a,u))&&(!f.role||f.role===roleOf(a,u)[1])&&(!f.star||prefs.stars.includes('u/'+u.k))&&(!f.own||ownedAs(u.k).length)&&(mode.fit?.(a,u)??true)&&(t=>ws.every(w=>t.includes(w)))(norm([u.n,u.en,...u.kw].join(' '))))
  hit.sort((x,y)=>(native(a,y)-native(a,x))||x.leg-y.leg||roleOf(a,x)[0]-roleOf(a,y)[0])
+ if(hit.length>60&&!f.role&&!ws.length){
+  const by=new Map();for(const u of hit){const [o,n]=roleOf(a,u);by.set(n,[...(by.get(n)||[]),u])}
+  if(by.size>1)return `<p class="hint6">${hit.length} 个单位。先选类别，或在上方输入名称。</p><div class="cats">${[...by].sort((x,y)=>roleOf(a,x[1][0])[0]-roleOf(a,y[1][0])[0]).map(([n,us])=>`<button data-run="role:${esc(n)}">${picture(n)}<b>${esc(n)}</b><small>${us.length}</small><span>${us.slice(0,3).map(u=>esc(u.n)).join('、')}</span></button>`).join('')}</div>`
+ }
  return `<p class="hint6">${hit.length} 个单位${hit.length>120?'，显示前 120 个，可输入名称缩小范围':''}</p>`+hit.slice(0,120).map(u=>{
   const n=a.rows.filter(r=>r.u===u.k).length,j=joins(a,u),own=ownSum(ownedAs(u.k)).squads
-  return `<div class="ownhit6"><a href="#u/${u.k}">${esc(u.n)}${u.leg?`<i class="legacy">${esc(G.legWord)}</i>`:''}<small>${esc(u.en)}　·　${esc(roleOf(a,u)[1])}${j.n?'　·　'+esc(j.n):''}${u.fk.some(c=>A.chapters?.[c])?'　·　'+esc(u.fk.map(c=>A.chapters[c]).filter(Boolean).join('、')):''}${own?'　·　已拥有 '+own+' 支':''}</small></a>${cost(u)}${act('add:'+u.k,n?`已选 ${n}，再加`:'加入军队','plus')}</div>`}).join('')
+  return `<div class="ownhit6"><a href="#u/${u.k}">${esc(u.n)}${u.leg?`<i class="legacy">${esc(G.legWord)}</i>`:''}<small>${esc(u.en)}　·　${esc(roleOf(a,u)[1])}${j.n?'　·　'+esc(j.n):''}${u.fk.some(c=>A.chapters?.[c])?'　·　'+esc(u.fk.map(c=>A.chapters[c]).filter(Boolean).join('、')):''}${own?'　·　已拥有 '+own+' 支':''}</small></a>${cost(u)}${act('add:'+u.k,n?'已选 '+n:'加入','plus')}</div>`}).join('')
 }
-function buildPage(){
- const a=army();if(!a.fac)return armyPage()
- if(!scored)return desk('build',`<div class="head6"><div class="kicker">${esc(a.name)}　/　${esc(facs.get(a.fac).n)}</div><div id="meter6">${meter(a)}</div></div><div class="tools6">${jump('army','返回名单','back','solid6')}</div><div id="hit6">${buildHits()}</div>`)
+function shop(a){
+ if(!scored)return `<h2>添加特工</h2><div id="hit6">${buildHits()}</div>`
  const roles=[...new Map(G.units.filter(u=>u.buy&&joins(a,u)).map(u=>roleOf(a,u))).entries()].sort((x,y)=>x[0]-y[0])
  const allies=!mode.joins&&(A.in.some(x=>x.f===a.fac)||G.fac.some(f=>f.id!==a.fac&&A.out.some(x=>x.s===f.id&&(Array.isArray(x.to)?x.to.includes(a.fac):x.to===A.group[a.fac]))))
- return desk('build',`<div class="head6"><div class="kicker">${esc(a.name)}　/　${esc(facs.get(a.fac).n)}</div><div id="meter6">${meter(a)}</div></div>
- <div class="tools6">${jump('army','返回军表','back','solid6')}<input type="search" data-find="q" placeholder="查找单位名称或关键词" aria-label="查找单位" value="${esc(find.q)}">${field('类别',`<select data-find="role">${opt('','全部类别',find.role)+roles.map(([,n])=>opt(n,n,find.role)).join('')}</select>`)}
- ${mode.where?.(a)||''}${allies?`<label><input type="checkbox" data-find="ally" ${find.ally?'checked':''}> 包括盟军</label>`:''}<label><input type="checkbox" data-find="star" ${find.star?'checked':''}> 只看星标</label><label><input type="checkbox" data-find="own" ${find.own?'checked':''}> 只看已拥有</label></div><div id="hit6">${buildHits()}</div>`)
+ return `<h2>添加单位</h2><input type="search" data-find="q" placeholder="查找单位名称或关键词" aria-label="查找单位" value="${esc(find.q)}"><div class="tools6">${field('类别',`<select data-find="role">${opt('','全部类别',find.role)+roles.map(([,n])=>opt(n,n,find.role)).join('')}</select>`)}
+ ${mode.where?.(a)||''}</div><div class="tools6 ticks6">${allies?`<label><input type="checkbox" data-find="ally" ${find.ally?'checked':''}> 包括盟军</label>`:''}<label><input type="checkbox" data-find="star" ${find.star?'checked':''}> 只看星标</label><label><input type="checkbox" data-find="own" ${find.own?'checked':''}> 只看已拥有</label></div><div id="hit6">${buildHits()}</div>`
+}
+// Show the units again after the category or the place changed; narrow screens go to them.
+function showShop(){
+ if(!wide.matches&&page!=='build'){location.hash='build';return}
+ $('shop6').innerHTML=shop(army());$('shop6').scrollTop=0;if(!wide.matches)window.scrollTo(0,0)
 }
 
 const ownSum=rows=>rows.reduce((s,r)=>({pts:s.pts+(sizeOf(r)[3][0]+gearCost(r))*r.n,squads:s.squads+r.n,models:s.models+models(r)*r.n}),{pts:0,squads:0,models:0})
@@ -310,12 +327,12 @@ const ownPrice=r=>scored&&!units.get(r.u).buy.own?num(ownSum([r]).pts)+' 分':''
 function ownRow(r,i){
  const u=units.get(r.u)
  return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>${esc(u.r)}</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一个" ${r.n<2?'disabled':''}>−</button><b>${r.n} ${scored?'支':'个'}</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一个">＋</button></div></div><b data-cost>${ownPrice(r)}</b>${act('ownedit:'+i,openOwn===i?'收起':'编辑')}</div>
- ${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${gearEditor(r)}<div class="tools6">${act('deploy:'+i,'加入当前'+W.army,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
+ ${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${gearEditor(r)}<div class="tools6">${act('deploy:'+i,'加入当前'+W.list,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
 }
-const ownList=()=>(undo?.at==='owned'?act('undo','撤销 · '+undo.t,'back'):'')+(G.fac.filter(f=>owned.some(r=>units.get(r.u).f===f.id)).map(f=>head(f.n,`<span class="hint6" data-group="${f.id}">${ownText(owned.filter(r=>units.get(r.u).f===f.id))}</span>`)+owned.map((r,i)=>units.get(r.u).f===f.id?ownRow(r,i):'').join('')).join('')||`<div class="empty">还没有登记模型。在上方查找${W.unit}，或在单位卡上点「加入收藏」。</div>`)
+const ownList=()=>`<span id="undo6">${undo?.at==='owned'?act('undo','撤销 · '+undo.t,'back'):''}</span>`+(G.fac.filter(f=>owned.some(r=>units.get(r.u).f===f.id)).map(f=>head(f.n,`<span class="hint6" data-group="${f.id}">${ownText(owned.filter(r=>units.get(r.u).f===f.id))}</span>`)+owned.map((r,i)=>units.get(r.u).f===f.id?ownRow(r,i):'').join('')).join('')||`<div class="empty">还没有登记模型。在上方查找${W.unit}，或在单位卡上点「加入收藏」。</div>`)
 function ownedPage(){
- return desk('owned',`<div class="head6"><div class="kicker">个人收藏　/　已拥有的模型</div><div id="ownsum" class="meter6">${ownText(owned)}</div></div>${unsaved?'<p class="warn6">本地保存不可用，本次修改在关闭页面后会丢失。</p>':''}
- <div class="tools6"><input type="search" data-ownfind="q" placeholder="查找要添加的${W.unit}，中英文均可" aria-label="查找要添加的${W.unit}" value="${esc(ownFind.q)}">${field(G.facWord||'派系',`<select data-ownfind="fac">${facOptions(ownFind.fac)}</select>`)}${jump('army',names.army,'flag')}</div>
+ return desk('owned',`<div class="head6"><div class="kicker">登记你手里有的模型，算出数量${scored?'和分数':''}</div><div id="ownsum" class="meter6">${ownText(owned)}</div></div>${unsaved?'<p class="warn6">本地保存不可用，本次修改在关闭页面后会丢失。</p>':''}
+ <div class="tools6"><input type="search" data-ownfind="q" placeholder="查找要添加的${W.unit}，中英文均可" aria-label="查找要添加的${W.unit}" value="${esc(ownFind.q)}">${field(G.facWord||'派系',`<select data-ownfind="fac">${facOptions(ownFind.fac)}</select>`)}</div>
  <div id="ownhit">${ownHits()}</div><div id="ownlist">${ownList()}</div>${scored?'<p class="hint6">分数按首支单位的价格和所选换装累计，不含强化。</p>':''}${backupBox()}`)
 }
 // The personal page (me.js) has no game data, so every save leaves it a summary: names, points and counts.
@@ -324,7 +341,12 @@ const brief=()=>({list:W.list,
  own:{t:ownText(owned),n:ownSum(owned).models,f:G.fac.map(f=>[f.n,owned.filter(r=>units.get(r.u).f===f.id)]).filter(x=>x[1].length).map(([n,rows])=>[n,ownText(rows)])}})
 // When it cannot be made or stored it is removed, so that the personal page never shows an outdated one.
 function saveBrief(){if(!unsaved)try{localStorage.setItem(mineKey,JSON.stringify(brief()))}catch{localStorage.removeItem(mineKey)}}
-const musterPages={army:armyPage,build:buildPage,owned:ownedPage}
+// Shown on the home page of the game: the list in work and the collection.
+const mineStrip=()=>{
+ const a=army(),s=ownSum(owned)
+ return `<div class="minestrip"><a href="#army">${picture('战线')}<b>${names.army}</b><small>${a.fac?esc(a.name)+'　·　'+esc(facs.get(a.fac).n):`选好${G.facWord||'派系'}和单位，写一份能上桌的${W.list}`}</small>${a.fac&&scored?`<strong>${num(total(a))} / ${num(limitOf(a))}</strong>`:''}</a><a href="#owned">${picture('物品')}<b>我的收藏</b><small>${s.models?'手里已有的模型':'登记手里已有的模型'}</small>${s.models?`<strong>${num(s.models)}</strong>`:''}</a></div>`
+}
+const musterPages={army:()=>{find.to='';return benchPage()},build:benchPage,owned:ownedPage}
 
 // Backup of all lists and the collection. Unit names are included so that a missing unit can be reported.
 function download(name,body,type){
@@ -389,8 +411,9 @@ function exportText(){
 }
 function redraw(){
  // Keep the keyboard focus on the field that caused the change.
- const el=document.activeElement,box=el?.closest('[data-row],[data-own]'),id=x=>x.tagName+JSON.stringify(x.dataset),was=box&&id(el),at=box&&(box.dataset.own?`[data-own="${box.dataset.own}"]`:`[data-row="${box.dataset.row}"]`)
- save();drawNav();$('main').innerHTML=(musterPages[page]||armyPage)()
+ const el=document.activeElement,box=el?.closest('[data-row],[data-own]'),id=x=>x.tagName+JSON.stringify(x.dataset),was=el?.closest('main')&&Object.keys(el.dataset).length&&id(el),at=!box?'main':box.dataset.own?`[data-own="${box.dataset.own}"]`:`[data-row="${box.dataset.row}"]`,down=$('shop6')?.scrollTop
+ save();drawNav();$('main').innerHTML=page==='owned'?ownedPage():benchPage()
+ if(down)$('shop6').scrollTop=down
  if(was)[...document.querySelector(at)?.querySelectorAll(el.tagName)||[]].find(x=>id(x)===was)?.focus({preventScroll:true})
 }
 // Refresh figures in place so that the field being edited keeps its focus.
@@ -404,7 +427,7 @@ function refresh(box,r){
  const a=army()
  line.querySelector('[data-info]').textContent=rowInfo(a,r);line.querySelector('[data-cost]').textContent=price(a,r)
  document.querySelectorAll('[data-sum]').forEach(n=>{const ids=n.dataset.sum.split(',').map(Number);n.textContent=num(total(a,a.rows.filter(x=>ids.includes(x.id))))+' 分'})
- $('meter6').innerHTML=meter(a);$('check6').innerHTML=checks(a);mode.refresh?.(box,r)
+ $('meter6').innerHTML=meter(a);showChecks(a);mode.refresh?.(box,r)
 }
 function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;a.rows.push(x);return x}
 const fresh=(u,a,e)=>mode.fresh?mode.fresh(u,a):({u:u.k,s:scored||!a?u.buy.s[0][0]:e?.[1]?.length===1?e[1][0]:firstLoad(a,u),g:{},note:''})
@@ -425,15 +448,19 @@ function addOwn(u){const r=fresh(u),o=owned.find(x=>sameRow(x)===sameRow(r));if(
 const removed=(t)=>{undo={at:page==='owned'?'owned':'army',t,state:structuredClone({owned,armies})}}
 function run(b){
  const [act_,...rest]=b.dataset.run.split(':'),v=rest.join(':'),a=army(),row=a.rows.find(r=>r.id===+v),o=owned[+v],u=units.get(v)
- if(!['edit','ownedit','undo','backup','restore','text'].includes(act_))undo=null
+ if(!['edit','ownedit','undo','backup','restore','text','role','fill','tocheck'].includes(act_))undo=null
+ added=0
  switch(act_){
- case 'add':{const x=addRow(a,fresh(u,a)),at=mode.place?.(a,x);save();$('meter6').innerHTML=meter(a);$('hit6').innerHTML=buildHits();if(at)$('where6').outerHTML=mode.where(a);notice(`已加入 · ${u.n}${at?' · '+at:''}`);return}
+ case 'role':find.role=v;find.q='';return showShop()
+ case 'tocheck':if(!wide.matches&&page==='build')location.hash='army';else{$('check6').querySelector('details').open=true;$('check6').scrollIntoView({behavior:'smooth',block:'start'})}return
+ case 'fac':chooseFac(a,v);break
+ case 'add':{const x=addRow(a,fresh(u,a)),at=mode.place?.(a,x);added=x.id;notice(`已加入 · ${u.n}${at?' · '+at:''}`);redraw();if(wide.matches)$('row-'+x.id)?.scrollIntoView({block:'nearest'});return}
  case 'take':return enlist(a,u)
  case 'own':addOwn(u);save();notice('已加入收藏 · '+u.n);if(page==='owned'){$('ownsum').textContent=ownText(owned);$('ownhit').innerHTML=ownHits();$('ownlist').innerHTML=ownList()}else b.outerHTML=ownBtn(u);return drawNav()
  case 'edit':openRow=openRow===+v?0:+v;break
  case 'copy':{const i=a.rows.indexOf(row),x=addRow(a,row);if(A.regs)x.to=row.to;a.rows.splice(i+1,0,a.rows.pop());mode.copy?.(a,x,row);openRow=x.id;break}
  case 'remove':removed('移出 '+units.get(row.u).n);a.rows=a.rows.filter(r=>r!==row&&!(mode.whole&&r.to===row.id));a.rows.forEach(r=>{if(r.to===row.id)r.to=0});openRow=0;break
- case 'fill':find.to=v;location.hash='build';return
+ case 'fill':find.to=v;return showShop()
  case 'unpower':row.e=powersOf(a,row).filter(x=>!x.lost).map(x=>x.key).join('|');break
  case 'undet':removed('移除 '+detOf(a.fac,v).n);a.dets=a.dets.filter(d=>d!==v);break
  case 'new':armies.lists.push(blankArmy(armies.lists.length+1));armies.active=armies.lists.length-1;openRow=0;break
@@ -456,6 +483,11 @@ function run(b){
  redraw()
 }
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-run]');if(b&&!b.disabled)run(b)})
+function chooseFac(a,v){
+ if(scored){a.fac=v;a.dets=[]}else{if(a.rows.length)removed('更换队伍');pickTeam(a,v);openRow=0}
+}
+// An edit makes the last removal final, so its button goes away.
+function dropUndo(){undo=null;if($('undo6'))$('undo6').innerHTML=''}
 function edit(ev){
  const el=ev.target,d=el.dataset,done=ev.type==='change',a=army()
  if(el.id==='backupFile'){if(done)readBackup(el.files[0]);return}
@@ -465,18 +497,19 @@ function edit(ev){
  if(d.ownfind){ownFind[d.ownfind]=el.value;$('ownhit').innerHTML=ownHits();return}
  if(d.army){
   if(!done)return
-  undo=null
+  dropUndo()
   if(d.army==='pick'){armies.active=+el.value;openRow=0}
   if(d.army==='name'){a.name=el.value.trim().slice(0,54)||'未命名'+W.army;document.querySelector('[data-army="pick"]').selectedOptions[0].textContent=a.name;return save()}
   if(d.army==='size')a.size=el.value
-  if(d.army==='limit'){a.limit=int(el.value,1,999999);if(a.fac){$('meter6').innerHTML=meter(a);$('check6').innerHTML=checks(a)}return save()}
-  if(d.army==='fac'){if(scored){a.fac=el.value;a.dets=[]}else{if(a.rows.length)removed('更换队伍');pickTeam(a,el.value);openRow=0}}
+  if(d.army==='limit'){a.limit=int(el.value,1,999999);if(a.fac){$('meter6').innerHTML=meter(a);showChecks(a)}return save()}
+  if(d.army==='fac')chooseFac(a,el.value)
   if(d.army==='det'&&el.value)a.dets.push(el.value)
   mode.set?.(a,d,el)
   return redraw()
  }
  const box=el.closest('[data-row],[data-own]');if(!box||!(d.set||d.gear))return
  const r=box.dataset.own?owned[box.dataset.own]:a.rows.find(x=>x.id===+box.dataset.row)
+ if(!done)dropUndo()
  if(d.set==='note'){if(!done){r.note=el.value;refresh(box,r)}return}
  if(d.gear==='#'){if(done)el.value=r.s;else{r.s=String(int(el.value,1,999));refresh(box,r)}return}
  if(d.gear){

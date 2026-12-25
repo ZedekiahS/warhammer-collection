@@ -337,7 +337,7 @@ function rankHint(a){
 const share=(a,i)=>{const p=hostOf(a).pc[i];return p?[p[0]?`上限 ${num(pct(limitOf(a),p[0]))} 分`:'',p[1]?`至少 ${num(Math.ceil(limitOf(a)*p[1]/100))} 分`:''].filter(Boolean).join('　·　'):''}
 function rankRows(a){
  const top=a.rows.filter(r=>!parentOf(a,r)),block=(t,i)=>{const rs=top.filter(r=>catOf(a,r)===i),all=a.rows.filter(r=>catOf(a,r)===i)
-  return rs.length?head(t,`<span class="hint6">${[`<b data-sum="${all.map(r=>r.id).join()}">${num(total(a,all))} 分</b>`,i<0?'':share(a,i)].filter(Boolean).join('　·　')}</span>`)+rs.map(r=>armyRow(a,r)+attached(a,r).map(x=>`<div class="joined6">${armyRow(a,x)}</div>`).join('')).join(''):''}
+  return rs.length?head(t,`<span class="hint6">${[`<b data-sum="${all.map(r=>r.id).join()}">${num(total(a,all))} 分</b>`,i<0?'':share(a,i)].filter(Boolean).join('　·　')}</span>${i<0?'':more(t)}`)+rs.map(r=>armyRow(a,r)+attached(a,r).map(x=>`<div class="joined6">${armyRow(a,x)}</div>`).join('')).join(''):''}
  return A.cats.map((t,i)=>block(t,i)).join('')+block('不在当前军表',-1)
 }
 const optText=x=>x.i.n+(x.n>1?' ×'+x.n:'')
