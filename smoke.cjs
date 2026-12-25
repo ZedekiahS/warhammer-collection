@@ -19,6 +19,12 @@ async function rules(browser,url,errors) {
       {cn:'高台',en:'High seat',i:0,typ:'战争之王',slots:{Command:1,Troops:1},primes:{}},
       {cn:'专精队',en:'Picked column',i:0,typ:'主力',slots:{Command:1,Troops:3},primes:{Troops:1},prime:'战斗老兵',also:['Observation post'],most:{'Observation post':1},plus:{per:['Troops'],to:['Support']}})
     byID[1003].rules.push(['',['Consul-Delegatus']])
+    const boon=(t,prime)=>{rcards.push({id:9000+boons.size,cat:'专属优选',t,en:t,url:'',summary:t,prime});boons.set(t,prime)}
+    boon('开路',{fac:'Iron Warriors',role:'Command',add:['Troops','Support'],lure:true})
+    boon('校镜',{fac:'Iron Warriors',type:'^步兵',pick:[['单筒镜',0],['双筒镜',5]],must:true,once:true})
+    boon('守望',{fac:'Imperial Fists'})
+    window.offered = j=>[...new DOMParser().parseFromString(editor6(force().dets[0].rows[j],0,j),'text/html').querySelectorAll('[data-prop="prime"] option')].map(o=>o.value).filter(p=>boons.has(p))
+    window.give = (j,prime,extra)=>{Object.assign(force().dets[0].rows[j],{prime,extra});return warnings().filter(t=>/优选增益|派系与分队不同|超出基础|位置可收|增加的位置/.test(t))}
     // Detachments as [chart, faction, ...units]; the first one also holds an observer, whose missing place is not looked at.
     window.army = (...dets)=>{
       const a=force();a.fac='Iron Warriors';a.limit=9000;a.at=0
@@ -56,6 +62,18 @@ async function rules(browser,url,errors) {
   }),[2,['','战斗老兵'],['det:1']])
   assert.deepEqual(await army([0,'',1003]),[])
   assert.match((await army([0,'',1003],ally(1003))).join(),/军团代表全军至多一名，现有 2 名/)
+  // Advantages of the books: who may take them, the position or the wargear they bring, units on loan from other legions.
+  await army([0,'',1001,1000,1000,1000,1004])
+  assert.deepEqual(await page.evaluate(()=>[offered(0),offered(1)]),[['开路','校镜'],['校镜']])
+  const give = (...x)=>page.evaluate(x=>give(...x),x)
+  assert.match((await give(0,'开路','Support')).join(),/日冕守望队 · 派系与分队不同.*部队 超出基础编制 1 位/)
+  assert.deepEqual(await give(0,'开路','Troops'),[])
+  assert.match((await give(1,'开路','Troops')).join(),/限指挥单位/)
+  assert.match((await give(1,'守望','')).join(),/限帝国之拳/)
+  assert.match((await give(1,'校镜','')).join(),/须从单筒镜、双筒镜中选一件/)
+  assert.deepEqual(await give(1,'校镜','双筒镜'),[])
+  assert.deepEqual(await page.evaluate(()=>{const r=force().dets[0].rows[1];return [price6(r)-price6({...r,extra:'单筒镜'}),prime6(r)]}),[5,'校镜 · 双筒镜 +5 分'])
+  assert.match((await give(2,'校镜','单筒镜')).join(),/「校镜」全军至多 1 次/)
   await page.close()
 }
 
