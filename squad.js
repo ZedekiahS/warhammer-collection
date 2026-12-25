@@ -87,3 +87,5 @@ function teamHits(a){
    return `<div class="ownhit6"><a href="#u/${k}">${esc(u.n)}<small>${[esc(u.en),max?'最多 '+max+' 名':'',es[0][3]!==1?'占 '+(es[0][3]===.5?'半':es[0][3])+' 个名额':'',own?'已拥有 '+own+' 个':''].filter(Boolean).join('　·　')}</small></a><span></span>${act('add:'+k,n?`已选 ${n}，再加`:'加入小队','plus')}</div>`}).join(''):''
  }).join('')
 }
+const teams={det:(id,en)=>extras(id).find(x=>x.en===en),joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,rows:teamRows,
+ hint:a=>(teamOf(a).n||[]).map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'}

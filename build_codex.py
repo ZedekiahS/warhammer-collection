@@ -31,7 +31,7 @@ def page(data, label, accent, script=None):
         script = "const G=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{script}</script>")
     shell = shell.replace('<script src="codex.js"></script>', f"<script>{read('codex.js')}</script>")
-    for name in ("squad.js", "muster.js"):
+    for name in ("squad.js", "regiment.js", "muster.js"):
         script = f"<script>{read(name)}</script>" if data is None or "army" in data else ""
         shell = shell.replace(f'<script src="{name}"></script>', script)
     return shell

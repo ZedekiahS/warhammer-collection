@@ -199,6 +199,92 @@ async function squad(page) {
   await page.goto(url.replace('?squad', ''))
 }
 
+async function regiment(page) {
+  // Games in which heroes lead regiments.
+  const url = page.url().split(/[?#]/)[0]+'?regiment', text = s=>page.locator(s).innerText(), sum = ()=>text('#meter6 strong')
+  const checks = async want=>assert.deepEqual((await page.locator('#check6 details:first-child p').allTextContents()).sort(), [...want].sort())
+  const add = async (k, n=1)=>{for(let i=0;i<n;i++)await page.click(`#hit6 [data-run="add:${k}"]`)}
+  await page.goto(url+'#army')
+  // A faction without an army of its own is not offered.
+  assert.deepEqual(await page.locator('[data-army="fac"] option').allTextContents(), ['选择派系', '远灯会'])
+  await page.selectOption('[data-army="fac"]', 'lamp')
+  await page.click('a.solid6[href="#build"]')
+  await page.waitForSelector('#hit6 .ownhit6')
+  assert.equal(await page.locator('#hit6 .ownhit6').count(), 4)
+  // The first hero opens a regiment and becomes the general; units join it while there is room.
+  await add('a1')
+  await add('a3', 2)
+  await add('a2', 4)
+  await add('a4')
+  assert.equal(await page.locator('#where6 option').allTextContents().then(x=>x.join('/')), '自动安排/第 1 团 · 提灯人/辅助单位')
+  await page.click('a.solid6[href="#army"]')
+  await page.waitForSelector('#rows6 .line6')
+  assert.deepEqual(await page.locator('#rows6 .shead h2').allTextContents(), ['第 1 团 · 将军', '辅助单位', '地形'].map(x=>x==='地形'?'派系地形':x))
+  assert.equal(await page.locator('.joined6').count(), 4)
+  // 40 + 90 + 3 × 60, auxiliaries 90 and 60 + 10, terrain 20
+  assert.equal(await sum(), '490')
+  await checks(['全军超出 90 分。', '还没有选择战斗阵型。'])
+  await page.selectOption('[data-slot="F"]', {label:'一字阵 · 10 分'})
+  await page.selectOption('[data-slot="M"]', {label:'海雾 · 10 分'})
+  await page.selectOption('[data-slot="R"]', {label:'港口守望 · 60 分'})
+  assert.equal(await sum(), '570')
+  assert.match(await text('#renown6'), /领航员（1 个模型）/)
+  // Enhancement, reinforcement and a limited option that is already taken
+  const row = async n=>{await page.locator('#rows6 .line6').filter({hasText:n}).first().locator('[data-run^="edit:"]').click()}
+  await row('提灯人')
+  await page.selectOption('[data-set="power"]', {label:'长明 · 15 分'})
+  assert.match(await text('.edit6'), /提灯人的照明距离翻倍[\s\S]*可带成员：0-1 辆灯塔车；任意巡灯小队/)
+  assert.equal(await sum(), '585')
+  await page.locator('#rows6 .line6').filter({hasText:'加收 10 分'}).locator('[data-run^="edit:"]').click()
+  await page.selectOption('[data-set="s"]', '2')
+  assert.equal(await sum(), '645')
+  await page.locator('#rows6 .line6').filter({hasText:'灯塔车'}).last().locator('[data-run^="edit:"]').click()
+  await page.selectOption('[data-set="to"]', {index:0})
+  await checks(['全军超出 235 分。', '第 1 团（提灯人）带了 5 支单位，上限 4 支。', '第 1 团（提灯人）的「0-1 辆灯塔车」已有单位，灯塔车 超出名额。'])
+  await page.click('.edit6 [data-run^="remove:"]')
+  assert.equal(await sum(), '545')
+  // A leader that becomes an auxiliary leaves its units behind; the general must lead.
+  await row('提灯人')
+  await page.selectOption('[data-set="to"]', '-1')
+  assert.equal(await page.locator('.joined6').count(), 0)
+  assert.match(await text('#check6'), /至少需要 1 个由英雄率领的军团。[\s\S]*还没有指定将军。/)
+  await page.selectOption('[data-set="to"]', '0')
+  await page.check('[data-set="w"]')
+  // A themed army has its own roster, general and choices.
+  await page.selectOption('[data-slot="A"]', {label:'巡灯队'})
+  assert.equal(await page.locator('[data-army="slot"]').count(), 1)
+  await page.click('[data-run^="unpower:"]')
+  await page.locator('#rows6 .line6').filter({hasText:'灯塔'}).last().locator('[data-run^="edit:"]').click()
+  // Its five former units are auxiliaries now: 100 points of surcharge. Choices of the normal army are gone.
+  await checks(['全军超出 150 分。', '灯塔 不能加入远灯会的「巡灯队」军队。', '「巡灯队」必须包含领航员。'])
+  await page.click('.edit6 [data-run^="remove:"]')
+  await page.click('a.solid6[href="#build"]')
+  await page.waitForSelector('#hit6 .ownhit6')
+  await add('b1')
+  await page.locator('[data-find="to"]').selectOption({label:'第 2 团 · 领航员'})
+  assert.equal(await page.locator('#hit6 .ownhit6').count(), 1)
+  await add('a2')
+  await page.click('a.solid6[href="#army"]')
+  await page.waitForSelector('#rows6 .line6')
+  assert.match(await text('#check6'), /「巡灯队」的将军必须是领航员。/)
+  assert.ok(!/必须带上/.test(await text('#check6')))
+  // Collection-only units have no place in an army.
+  await page.goto(url+'#u/a5')
+  assert.equal(await page.locator('[data-run="take:a5"]').count(), 0)
+  await page.click('[data-run="own:a5"]')
+  let [file] = await Promise.all([page.waitForEvent('download'), page.goto(url+'#army').then(()=>page.click('[data-run="text"]'))])
+  assert.match(require('fs').readFileSync(await file.path(), 'utf8'), /类型：巡灯队[\s\S]*第 2 团[\s\S]*领航员/)
+  const state = ()=>page.evaluate(()=>[armyKey, ownKey].map(k=>localStorage.getItem(k)))
+  const before = await state()
+  ;[file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="backup"]')])
+  await page.evaluate(()=>localStorage.clear())
+  await page.reload()
+  await page.setInputFiles('#backupFile', await file.path())
+  await page.click('[data-run="importall"]')
+  assert.deepEqual(await state(), before)
+  await page.goto(url)
+}
+
 async function test() {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
   try {
@@ -245,11 +331,12 @@ async function test() {
     assert.equal(await page.locator('.entryrow:visible').count(), 1)
     await muster(page)
     await squad(page)
+    await regiment(page)
     await page.click('#nav a[href="index.html"]')
     await page.waitForSelector('.game')
     for (const width of [1280, 390]) {
       await page.setViewportSize({width, height:800})
-      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about', '#army', '#build', '#owned', '?squad#army', '?squad#build']) {
+      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about', '#army', '#build', '#owned', '?squad#army', '?squad#build', '?regiment#army', '?regiment#build']) {
         await page.goto(pathToFileURL(resolve(process.argv[2] || 'dist/codex', 'demo.html')).href+hash)
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${width} ${hash} overflows`)
       }

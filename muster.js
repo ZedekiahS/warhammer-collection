@@ -1,5 +1,6 @@
 // Army lists, collection and backup for the generic reader. Bundled only when the data has an `army` section.
 // All limits, detachments and ally rules come from the data; see codex-demo.js for the shape.
+// Games that build lists in another way replace the functions named in `mode`; see squad.js and regiment.js.
 const A=G.army,armyKey='codex.'+G.id+'.army.v1',ownKey='codex.'+G.id+'.owned.v1',backupApp='codex-'+G.id+'-backup'
 Object.assign(paths,{box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',plus:'M12 5v14M5 12h14',close:'M5 5l14 14M19 5L5 19',save:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',file:'M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6',list:'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1'})
 const opt=(v,n,b)=>`<option value="${esc(v)}" ${String(v)===String(b)?'selected':''}>${esc(n)}</option>`
@@ -8,13 +9,13 @@ const act=(id,s,ic='',cls='',off)=>`<button class="act6 ${cls}" data-run="${esc(
 const jump=(h,s,ic='',cls='')=>`<a class="act6 ${cls}" href="#${h}">${ic?icon(ic,16):''}${esc(s)}</a>`
 const desk=(k,body)=>crumbs([names[k]])+`<div class="inside catalog desk6"><h1>${names[k]}</h1>${body}</div>`
 const num=n=>n.toLocaleString('zh-CN')
-// Games with battle sizes spend points; the others fill the slots of a team, see squad.js.
-const scored=!!A.sizes,W=scored?{army:'军队',unit:'单位',list:'军表',n:'支'}:{army:'小队',unit:'特工',list:'名单',n:'名'}
+// Games with battle sizes spend points; the others fill the slots of a team.
+const scored=!!A.sizes,mode=A.regs?hosts:scored?{}:teams,W=scored?{army:'军队',unit:'单位',list:'军表',n:'支'}:{army:'小队',unit:'特工',list:'名单',n:'名'}
 const int=(v,min,max)=>Math.min(max,Math.max(min,Math.trunc(+v||0)))
 const has=(u,c)=>(u.fl||'').includes(c)
 const blankArmy=n=>({name:`第 ${n} 支${W.army}`,size:scored?A.sizes.at(-1).k:'',limit:3000,fac:'',dets:[],rows:[],next:1})
 let armies={active:0,lists:[blankArmy(1)]},owned=[],unsaved=false,openRow=0,openOwn=-1,undo=null,incoming=null,beforeImport=null
-let find={q:'',role:'',ally:false,star:false,own:false},ownFind={q:'',fac:''}
+let find={q:'',role:'',ally:false,star:false,own:false,to:''},ownFind={q:'',fac:''}
 
 // Wargear is stored as "<option index>:<English item>", sizes by model count, so a list survives small data updates.
 const gearKey=(i,x)=>i+':'+x[1]
@@ -38,18 +39,20 @@ function readRow(r,changed){
 function readArmies(raw,lost,changed){
  if(!Array.isArray(raw?.lists)||!raw.lists.length)throw Error('no army')
  const lists=raw.lists.map(a=>{
-  const fac=facs.has(a.fac)?a.fac:'',rows=a.rows.map(r=>{
+  const fac=facs.has(a.fac)&&(mode.open?.(facs.get(a.fac))??true)?a.fac:'',rows=a.rows.map(r=>{
    const x=readRow(r,changed);if(!x){lost.add(r.u);return null}
-   return {...x,id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,0,1e9)}
+   return {...x,id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9)}
   }).filter(Boolean)
   if(new Set(rows.map(r=>r.id)).size<rows.length)throw Error('duplicate id')
   const size=scored?(a.size==='x'||A.sizes.some(s=>s.k===a.size)?a.size:A.sizes.at(-1).k):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
-  return {name:String(a.name||'未命名'+W.army).slice(0,54),size,limit:int(a.limit,1,999999),fac,dets:[...new Set(a.dets)].filter(d=>detOf(fac,d)),rows,next:Math.max(int(a.next,1,1e9),1,...rows.map(r=>r.id+1))}
+  const out={name:String(a.name||'未命名'+W.army).slice(0,54),size,limit:int(a.limit,1,999999),fac,dets:[...new Set(a.dets)].filter(d=>detOf(fac,d)),rows,next:Math.max(int(a.next,1,1e9),1,...rows.map(r=>r.id+1))}
+  if(fac)mode.tidy?.(out)
+  return out
  })
  return {active:int(raw.active,0,lists.length-1),lists}
 }
 const readOwned=(raw,lost,changed)=>raw.map(r=>{const x=readRow(r,changed);if(!x)lost.add(r.u);return x&&{...x,n:int(r.n,1,9999)}}).filter(Boolean)
-const detOf=(fac,en)=>scored?facs.get(fac)?.dets?.find(d=>d.m&&d.en===en):facs.has(fac)?extras(fac).find(x=>x.en===en):undefined
+const detOf=(fac,en)=>!facs.has(fac)?undefined:mode.det?mode.det(fac,en):facs.get(fac).dets?.find(d=>d.m&&d.en===en)
 try{
  const lost=new Set(),a=JSON.parse(localStorage.getItem(armyKey)||'null'),o=JSON.parse(localStorage.getItem(ownKey)||'[]')
  if(a)armies=readArmies(a,lost)
@@ -67,11 +70,11 @@ const sizeRule=a=>A.sizes?.find(s=>s.k===a.size)
 const limitOf=a=>sizeRule(a)?.pts||a.limit
 // Ally allowances are listed per battle size; a custom total uses the nearest row, and the last row above 2,000 points.
 const scale=a=>{const i=A.sizes.findIndex(s=>limitOf(a)<=s.pts);return i<0?A.sizes.length:i}
-const detsOf=a=>scored?a.dets.map(d=>detOf(a.fac,d)):[]
+const detsOf=a=>mode.det?[]:a.dets.map(d=>detOf(a.fac,d))
 const anyDet=(a,names)=>names.some(n=>a.dets.includes(n))
 // How a unit may join an army: {} for its own units, a rule for allies, null when it cannot be taken.
 function joins(a,u){
- if(!scored)return a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null
+ if(mode.joins)return mode.joins(a,u)
  const inside=u.fk.length&&A.in.find(x=>x.f===u.f&&u.fk.includes(x.k))
  if(u.f===a.fac)return inside||{}
  if(inside||!a.fac)return null
@@ -90,11 +93,12 @@ function mayRule(a,u){
 }
 // The nth unit with the same name may cost more than the first ones.
 function costOf(a,r){
+ if(mode.cost)return mode.cost(a,r)
  const u=units.get(r.u),s=sizeOf(r),nth=a.rows.filter(x=>units.get(x.u).en===u.en).findIndex(x=>x.id===r.id)+1
  const tier=u.buy.t.findLastIndex(t=>nth>=t),row=u.f!==a.fac&&s[4]||s[3]
  return row[Math.max(0,tier)]+gearCost(r)+(enhOf(a,r.e)?.e[2]||0)
 }
-const total=(a,rows=a.rows)=>rows.reduce((s,r)=>s+costOf(a,r),0)
+const total=(a,rows)=>(rows||a.rows).reduce((s,r)=>s+costOf(a,r),rows?0:mode.extra?.(a)||0)
 const attached=(a,r)=>a.rows.filter(x=>x.to===r.id)
 function optionMax(g,r){
  if(!g.m)return Infinity
@@ -119,7 +123,7 @@ function gearWarnings(a){
 function warnings(a){
  const w=[],s=sizeRule(a),ds=detsOf(a),name=r=>units.get(r.u).n,rows=a.rows,of=c=>rows.filter(r=>has(units.get(r.u),c))
  if(!a.fac)return ['先选择军队派系。']
- if(!scored)return [...new Set([...teamWarnings(a),...gearWarnings(a)])]
+ if(mode.warn)return [...new Set([...mode.warn(a),...gearWarnings(a)])]
  const pts=total(a),count=f=>{const m=new Map();for(const x of f)m.set(x,(m.get(x)||0)+1);return m}
  if(pts>limitOf(a))w.push(`全军超出 ${pts-limitOf(a)} 分。`)
  // Detachments
@@ -189,18 +193,19 @@ function warnings(a){
 }
 
 const meter=a=>{
- if(!scored)return teamMeter(a)
+ if(mode.meter)return mode.meter(a)
  const sum=total(a),max=limitOf(a),left=max-sum,s=sizeRule(a),dp=detsOf(a).reduce((n,d)=>n+d.m.dp,0)
  return `<div class="meter6"><div><strong>${num(sum)}</strong> / ${num(max)} 分</div><span class="${left<0?'warn6':''}">${a.rows.length} 个单位　·　分队点 ${dp}${s?'/'+s.dp:''}　·　${left<0?'超出 '+num(-left):'剩余 '+num(left)} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/max)}%"></i></div></div>`
 }
 function checks(a){
  const w=warnings(a)
  return `<details class="check6" ${w.length&&a.rows.length?'open':''}><summary class="${w.length?'warn6':''}">${w.length?'待核对 · '+w.length+' 项':'基础检查未发现冲突'}</summary>${w.map(v=>'<p>'+esc(v)+'</p>').join('')}</details>
- ${scored?'':(teamOf(a).n||[]).map(t=>`<p class="hint6">${esc(t)}</p>`).join('')}<p class="hint6">${!scored?'自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。':sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}${scored?'换装之间的互斥和单位卡上的特殊限制请按条文核对。':''}</p>${lack(a)}`
+ ${mode.hint?mode.hint(a):`<p class="hint6">${sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}换装之间的互斥和单位卡上的特殊限制请按条文核对。</p>`}${lack(a)}`
 }
 function lack(a){
  if(!owned.length||!a.rows.length)return ''
- const miss=[...new Set(a.rows.map(r=>r.u))].map(k=>({u:units.get(k),need:a.rows.filter(r=>r.u===k).reduce((s,r)=>s+models(r),0),have:ownSum(owned.filter(r=>r.u===k)).models})).filter(x=>x.need>x.have)
+ const need=new Map();for(const [k,n] of [...a.rows.map(r=>[r.u,models(r)]),...(mode.needs?.(a)||[])])need.set(k,(need.get(k)||0)+n)
+ const miss=[...need].map(([k,n])=>({u:units.get(k),need:n,have:ownSum(owned.filter(r=>r.u===k)).models})).filter(x=>x.need>x.have)
  return `<details class="check6" id="lack6"><summary>${miss.length?`收藏缺口 · ${miss.length} 种${W.unit}`:'收藏中的模型数量足够'}</summary>${miss.map(x=>`<p>${esc(x.u.n)} · ${W.list}需要 ${x.need} 个模型，已有 ${x.have} 个，还差 ${x.need-x.have} 个</p>`).join('')}<p>只比较模型数量，不核对武器装备。</p></details>`
 }
 function gearEditor(r){
@@ -218,54 +223,56 @@ const sizeField=r=>{const s=units.get(r.u).buy.s;return s.length>1?field(scored?
 const baseGear=u=>u.buy.b?`<p class="hint6">初始装备另计：${esc(u.buy.b[2])}${u.buy.b[1]?'，每个模型 '+u.buy.b[1]+' 分':'，共 '+u.buy.b[0]+' 分'}。换掉时会扣回。</p>`:''
 const notes=u=>(u.mn||[]).map(t=>`<div class="ruletext note6">${text(t)}</div>`).join('')
 function rowInfo(a,r){
+ if(mode.info)return mode.info(a,r).filter(Boolean).join('　·　')
  const u=units.get(r.u),to=a.rows.find(x=>x.id===r.to),e=enhOf(a,r.e)
  return [scored?models(r)+' 个模型':loadout(r),r.w?'军阀':'',e?'强化：'+e.e[0]:'',to?'附属于 '+units.get(to.u).n:'',describe(r),r.note].filter(Boolean).join('　·　')||u.r
 }
 function rowEditor(a,r){
- const u=units.get(r.u),es=enhFor(a,u),hosts=a.rows.filter(x=>x.id!==r.id&&leadsOf(a,r).includes(x.u)),now=enhOf(a,r.e)
+ const u=units.get(r.u),es=mode.fields?[]:enhFor(a,u),bodies=a.rows.filter(x=>x.id!==r.id&&leadsOf(a,r).includes(x.u)),now=enhOf(a,r.e)
  const which=x=>{const xs=a.rows.filter(y=>y.u===x.u);return units.get(x.u).n+(xs.length>1?`（第 ${xs.indexOf(x)+1} 支）`:'')}
  return `<div class="edit6" data-row="${r.id}"><div class="tools6">${sizeField(r)}
- ${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:r.e)+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
- ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,hosts.length?'不附属':'军中没有可加入的单位',r.to)}${hosts.map(x=>opt(x.id,which(x),r.to)).join('')}</select>`):''}
- ${mayRule(a,u)||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`:''}</div>
- ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${gearEditor(r)}
+ ${mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:r.e)+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
+ ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,bodies.length?'不附属':'军中没有可加入的单位',r.to)}${bodies.map(x=>opt(x.id,which(x),r.to)).join('')}</select>`):''}
+ ${mayRule(a,u)||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`:''}`}</div>
+ ${mode.notes?mode.notes(a,r):''} ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${gearEditor(r)}
  <div class="tools6">${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装、归属等">`)}</div>
  <div class="tools6">${act('edit:'+r.id,'完成','','solid6')}${act('copy:'+r.id,'复制一'+W.n,'plus')}${jump('u/'+u.k,'完整单位卡','book')}${act('remove:'+r.id,'移出'+W.army,'close')}</div></div>`
 }
 const price=(a,r)=>scored?costOf(a,r)+' 分':''
 const armyRow=(a,r)=>{const u=units.get(r.u);return `<section class="line6" id="row-${r.id}"><div class="linehead6 bare6"><div>${r.to||!native(a,u)?`<small>${esc(u.r)}${u.f!==a.fac?'　/　'+esc(facs.get(u.f).n):''}</small>`:''}<h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(rowInfo(a,r))}</small></div><b data-cost>${price(a,r)}</b>${act('edit:'+r.id,openRow===r.id?'收起':'编辑')}</div>${openRow===r.id?rowEditor(a,r):''}</section>`}
 function armyRows(a){
- if(!scored)return teamRows(a)
+ if(mode.rows)return mode.rows(a)
  // Leaders and support units are listed right after the unit they join.
  const top=a.rows.filter(r=>!a.rows.some(x=>x.id===r.to)),order=r=>native(a,units.get(r.u))?units.get(r.u).o:100
  const heads=[...new Set(top.map(order))].sort((x,y)=>x-y)
  return heads.map(o=>{const rs=top.filter(r=>order(r)===o),all=rs.flatMap(r=>[r,...attached(a,r)]);return head(o===100?'盟军':units.get(rs[0].u).r,`<span class="hint6" data-sum="${all.map(r=>r.id).join()}">${num(total(a,all))} 分</span>`)+rs.map(r=>armyRow(a,r)+attached(a,r).map(x=>`<div class="joined6">${armyRow(a,x)}</div>`).join('')).join('')}).join('')
 }
 function detPicker(a){
- if(!scored)return extraPicker(a)
+ if(mode.picker)return mode.picker(a)
  const f=facs.get(a.fac),free=(f.dets||[]).filter(d=>d.m&&!a.dets.includes(d.en))
  if(!f.dets?.some(d=>d.m))return '<p class="hint6">该派系不需要选择分队。</p>'
  return a.dets.map(en=>{const d=detOf(a.fac,en),n=f.dets.indexOf(d);return `<div class="ownhit6"><a href="#f/${f.id}/det/${n}">${esc(d.n)}<small>${esc(d.tag)}${d.m.tag?'　·　标签 '+esc(d.m.tag):''}</small>${d.m.n?`<small>${esc(d.m.n)}</small>`:''}</a><span></span>${act('undet:'+en,'移除','close')}</div>`}).join('')
  +`<div class="tools6">${field('加入分队',`<select data-army="det">${opt('','选择分队','')}${free.map(d=>opt(d.en,`${d.n} · ${d.tag}${d.m.ch?' · '+A.chapters[d.m.ch]:''}`,'')).join('')}</select>`)}</div>`
 }
-const facOptions=now=>{const gs=[...new Set(G.fac.map(f=>f.group))],of=g=>G.fac.filter(f=>f.group===g).map(f=>opt(f.id,f.n,now)).join('');return opt('','选择'+(G.facWord||'派系'),now)+(gs[0]?gs.map(g=>`<optgroup label="${esc(g)}">${of(g)}</optgroup>`).join(''):of(gs[0]))}
+const facOptions=(now,list=G.fac)=>{const gs=[...new Set(list.map(f=>f.group))],of=g=>list.filter(f=>f.group===g).map(f=>opt(f.id,f.n,now)).join('');return opt('','选择'+(G.facWord||'派系'),now)+(gs[0]?gs.map(g=>`<optgroup label="${esc(g)}">${of(g)}</optgroup>`).join(''):of(gs[0]))}
 function armyPage(){
  const a=army()
+ find.to=''
  return desk('army',`<div class="head6"><div class="kicker">${a.fac?esc(facs.get(a.fac).n):'未选'+(G.facWord||'派系')}${scored?'　/　'+(sizeRule(a)?.n||'自定义分数'):a.fac&&planOf(a)[1]?'　/　'+esc(planOf(a)[1]):''}</div><div id="meter6">${a.fac?meter(a):''}</div></div>
  ${unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':''}
  <div class="tools6">${field('当前'+W.list,`<select data-army="pick">${armies.lists.map((o,i)=>opt(i,o.name,armies.active)).join('')}</select>`)}${act('new','新建'+W.list,'plus')}${armies.lists.length>1?act('drop','删除此'+W.list,'close'):''}${a.rows.length?act('text','导出文本','save'):''}</div>
  <div class="settings6">${field(W.army+'名称',`<input data-army="name" value="${esc(a.name)}" maxlength="54">`)}
  ${scored?field('对战规模',`<select data-army="size">${A.sizes.map(s=>opt(s.k,`${s.n} · ${num(s.pts)} 分`,a.size)).join('')+opt('x','自定义分数',a.size)}</select>`):teamOf(a)?.v.length>1?field('编制方式',`<select data-army="size">${teamOf(a).v.map(v=>opt(v[0],v[1],planOf(a)[0])).join('')}</select>`):''}
  ${a.size==='x'?field('分数上限',`<input type="number" min="1" max="999999" data-army="limit" value="${a.limit}">`):''}
- ${field(G.facWord||'派系',`<select data-army="fac" ${scored&&a.fac&&a.rows.length?'disabled title="已有单位时不能更换，请新建军表"':''}>${facOptions(a.fac)}</select>`)}</div>
+ ${field(G.facWord||'派系',`<select data-army="fac" ${scored&&a.fac&&a.rows.length?'disabled title="已有单位时不能更换，请新建军表"':''}>${facOptions(a.fac,G.fac.filter(mode.open||(()=>true)))}</select>`)}</div>
  ${undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):''}
- ${a.fac?`<div id="check6">${checks(a)}</div>${scored?head(G.detWord):''}${detPicker(a)}
- <div class="tools6">${jump('build','添加'+W.unit,'plus','solid6')}${jump('owned','我的收藏','box')}</div><div id="rows6">${armyRows(a)}</div>`:`<div class="empty">${scored?'先选择派系，再添加分队和单位。':'先选择队伍，固定成员会自动加入。'}</div>`}${backupBox()}`)
+ ${a.fac?`<div id="check6">${checks(a)}</div>${mode.picker?'':head(G.detWord)}${detPicker(a)}
+ <div class="tools6">${jump('build','添加'+W.unit,'plus','solid6')}${jump('owned','我的收藏','box')}</div><div id="rows6">${armyRows(a)}</div>`:`<div class="empty">${scored?'先选择派系，再添加单位。':'先选择队伍，固定成员会自动加入。'}</div>`}${backupBox()}`)
 }
 function buildHits(){
  if(!scored)return teamHits(army())
  const a=army(),f=find,ws=f.q.trim().split(/\s+/).map(norm).filter(Boolean)
- const hit=G.units.filter(u=>u.buy&&joins(a,u)&&(f.ally||native(a,u))&&(!f.role||f.role===u.r)&&(!f.star||prefs.stars.includes('u/'+u.k))&&(!f.own||owned.some(r=>r.u===u.k))&&(t=>ws.every(w=>t.includes(w)))(norm([u.n,u.en,...u.kw].join(' '))))
+ const hit=G.units.filter(u=>u.buy&&joins(a,u)&&(f.ally||native(a,u))&&(!f.role||f.role===u.r)&&(!f.star||prefs.stars.includes('u/'+u.k))&&(!f.own||owned.some(r=>r.u===u.k))&&(mode.fit?.(a,u)??true)&&(t=>ws.every(w=>t.includes(w)))(norm([u.n,u.en,...u.kw].join(' '))))
  hit.sort((x,y)=>(native(a,y)-native(a,x))||x.leg-y.leg||x.o-y.o)
  return `<p class="hint6">${hit.length} 个单位${hit.length>120?'，显示前 120 个，可输入名称缩小范围':''}</p>`+hit.slice(0,120).map(u=>{
   const n=a.rows.filter(r=>r.u===u.k).length,j=joins(a,u),own=ownSum(owned.filter(r=>r.u===u.k)).squads
@@ -275,10 +282,10 @@ function buildPage(){
  const a=army();if(!a.fac)return armyPage()
  if(!scored)return desk('build',`<div class="head6"><div class="kicker">${esc(a.name)}　/　${esc(facs.get(a.fac).n)}</div><div id="meter6">${meter(a)}</div></div><div class="tools6">${jump('army','返回名单','back','solid6')}</div><div id="hit6">${buildHits()}</div>`)
  const roles=[...new Map(G.units.filter(u=>u.buy&&joins(a,u)).map(u=>[u.o,u.r])).entries()].sort((x,y)=>x[0]-y[0])
- const allies=A.in.some(x=>x.f===a.fac)||G.fac.some(f=>f.id!==a.fac&&A.out.some(x=>x.s===f.id&&(Array.isArray(x.to)?x.to.includes(a.fac):x.to===A.group[a.fac])))
+ const allies=!mode.joins&&(A.in.some(x=>x.f===a.fac)||G.fac.some(f=>f.id!==a.fac&&A.out.some(x=>x.s===f.id&&(Array.isArray(x.to)?x.to.includes(a.fac):x.to===A.group[a.fac]))))
  return desk('build',`<div class="head6"><div class="kicker">${esc(a.name)}　/　${esc(facs.get(a.fac).n)}</div><div id="meter6">${meter(a)}</div></div>
  <div class="tools6">${jump('army','返回军表','back','solid6')}<input type="search" data-find="q" placeholder="查找单位名称或关键词" aria-label="查找单位" value="${esc(find.q)}">${field('类别',`<select data-find="role">${opt('','全部类别',find.role)+roles.map(([,n])=>opt(n,n,find.role)).join('')}</select>`)}
- ${allies?`<label><input type="checkbox" data-find="ally" ${find.ally?'checked':''}> 包括盟军</label>`:''}<label><input type="checkbox" data-find="star" ${find.star?'checked':''}> 只看星标</label><label><input type="checkbox" data-find="own" ${find.own?'checked':''}> 只看已拥有</label></div><div id="hit6">${buildHits()}</div>`)
+ ${mode.where?.(a)||''}${allies?`<label><input type="checkbox" data-find="ally" ${find.ally?'checked':''}> 包括盟军</label>`:''}<label><input type="checkbox" data-find="star" ${find.star?'checked':''}> 只看星标</label><label><input type="checkbox" data-find="own" ${find.own?'checked':''}> 只看已拥有</label></div><div id="hit6">${buildHits()}</div>`)
 }
 
 const ownSum=rows=>rows.reduce((s,r)=>({pts:s.pts+(sizeOf(r)[3][0]+gearCost(r))*r.n,squads:s.squads+r.n,models:s.models+models(r)*r.n}),{pts:0,squads:0,models:0})
@@ -291,7 +298,7 @@ function ownHits(){
  const hit=G.units.filter(u=>u.buy&&(!ownFind.fac||u.f===ownFind.fac)&&(t=>ws.every(w=>t.includes(w)))(norm([u.n,u.en,facs.get(u.f).n].join(' '))))
  return `<p class="hint6">${hit.length} 个${W.unit}${hit.length>30?'，显示前 30 个，可输入名称缩小范围':''}</p>`+hit.slice(0,30).map(u=>`<div class="ownhit6"><a href="#u/${u.k}">${esc(u.n)}<small>${esc(u.en)}　·　${esc(facs.get(u.f).n)}　·　${esc(u.r)}</small></a>${cost(u)}${ownBtn(u)}</div>`).join('')
 }
-const ownPrice=r=>scored?num(ownSum([r]).pts)+' 分':''
+const ownPrice=r=>scored&&!units.get(r.u).buy.own?num(ownSum([r]).pts)+' 分':''
 function ownRow(r,i){
  const u=units.get(r.u)
  return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>${esc(u.r)}</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一个" ${r.n<2?'disabled':''}>−</button><b>${r.n} ${scored?'支':'个'}</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一个">＋</button></div></div><b data-cost>${ownPrice(r)}</b>${act('ownedit:'+i,openOwn===i?'收起':'编辑')}</div>
@@ -364,7 +371,7 @@ function exportText(){
  const a=army(),f=facs.get(a.fac),w=warnings(a)
  if(!scored)return download(a.name+'.txt','\uFEFF'+exportTeam(a).join('\r\n'),'text/plain')
  const line=r=>`${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n    ${rowInfo(a,r)}`
- download(a.name+'.txt','\uFEFF'+[`${a.name}　|　${total(a)} / ${limitOf(a)} 分`,`${G.title} ${G.edition}　${f.n}　${sizeRule(a)?.n||'自定义分数'}`,'分队：'+(detsOf(a).map(d=>`${d.n}（${d.tag}）`).join('；')||'未选择'),'',...a.rows.map(line),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','分数数据更新于 '+G.updated].join('\r\n'),'text/plain')
+ download(a.name+'.txt','\uFEFF'+[`${a.name}　|　${total(a)} / ${limitOf(a)} 分`,`${G.title} ${G.edition}　${f.n}　${sizeRule(a)?.n||'自定义分数'}`,...(mode.text?mode.text(a):['分队：'+(detsOf(a).map(d=>`${d.n}（${d.tag}）`).join('；')||'未选择'),'',...a.rows.map(line)]),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','分数数据更新于 '+G.updated].join('\r\n'),'text/plain')
 }
 function redraw(){
  save();drawNav();$('main').innerHTML=(musterPages[page]||armyPage)()
@@ -389,12 +396,12 @@ function enlist(a,u,r){
  const first=!a.fac,set=id=>scored?a.fac=id:pickTeam(a,id)
  if(first)set(u.f)
  if(!joins(a,u)){
-  notice(u.f===a.fac?`${u.n} 不能在组队时选择`:`${u.n} 不能加入当前的${facs.get(a.fac).n}${W.list}，请先新建${W.list}`)
+  notice(u.f===a.fac?mode.why?.(u)||`${u.n} 不能在组队时选择`:`${u.n} 不能加入当前的${facs.get(a.fac).n}${W.list}，请先新建${W.list}`)
   if(first)set('')
   return
  }
- if(!first||!a.rows.some(x=>x.u===u.k))addRow(a,r||fresh(u,a))
- save();notice(`已加入「${a.name}」 · ${u.n}`)
+ let at='';if(!first||!a.rows.some(x=>x.u===u.k)){const x=addRow(a,r||fresh(u,a));find.to='';at=mode.place?.(a,x)||''}
+ save();notice(`已加入「${a.name}」 · ${u.n}${at?' · '+at:''}`)
 }
 function addOwn(u){const r=fresh(u),o=owned.find(x=>x.u===u.k&&x.s===r.s&&!x.note&&!Object.keys(x.g).length);if(o)o.n++;else owned.push({...r,n:1})}
 const removed=(t)=>{undo={at:page==='owned'?'owned':'army',t,state:structuredClone({owned,armies})}}
@@ -402,12 +409,14 @@ function run(b){
  const [act_,...rest]=b.dataset.run.split(':'),v=rest.join(':'),a=army(),row=a.rows.find(r=>r.id===+v),o=owned[+v],u=units.get(v)
  if(!['edit','ownedit','undo','backup','restore','text'].includes(act_))undo=null
  switch(act_){
- case 'add':addRow(a,fresh(u,a));save();$('meter6').innerHTML=meter(a);$('hit6').innerHTML=buildHits();notice('已加入 · '+u.n);return
+ case 'add':{const x=addRow(a,fresh(u,a)),at=mode.place?.(a,x);save();$('meter6').innerHTML=meter(a);$('hit6').innerHTML=buildHits();if(at)$('where6').outerHTML=mode.where(a);notice(`已加入 · ${u.n}${at?' · '+at:''}`);return}
  case 'take':return enlist(a,u)
  case 'own':addOwn(u);save();notice('已加入收藏 · '+u.n);if(page==='owned'){$('ownsum').textContent=ownText(owned);$('ownhit').innerHTML=ownHits();$('ownlist').innerHTML=ownList()}else b.outerHTML=ownBtn(u);return drawNav()
  case 'edit':openRow=openRow===+v?0:+v;break
- case 'copy':{const i=a.rows.indexOf(row),x=addRow(a,row);a.rows.splice(i+1,0,a.rows.pop());openRow=x.id;break}
+ case 'copy':{const i=a.rows.indexOf(row),x=addRow(a,row);if(A.regs)x.to=row.to;a.rows.splice(i+1,0,a.rows.pop());openRow=x.id;break}
  case 'remove':removed('移出 '+units.get(row.u).n);a.rows=a.rows.filter(r=>r!==row);a.rows.forEach(r=>{if(r.to===row.id)r.to=0});openRow=0;break
+ case 'fill':find.to=v;location.hash='build';return
+ case 'unpower':row.e=powersOf(a,row).filter(x=>!x.lost).map(x=>x.key).join('|');break
  case 'undet':removed('移除 '+detOf(a.fac,v).n);a.dets=a.dets.filter(d=>d!==v);break
  case 'new':armies.lists.push(blankArmy(armies.lists.length+1));armies.active=armies.lists.length-1;openRow=0;break
  case 'drop':removed('删除 '+a.name);armies.lists.splice(armies.active,1);armies.active=Math.max(0,armies.active-1);openRow=0;break
@@ -444,6 +453,7 @@ function edit(ev){
   if(d.army==='limit'){a.limit=int(el.value,1,999999);if(a.fac){$('meter6').innerHTML=meter(a);$('check6').innerHTML=checks(a)}return save()}
   if(d.army==='fac'){if(scored){a.fac=el.value;a.dets=[]}else{if(a.rows.length)removed('更换队伍');pickTeam(a,el.value);openRow=0}}
   if(d.army==='det'&&el.value)a.dets.push(el.value)
+  mode.set?.(a,d,el)
   return redraw()
  }
  const box=el.closest('[data-row],[data-own]');if(!box||!(d.set||d.gear))return
@@ -456,6 +466,7 @@ function edit(ev){
   return refresh(box,r)
  }
  if(!done)return
+ mode.set?.(a,d,el,r)
  if(d.set==='s')r.s=el.value
  if(d.set==='e')r.e=el.value
  if(d.set==='to')r.to=+el.value

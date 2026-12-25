@@ -22,6 +22,22 @@ const G={id:'demo',title:'演示战棋',edition:'虚构示例',updated:'2026-12-
   {k:'a3',f:'lamp',n:'灯塔车',en:'Beacon Wagon',r:'载具',o:2,leg:0,fl:'',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[90]]]},pts:[['1 个模型','90']],sec:[],li:[],kw:['载具']},
   {k:'b1',f:'tide',n:'领航员',en:'Pilot',r:'角色',o:0,leg:0,fl:'CS',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[30],[45]]]},pts:[['1 个模型','30'],['援军 · 1 个模型','45']],sec:[],li:[],kw:['步兵'],lead:['a2']}],
  rules:[{c:'通用规则',n:'照明',en:'Illuminate',t:'命中后目标点亮至回合结束。'}]}
+// demo.html?regiment shows them as a game whose heroes lead regiments: `army` has `regs`. See regiment.js.
+if(location.search==='?regiment'){
+ Object.assign(G,{id:'demo-regiment',title:'演示军团',detWord:'主题军队',army:{regs:2,aux:10,sizes:[{k:'l',n:'大战',pts:400}],
+  sets:[['a3'],['a2'],['a1'],['b1'],['a1','a2','a3','b1'],['a2','a3']],lores:[['海雾','Sea mist',10,'包含：浓雾']],
+  ror:[{k:'Harbour watch',n:'港口守望',f:['lamp'],p:60,u:[['b1',1,'领航员']],url:''}],single:[['由提灯人率领时才能带 2 支巡灯小队',1,2]]}})
+ const [a1,a2,a3,b1]=G.units
+ for(const u of G.units)Object.assign(u,{opt:undefined,lead:undefined,pts:u.pts.slice(0,1)})
+ Object.assign(a1,{r:'英雄',fl:'C',ro:[[1,0,'0-1 辆灯塔车'],[0,1,'任意巡灯小队']]})
+ Object.assign(a2,{r:'步兵',fl:'',buy:{t:[1],s:[['1','5 个模型',5,[60]],['2','10 个模型（增编）',10,[120]]]}})
+ Object.assign(a3,{r:'战车'});Object.assign(b1,{r:'英雄',fl:'CUM',ro:[[-1,1,'巡灯小队（必选）']]})
+ G.units.push({k:'a4',f:'lamp',n:'灯塔',en:'Lighthouse',r:'地形',o:9,leg:0,fl:'T',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[20]]]},pts:[['1 个模型','20']],sec:[],li:[],kw:['地形']},
+  {k:'a5',f:'lamp',n:'灯影',en:'Lamp shade',r:'显化',o:10,leg:0,fl:'',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[0]]],own:1},pts:[],sec:[],li:[],kw:['显化']})
+ G.fac[0].host=[{k:'',n:'常规军队',no:'',ch:[{t:'战斗阵型',q:'F',i:[['一字阵','Line',10,'rules/0-0'],['环形阵','Ring',0,'rules/0-0']]},{t:'显化学派',q:'M',i:[]}],
+   e:[{t:'特质',h:'灯塔特质',k:'Traits/Lamp',a:0,n:1,u:2,i:[['长明','Everburning',15,'det/0/0-0'],['备用灯油','Spare oil',5,'det/0/0-1']]}]},
+  {k:'Lamp patrol',n:'巡灯队',d:0,no:'RTM',u:4,ch:[],e:[],must:[3],gen:3,per:[[0,1,1,'每支巡灯小队可带 1 辆灯塔车']]}]
+}
 // demo.html?squad shows the same units as a skirmish game: without `sizes`, lists fill the slots of faction.team. See squad.js.
 if(location.search==='?squad'){
  Object.assign(G,{id:'demo-squad',title:'演示小队',facWord:'队伍',army:{kit:{max:2,uni:'通用装备',own:'派系装备',ploys:['战略计策']}}})
