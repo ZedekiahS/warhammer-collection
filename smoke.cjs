@@ -86,6 +86,19 @@ async function rules(browser,url,errors) {
   assert.match((await troops())[0],/优选位不足。「军团之父」每队须有号旗/)
   await page.evaluate(()=>force().dets[0].rows.forEach((r,j)=>{r.note=j?'号旗':''}))
   assert.deepEqual(await troops(),['','4 / 4　◆ 4 / 4'])
+  // Another one lets transport positions become support positions, for the units it names.
+  const swapped = (ens,id,n=1)=>page.evaluate(([ens,id,n])=>{
+    const s=sires.get('Sire of the demo').sire,d=force().dets[0];charts[0].slots.Transport=2;s.swap=['Transport','Support',ens]
+    d.rows=[...d.rows.slice(0,5),...Array.from({length:n},()=>({id,adj:0,count:{},note:'',prime:'',extra:''}))]
+    const lim=Object.fromEntries(plan().blocks[0].parts.map(x=>[x.id,x.lim]));return [lim.Transport,lim.Support,warnings().filter(t=>t.includes('支援')).join()]
+  },[ens,id,n])
+  const support = await page.evaluate(()=>{const e=cards.find(e=>e.role==='Support');return [e.id,e.en,e.t]})
+  assert.deepEqual(await swapped([support[1]],support[0]),['0 / 1','1 / 2',''])
+  assert.deepEqual(await swapped([support[1]],support[0],2),['0 / 0','2 / 2',''])
+  assert.match((await swapped([support[1]],support[0],3))[2],/支援 超出基础编制 1 位/)
+  assert.match((await swapped(['Rhino'],support[0]))[2],/支援 由其他位置换来的只能填入.*现有 1 支不符/)
+  await page.evaluate(()=>{force().dets[0].rows[1].note=''})
+  assert.match((await swapped([support[1]],support[0]))[2],/支援 超出基础编制 1 位.*「军团之父」每队须有号旗，才可把运输位换成/)
   await page.close()
 }
 

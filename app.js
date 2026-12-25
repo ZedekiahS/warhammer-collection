@@ -542,15 +542,22 @@ const describe6=r=>[...lines6(r).map(l=>l.v.name+(l.n>1?' ×'+l.n:'')+(l.v.unkno
 const factionOf=d=>d.fac||force().fac
 const chartIndex=d=>charts[d.k]
 const roleOf=r=>{const k=byID[r.id].role;return r.prime==='特别委任'&&k==='High Command'?'Command':k}
-// A primarch's rule may turn every troop position of the primary detachment into a prime one (`sire` of the rule: see README).
+// A primarch's rule may turn every troop position of the primary detachment into a prime one, or let positions change role (`sire` of the rule: see README).
 const sires=new Map(rcards.filter(x=>x.sire).map(x=>[x.en,x]))
 const sireOf=d=>chartIndex(d).typ==='主力'?allRows().flatMap(rulesOf).map(n=>sires.get(n)).find(x=>x?.sire.fac===factionOf(d)):null
 function sired(d){
  const s=sireOf(d)?.sire,rows=d.rows.filter(r=>roleOf(r)==='Troops'),count=en=>rows.filter(r=>byID[r.id].en===en).length
- if(!s)return false
+ if(!s)return null
  const fits=r=>s.en?s.en.includes(byID[r.id].en):!s.gear||new RegExp(s.gear).test([...rulesOf(r),...lines6(r).flatMap(l=>[l.g.h,l.v.name]),r.note].join()),n=rows.filter(fits).length
- return n>=4&&(!s.every||n===rows.length)&&Object.entries(s.min||{}).every(([en,m])=>count(en)>=m)
+ return n>=4&&(!s.every||n===rows.length)&&Object.entries(s.min||{}).every(([en,m])=>count(en)>=m)?s:null
 }
+// What the rule still asks for: where prime positions are short, or (`over`) the role it may change others into
+function sireHint(d,k,over){
+ const x=sireOf(d),{swap,say}=x?.sire||{}
+ if(!x||sired(d)||(over?swap?.[1]!==k:swap||k!=='Troops'))return ''
+ return '「'+x.t+'」'+say+(swap?'，才可把'+roles[swap[0]]+'位换成只收'+onlyNames(swap[2])+'的'+roles[k]+'位。':'，才会把部队位全部算作优选位。')
+}
+const onlyNames=ens=>cards.filter(e=>ens.includes(e.en)).map(e=>e.t).join('、')
 // Positions of a detachment: what the chart and the chosen advantages allow, and what is taken
 function slotsOf(d){
  const slots={...chartIndex(d).slots},used={},primes={},more=(k,n)=>{slots[k]=(slots[k]||0)+n}
@@ -561,12 +568,17 @@ function slotsOf(d){
   if(r.prime==='教团特工')more('Support',1)
   if(r.prime==='刺客特工')more('Support',3)
  }
- // `n` positions that several roles share: what is taken counts first, the rest is open to each of them
- const t=chartIndex(d),share=(ks,n)=>{const free=Math.max(0,n-ks.reduce((s,k)=>s+(used[k]||0),0));for(const k of ks){const m=Math.min(used[k]||0,n);n-=m;if(m+free||used[k])slots[k]=m+free}}
+ // `n` positions that several roles share, besides those a role has of its `own`: what is taken counts first, the rest is open to each of them
+ const t=chartIndex(d),share=(ks,n,own={})=>{const take=k=>Math.max(0,(used[k]||0)-(own[k]||0)),free=Math.max(0,n-ks.reduce((s,k)=>s+take(k),0));for(const k of ks){const m=Math.min(take(k),n);n-=m;if(m+free||used[k]||slots[k])slots[k]=(own[k]||0)+m+free}}
  if(t.plus)share(t.plus.to,t.plus.per.length?d.rows.filter(r=>t.plus.per.includes(roleOf(r))).length:allRows().filter(r=>!typesOf(byID[r.id]).some(x=>/^载具/.test(x))).length)
  for(const [k,from] of Object.entries(t.swap?.[factionOf(d)]||{}))share([from,k],slots[from])
- const best={...t.primes};if(sired(d))best.Troops=slots.Troops
- return {slots,used,primes,best}
+ const best={...t.primes},kept={},s=sired(d)
+ if(s?.swap){
+  // Changed positions take only the units named; `left` counts the role's own positions still open to others
+  const [from,k,ens]=s.swap,own=slots[k]||0
+  kept[k]={ens,left:own-d.rows.filter(r=>roleOf(r)===k&&!ens.includes(byID[r.id].en)).length};share([from,k],slots[from]||0,{[k]:own})
+ }else if(s)best.Troops=slots.Troops
+ return {slots,used,primes,best,kept}
 }
 // What a commander unlocks: `n` auxiliary detachments, or one apex detachment, or `tank` auxiliary detachments of vehicles
 const rulesOf=r=>byID[r.id].rules.flatMap(x=>x[1])
@@ -692,7 +704,7 @@ function warnings(){
  const envoys=rows.filter(r=>envoy6(byID[r.id])).length
  if(envoys>1)w.push(spot(last(r=>envoy6(byID[r.id])),'军团代表全军至多一名，现有 '+envoys+' 名。'))
  for(const [i,d] of a.dets.entries()){
-  const t=chartIndex(d),f=factionOf(d),tag=t.cn+' · ',{slots,used,primes,best}=slotsOf(d),det=t=>w.push(spot('detset:'+i,t))
+  const t=chartIndex(d),f=factionOf(d),tag=t.cn+' · ',{slots,used,primes,best,kept}=slotsOf(d),det=t=>w.push(spot('detset:'+i,t))
   if(!d.rows.length)block(d,tag+'还未加入单位。')
   if(t.typ==='统帅'&&!d.rows.some(r=>byID[r.id].cnType.join('').includes('典范')))block(d,tag+'须包括至少一个典范模型。')
   if(t.typ==='盟军'&&a.fac&&f===a.fac)det(tag+'请指定与主力不同的盟军派系。')
@@ -731,16 +743,14 @@ function warnings(){
     if(g.must&&qty<(g.cap||1))at(name+'需要选择 · '+g.h)
    })
   }
-  for(const k in used)if(used[k]>(slots[k]||0))w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 超出基础编制 '+(used[k]-(slots[k]||0))+' 位，请核对额外位置或调整分队。'))
+  for(const k in used)if(used[k]>(slots[k]||0))w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 超出基础编制 '+(used[k]-(slots[k]||0))+' 位，请核对额外位置或调整分队。'+sireHint(d,k,true)))
+  else if(kept[k]?.left<0)w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 由其他位置换来的只能填入'+onlyNames(kept[k].ens)+'，现有 '+-kept[k].left+' 支不符。'))
   for(const k in used){
    const n=lures(d,k),es=d.rows.filter(r=>roleOf(r)===k).map(r=>byID[r.id]),guests=es.filter(e=>lured(e,d)).length
    if(n&&guests>n)w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 只有 '+n+' 个位置可收其他军团的单位，现有 '+guests+' 支。'))
    if(n&&es.filter(e=>e.fac===f||e.cnType.join('').includes('独一无二')).length>(slots[k]||0)-n)w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 有 '+n+' 个增加的位置不能放'+factions[f]+'专属或独一无二单位。'))
   }
-  for(const k in primes)if(primes[k]>(best[k]||0)){
-   const s=k==='Troops'&&!sired(d)&&sireOf(d)
-   w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 优选位不足。'+(s?'「'+s.t+'」'+s.sire.say+'，才会把部队位全部算作优选位。':'')))
-  }
+  for(const k in primes)if(primes[k]>(best[k]||0))w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 优选位不足。'+sireHint(d,k)))
   for(const s of ['后勤优势','资深士官'])if(d.rows.filter(r=>r.prime===s).length>1)block(d,tag+s+' 每分队限一次。')
  }
  const us=unlocks()
@@ -820,11 +830,11 @@ function plan(){
  const block=(d,i)=>{
   // Its own units first, then those of every legion, then those on loan
   const rank=e=>lured(e,d)?2:+(e.fac==='Common')
-  const t=chartIndex(d),{slots,used,primes,best}=slotsOf(d),mine=cards.filter(e=>inDet(e,d)&&!(off&&e.cnTraits.includes(off))).sort((x,y)=>rank(x)-rank(y))
+  const t=chartIndex(d),{slots,used,primes,best,kept}=slotsOf(d),mine=cards.filter(e=>inDet(e,d)&&!(off&&e.cnTraits.includes(off))).sort((x,y)=>rank(x)-rank(y))
   return {id:String(i),t:t.typ+' · '+t.cn,sub:d.rows.length+' 个单位',sum:sum6(d.rows)+' 分',place:1,head:1,note:t.note,
    tools:`<button class="conf6 ${opened==='d'+i?'on':''} ${badAt('detset:'+i)?'bad6':''}" data-run="detset:${i}"><small>分队设置</small><span>${esc([factions[factionOf(d)]||'未限定派系',i&&!d.fac?'沿用主力':''].filter(Boolean).join('　·　'))}</span>${icon('next',13)}</button>`,
    parts:Object.keys({...slots,...used}).map(k=>({id:k,t:roles[k],lim:`${used[k]||0} / ${slots[k]||0}${best[k]?`　◆ ${primes[k]||0} / ${best[k]}`:''}`,bad:(used[k]||0)>(slots[k]||0),
-    rows:d.rows.map((r,j)=>roleOf(r)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>e.role===k&&named6(e,d,k)&&!barred(e,d)).map(e=>offer6(e,d))}))}
+    rows:d.rows.map((r,j)=>roleOf(r)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>e.role===k&&named6(e,d,k)&&!barred(e,d)&&!(kept[k]?.left<=0&&!kept[k].ens.includes(e.en))).map(e=>offer6(e,d))}))}
  }
  return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">自动检查分数、基础位置和部分资格。兵种比例、换装互斥与军书例外仍需按条文核对。◆ 为优选位。</p>',
   top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download'),
