@@ -29,7 +29,7 @@ function shopParts(b){
  const show=strict?parts.filter(x=>x.us.length):parts
  return (b.note?`<p class="hint6">${esc(b.note)}</p>`:'')+show.map(({p,key,us})=>{
   const open=offer.fold.get(key)??(strict?!many||show.length===1||ws.length>0:offer.only?offer.only===key:!many)
-  return `<section class="part6 ${p.bad?'bad6':''}" data-to="${esc(p.to??b.id)}" data-part="${esc(key)}"><button class="parthead6" data-run="fold:${esc(key)}" aria-expanded="${open}">${picture(p.t)}<b>${esc(p.t)}</b><span>${esc(p.lim??'')}</span><small>${us.length||''}</small>${icon('next',14)}</button>${p.note?`<p class="hint6">${esc(p.note)}</p>`:''}${open?us.map(unitLine).join(''):''}</section>`
+  return `<section class="part6 ${p.bad?'bad6':''}" data-to="${esc(p.to??b.id)}" data-part="${esc(key)}"><button class="parthead6 ${String(p.lim??'').length>18?'long6':''}" data-run="fold:${esc(key)}" aria-expanded="${open}">${picture(p.t)}<b>${esc(p.t)}</b><span>${esc(p.lim??'')}</span><small>${us.length||''}</small>${icon('next',14)}</button>${p.note?`<p class="hint6">${esc(p.note)}</p>`:''}${open?us.map(unitLine).join(''):''}</section>`
  }).join('')+(show.length?'':`<p class="hint6">没有符合条件的单位。${b.parts.length?'换个名称，或放宽筛选。':''}</p>`)
 }
 function shopView(blocks){

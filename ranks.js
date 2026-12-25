@@ -277,7 +277,7 @@ function rankWarnings(a){
    const n=mine.filter(y=>!y.r.to&&alike(x,y)).length,max=m.same[x.cat]+more;if(n>max)at(mine.findLast(y=>!y.r.to&&alike(x,y)),`${x.u.n} 有 ${n} 支，${m.n}中同一${A.cats[x.cat]}单位最多 ${max} 支。`)}
  }
  special(a,mine,gen,w)
- if(guests.length)contingent(a,guests,lords(guests),w)
+ if(guests.length)contingent(a,guests,lords(guests),w,x=>may(x)?ld(x):0)
  return w
 }
 // Rules of single factions, switched on by the data: a head priest among the wizards, a general who casts spells, marks shared evenly.
@@ -298,10 +298,16 @@ function special(a,mine,gen,w){
  }
 }
 // An allied contingent is a small army of its own: there must be a points total within the allowance that satisfies its percentages.
-function contingent(a,rows,lords,w){
+// `ld` gives the Leadership of a character who may be the general.
+function contingent(a,rows,lords,w,ld){
  const y=allyOf(a),say=t=>w.push(spot('slot:|5',t));if(!y)return
  const inner=x=>x.p&&has(x.u,'D')?y.h.u[x.p.u]:y.h.u[x.r.u],sums=y.h.pc.map((p,i)=>rows.filter(x=>inner(x)===i).reduce((n,x)=>n+x.pts,0)),all=rows.reduce((n,x)=>n+x.pts,0),room=hostOf(a).pc[5]?pct(limitOf(a),hostOf(a).pc[5][0]):all
  if(lords.length!==1)say(lords.length?`盟军只能有 1 名主将，现有 ${lords.length} 名。`:'盟军还没有指定主将。')
+ else{
+  const [gen]=lords,top=Math.max(...rows.map(ld)),at=t=>w.push(spot('open:'+gen.r.id,t))
+  if(ld(gen)&&ld(gen)<top)at(`盟军的主将必须是其中领导力最高的角色：${gen.u.n} 为 ${ld(gen)}，最高为 ${top}。`)
+  for(const l of y.h.r)if(l.gen&&!l.r&&!within(l.w,gen.r.u)&&rows.some(x=>within(l.u,x.r.u)&&(l.q==='*'||inner(x)===l.q)))at(`盟军的${l.q==='*'?'':A.cats[l.q]+'中'}带${some(l.u)}时，盟军主将必须是${some(l.w)}。`)
+ }
  if(!rows.some(x=>!has(x.u,'C')))say('盟军至少需要 1 支非角色单位。')
  let least=all;y.h.pc.forEach((p,i)=>{if(!p||!p[0])return;if(sums[i]>pct(room,p[0]))say(`盟军的${A.cats[i]} ${num(sums[i])} 分，最多为盟军分数的 ${p[0]}%。`);least=Math.max(least,Math.ceil(sums[i]*100/p[0]))})
  y.h.pc.forEach((p,i)=>{if(p&&p[1]&&sums[i]<Math.ceil(least*p[1]/100))say(`盟军的${A.cats[i]} ${num(sums[i])} 分，至少为盟军分数的 ${p[1]}%（按 ${num(least)} 分计需 ${num(Math.ceil(least*p[1]/100))} 分）。`)})

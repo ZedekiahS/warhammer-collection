@@ -87,6 +87,7 @@ function joins(a,u){
 }
 const native=(a,u)=>{const j=joins(a,u);return !!j&&(!j.n||!!j.own)}
 const enhOf=(a,en)=>detsOf(a).flatMap(d=>(d.m.e||[]).map(e=>({e,d}))).find(x=>x.e[1]===en)
+const enhName=(a,en)=>facs.get(a.fac).dets?.flatMap(d=>d.m?.e||[]).find(e=>e[1]===en)?.[0]||en
 const enhFor=(a,u)=>joins(a,u)?.ne?[]:detsOf(a).flatMap(d=>(d.m.e||[]).filter(e=>e[4].includes(u.k)).map(e=>({e,d})))
 const leadsOf=(a,r)=>[...units.get(r.u).lead||[],...(enhOf(a,r.e)?.e[5]||[])]
 const canLead=(a,r)=>leadsOf(a,r).length>0
@@ -173,7 +174,7 @@ function warnings(a){
  if(must.length&&lords.length&&!lords.some(r=>must.includes(r)))at(must[0],`军阀必须是${must.map(name).join('或')}。`)
  // Enhancements
  const taken=rows.filter(r=>r.e).map(r=>({r,...enhOf(a,r.e)})),plain=taken.filter(x=>x.e&&!x.d.m.all)
- for(const x of taken)if(!x.e)at(x.r,`${name(x.r)} 的强化「${x.r.e}」不在所选分队中。`);else if(!enhFor(a,units.get(x.r.u)).some(y=>y.e===x.e))at(x.r,`${name(x.r)} 不能使用强化「${x.e[0]}」。`)
+ for(const x of taken)if(!x.e)at(x.r,`${name(x.r)} 的强化「${enhName(a,x.r.e)}」不在所选分队中。`);else if(!enhFor(a,units.get(x.r.u)).some(y=>y.e===x.e))at(x.r,`${name(x.r)} 不能使用强化「${x.e[0]}」。`)
  for(const [e,n] of count(plain.map(x=>x.e)))if(n>(e[3]===1?3:1))at(plain.findLast(x=>x.e===e).r,`强化「${e[0]}」用了 ${n} 次，上限 ${e[3]===1?3:1} 次。`)
  const slots=new Set(plain.map(x=>x.e)).size
  if(s&&slots>s.enh)at(plain.at(-1).r,`强化用了 ${slots} 个，${s.n}上限为 ${s.enh} 个。`)
@@ -239,18 +240,20 @@ function gearEditor(r){
 const sizeField=r=>{if(mode.count)return mode.count(r);const s=units.get(r.u).buy.s;return s.length>1?field(scored?'人数':'装备',`<select data-set="s">${s.map(x=>opt(x[0],x[1]+(scored?' · '+x[3][0]+' 分':''),r.s)).join('')}</select>`):''}
 const baseGear=u=>u.buy.b?`<p class="hint6">初始装备另计：${esc(u.buy.b[2])}${u.buy.b[1]?'，每个模型 '+u.buy.b[1]+' 分':'，共 '+u.buy.b[0]+' 分'}。换掉时会扣回。</p>`:''
 const notes=u=>(u.mn||[]).map(t=>`<div class="ruletext note6">${text(t)}</div>`).join('')
+// Squads of the same kind are told apart by their order in the list.
+const which=(a,x)=>{const xs=a.rows.filter(y=>y.u===x.u);return units.get(x.u).n+(xs.length>1?`（第 ${xs.indexOf(x)+1} 支）`:'')}
 function rowInfo(a,r){
  if(mode.info)return mode.info(a,r).filter(Boolean).join('　·　')
  const u=units.get(r.u),to=a.rows.find(x=>x.id===r.to),e=enhOf(a,r.e)
- return [scored?models(r)+' 个模型':loadout(r),r.w?'军阀':'',e?'强化：'+e.e[0]:'',to?'附属于 '+units.get(to.u).n:'',describe(r),r.note].filter(Boolean).join('　·　')||u.r
+ return [scored?models(r)+' 个模型':loadout(r),r.w?'军阀':'',e?'强化：'+e.e[0]:'',to?'附属于 '+which(a,to):'',attached(a,r).length?'附属角色：'+attached(a,r).map(x=>units.get(x.u).n).join('、'):'',describe(r),r.note].filter(Boolean).join('　·　')||u.r
 }
 function rowEditor(a,r){
  const u=units.get(r.u),es=mode.fields?[]:enhFor(a,u),bodies=a.rows.filter(x=>x.id!==r.id&&leadsOf(a,r).includes(x.u)),now=enhOf(a,r.e)
- const which=x=>{const xs=a.rows.filter(y=>y.u===x.u);return units.get(x.u).n+(xs.length>1?`（第 ${xs.indexOf(x)+1} 支）`:'')}
+
  return `<div class="edit6" data-row="${r.id}"><div class="opthead6"><div><small>${esc(u.r)}${u.f!==a.fac?'　/　'+esc(facs.get(u.f).n):''}</small><h2>${esc(u.n)}</h2></div><b data-cost>${price(a,r)}</b></div>${mini(u)}
  <div class="tools6">${act('edit:'+r.id,'完成','','solid6')}${act('copy:'+r.id,'复制','copy')}${jump('u/'+u.k,'单位卡','book')}${act('remove:'+r.id,'移出','close')}</div><div class="tools6">${sizeField(r)}
- ${mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:r.e)+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
- ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,bodies.length?'不附属':'军中没有可加入的单位',r.to)}${bodies.map(x=>opt(x.id,which(x),r.to)).join('')}</select>`):''}
+ ${mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:enhName(a,r.e))+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
+ ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,bodies.length?'不附属':'军中没有可加入的单位',r.to)}${bodies.map(x=>opt(x.id,which(a,x),r.to)).join('')}</select>`):''}
  ${mayRule(a,u)||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`:''}`}</div>
  ${mode.notes?mode.notes(a,r):''} ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${gearEditor(r)}
  <div class="tools6">${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装、归属等">`)}</div></div>`
@@ -429,7 +432,7 @@ function afterImport(t){
 function exportTeam(a){
  const w=warnings(a),got=extrasOf(a),line=r=>{const s=rowInfo(a,r);return '- '+units.get(r.u).n+(s?'：'+s:'')},list=xs=>xs.map(x=>x.n).join('、')||'未选择'
  const {gs,lost}=seat(a)
- return [`${a.name}　|　${facs.get(a.fac).n}`,`${G.title} ${G.edition}${planOf(a)[1]?'　'+planOf(a)[1]:''}　${a.rows.length} 名特工`,'装备：'+list(got.filter(x=>!x.ploy)),...(teamOf(a).ploy?['免费计策：'+list(got.filter(x=>x.ploy))]:[]),'',...[...gs.flatMap(g=>g.rows),...lost].map(line),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','数据更新于 '+G.updated]
+ return [`${a.name}　|　${facs.get(a.fac).n}`,`${G.title} ${G.edition}${planOf(a)[1]?'　'+planOf(a)[1]:''}　${a.rows.length} 名特工`,...pickedRules(a).map(({t,x})=>t+'：'+(x?.n||'未选择')),'装备：'+list(got.filter(x=>!x.ploy)),...(teamOf(a).ploy?['免费计策：'+list(got.filter(x=>x.ploy))]:[]),'',...[...gs.flatMap(g=>g.rows),...lost].map(line),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','数据更新于 '+G.updated]
 }
 function exportText(){
  const a=army(),f=facs.get(a.fac),w=warnings(a)

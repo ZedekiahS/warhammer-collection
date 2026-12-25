@@ -5,6 +5,46 @@ const {readFileSync} = require('node:fs')
 const {pathToFileURL} = require('node:url')
 const {chromium} = require('playwright')
 
+// Rules the demo has no units for: the data is extended in the page, which has a storage of its own.
+async function rules(browser,url,errors) {
+  const page = await browser.newPage()
+  page.on('pageerror', e=>errors.push(e.message))
+  await page.goto(url)
+  await page.waitForSelector('.tile6')
+  await page.evaluate(()=>{
+    byID[1001].rules.push(['',['Officer of the Line (2)']])
+    byID[1002].en='0-1 Hill Observer'
+    charts.push({cn:'勘测队',en:'Survey team',i:0,typ:'辅助',slots:{Support:1},primes:{},by:['^哨站指挥员$','哨站指挥员']},
+      {cn:'友军',en:'Friends',i:0,typ:'盟军',slots:{Command:1},primes:{}},
+      {cn:'高台',en:'High seat',i:0,typ:'战争之王',slots:{Command:1,Troops:1},primes:{}})
+    // Detachments as [chart, faction, ...units]; the first one also holds an observer, whose missing place is not looked at.
+    window.army = (...dets)=>{
+      const a=force();a.fac='Iron Warriors';a.limit=9000;a.at=0
+      a.dets=dets.map(([k,fac,...ids])=>({k,fac,rows:ids.map(id=>({id,adj:0,count:{},note:'',prime:'',extra:''}))}))
+      return warnings().filter(t=>/解锁|至多一支|须全部选自/.test(t))
+    }
+  })
+  const army = (...dets)=>page.evaluate(d=>army(...d),dets)
+  const main = [0,'',1001,1000], post = [1,''], survey = [3,''], ally = (...ids)=>[4,'Imperial Fists',...ids]
+  assert.deepEqual(await army(main,post,post),[],'an Officer of the Line (2) unlocks two detachments')
+  assert.match((await army(main,post,post,post)).join(),/主力有 3 个辅助分队，现有指挥只能解锁 2 个/)
+  assert.deepEqual(await army(main,survey),[])
+  assert.match((await army([0,'',1000],survey)).join(),/勘测队 · 须有哨站指挥员占用指挥位/)
+  assert.match((await army(main,survey,survey)).join(),/勘测队 · 须有另一个哨站指挥员占用指挥位/)
+  // What an ally unlocks is for that ally only.
+  assert.deepEqual(await army(main,ally(1001),post,post,[1,'Imperial Fists']),[])
+  const borrowed = (await army([0,'',1000],ally(1001),post)).join()
+  assert.match(borrowed,/主力有 1 个辅助分队，现有指挥只能解锁 0 个。帝国之拳的指挥位还可解锁 2 个，但只能由该盟军使用/)
+  assert.match((await army(main,[5,'',1001,1003],[5,'Iron Warriors',1001,1004])).join(),/日冕守望队 · 与分队派系不同，战争之王分队须全部选自同一派系/)
+  assert.deepEqual(await army(main,[1,'',1002]),[])
+  assert.match((await army(main,[1,'',1002,1002])).join(),/0–1 单位，全军至多一支/)
+  // Only prime advantages the unit may take are offered.
+  await army([0,'',1001,1000])
+  const primes = await page.evaluate(()=>[...new DOMParser().parseFromString(editor6(force().dets[0].rows[1],0,1),'text/html').querySelectorAll('[data-prop="prime"] option')].map(o=>o.value))
+  assert.ok(primes.includes('战斗老兵') && primes.includes('后勤优势') && !primes.includes('特别委任') && !primes.includes('资深士官'),primes.join())
+  await page.close()
+}
+
 async function test() {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
   try {
@@ -266,6 +306,7 @@ async function test() {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route)
       }
     }
+    await rules(browser,url,errors)
     assert.deepEqual(errors,[])
     console.log('Demo checks passed:',url)
   } finally {

@@ -4,6 +4,7 @@
 //                     and an entry [unit, loadout keys or 0, most copies or 0, slots it takes]
 //  limits             {t: text, s: [[unit, loadout key or 0, weight]…]} with n: most, min: least or set: allowed counts, p: ploys count too;
 //                     or {t, if: units, need: units}
+//  faction.team.pick  {t: [heading…], i: [[name, English, text]]}: rules chosen for the whole team, one under each heading, kept as <index>:<English>
 //  faction.team.ploy  [slot, most]: ploys chosen in place of an operative; .kit: most equipment options; .n: reminders
 const teamOf=a=>facs.get(a.fac)?.team
 const planOf=a=>{const v=teamOf(a).v;return v.find(x=>x[0]===a.size)||v[0]}
@@ -14,7 +15,9 @@ function extras(id){
  const f=facs.get(id),k=A.kit,own=h=>(f.sec||[]).filter(s=>s.h===h).flatMap(s=>s.items).map(([n,en,t])=>({n,en,t}))
  return [...G.rules.filter(r=>r.c===k.uni).map(r=>({n:r.n,en:r.en,t:r.t,g:k.uni})),...own(k.own).map(x=>({...x,g:k.own})),...(f.team.ploy?k.ploys.flatMap(h=>own(h).map(x=>({...x,g:h,ploy:true}))):[])]
 }
-const extrasOf=a=>a.dets.map(d=>detOf(a.fac,d))
+const extrasOf=a=>a.dets.map(d=>detOf(a.fac,d)).filter(x=>x.pick==null)
+const teamPicks=f=>(f.team.pick?.t||[]).flatMap((_,i)=>f.team.pick.i.map(([n,en,t])=>({en:i+':'+en,n,t,pick:i})))
+const pickedRules=a=>(teamOf(a).pick?.t||[]).map((t,i)=>({t,x:teamPicks(facs.get(a.fac)).find(x=>x.pick===i&&a.dets.includes(x.en))}))
 const kitMax=a=>teamOf(a).kit||A.kit.max
 const loadText=(k,s)=>units.get(k).buy.s.find(x=>x[0]===s)?.[1]||''
 // Operatives without a choice show the weapons on their card.
@@ -48,6 +51,8 @@ function teamWarnings(a){
   if(c.need){const r=a.rows.find(r=>c.if.includes(r.u));if(r&&!a.rows.some(r=>c.need.includes(r.u)))w.push(spot('open:'+r.id,c.t+'。'))}
   else if(c.min?tally(a,c)<c.min:c.set&&!c.set.includes(tally(a,c)))w.push(c.t+'。')
  }
+ const own=pickedRules(a)
+ own.forEach(({t,x},i)=>{if(!x)w.push(spot('conf:slot-'+i,`还没有选择${t}。`));else if(own.slice(0,i).some(y=>y.x?.n===x.n))w.push(spot('conf:slot-'+i,`${own.map(y=>y.t).join('和')}都选了「${x.n}」，效果不叠加。`))})
  if(kit>kitMax(a))w.push(spot('conf:kit',`装备选了 ${kit} 项，上限 ${kitMax(a)} 项。`))
  if(ploys>(teamOf(a).ploy?.[1]||0))w.push(spot('conf:ploy',`免费计策选了 ${ploys} 个，上限 ${teamOf(a).ploy[1]} 个。`))
  return w
@@ -71,7 +76,7 @@ function extraGroups(a){
  return [{at:'kit',t:'装备',got:of(false),max:kitMax(a),gs:[A.kit.own,A.kit.uni]},...(ploy?[{at:'ploy',t:'免费计策',got:of(true),max:ploy[1],gs:A.kit.ploys}]:[])]
 }
 const extraConf=a=>extraGroups(a).map(g=>({at:g.at,t:`${g.t} ${g.got.length} / ${g.max}`,v:g.got.map(x=>x.n).join('、')||'未选择'}))
-const extraPicker=a=>extraGroups(a).map(g=>spotted(g.at,g.gs.map((h,i)=>{const xs=extras(a.fac).filter(x=>x.g===h);return xs.length?tickList(a,h,`${g.t} ${g.got.length} / ${g.max}`,xs.map(x=>({k:x.en,n:x.n,body:`<details><summary>${esc(x.n)}</summary><div class="ruletext note6">${text(x.t)}</div></details>`}))):''}).join(''))).join('')
+const extraPicker=a=>pickedRules(a).filter(({x})=>x).map(({t,x})=>`<div class="ruletext note6"><b>${esc(t)}：${esc(x.n)}</b>${text(x.t)}</div>`).join('')+extraGroups(a).map(g=>spotted(g.at,g.gs.map((h,i)=>{const xs=extras(a.fac).filter(x=>x.g===h);return xs.length?tickList(a,h,`${g.t} ${g.got.length} / ${g.max}`,xs.map(x=>({k:x.en,n:x.n,body:`<details><summary>${esc(x.n)}</summary><div class="ruletext note6">${text(x.t)}</div></details>`}))):''}).join(''))).join('')
 // Operatives that every list includes share one heading.
 const heading=g=>g.es.length===1?'固定成员':g.h
 // Most copies of an operative: from the selection list, or from a shared limit that names nobody else.
@@ -86,5 +91,7 @@ function teamBoard(a){
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]
 }
-const teams={det:(id,en)=>extras(id).find(x=>x.en===en),joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
+const teamSlots=a=>pickedRules(a).map(({t,x},i)=>({q:String(i),t,now:x?.en||'',opts:[['','不选择'],...teamPicks(facs.get(a.fac)).filter(y=>y.pick===i).map(y=>[y.en,y.n])]}))
+const teamSet=(a,d,el)=>{if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]}
+const teams={det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
  hint:a=>(teamOf(a).n||[]).map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'}

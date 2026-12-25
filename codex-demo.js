@@ -26,7 +26,8 @@ const G={id:'demo',title:'演示战棋',edition:'虚构示例',updated:'2026-12-
 if(location.search==='?regiment'){
  Object.assign(G,{id:'demo-regiment',title:'演示军团',detWord:'主题军队',army:{regs:2,aux:10,sizes:[{k:'l',n:'大战',pts:400}],
   sets:[['a3'],['a2'],['a1'],['b1'],['a1','a2','a3','b1'],['a2','a3']],lores:[['海雾','Sea mist',10,'包含：浓雾']],
-  ror:[{k:'Harbour watch',n:'港口守望',f:['lamp'],p:60,u:[['b1',1,'领航员']],url:''}],single:[['由提灯人率领时才能带 2 支巡灯小队',1,2]]}})
+  ror:[{k:'Harbour watch',n:'港口守望',f:['lamp'],p:60,u:[['b1',1,'领航员']],url:''}],single:[['由提灯人率领时才能带 2 支巡灯小队',1,2]],tac:{t:'潮汐卡',n:1,c:'潮汐卡',k:['Ebb','Flood']}}})
+ G.rules.push(...[['退潮','Ebb'],['涨潮','Flood']].map(([n,en])=>({c:'潮汐卡',n,en,t:n+'的说明。'})))
  const [a1,a2,a3,b1]=G.units
  for(const u of G.units)Object.assign(u,{opt:undefined,lead:undefined,pts:u.pts.slice(0,1)})
  Object.assign(a1,{r:'英雄',fl:'C',ro:[[1,0,'0-1 辆灯塔车'],[0,1,'任意巡灯小队']]})
@@ -42,7 +43,7 @@ if(location.search==='?regiment'){
 if(location.search==='?ranks'){
  Object.assign(G,{id:'demo-ranks',title:'演示战列',detWord:'主题军表',army:{cats:['角色','核心','特殊','稀有','佣兵','盟军'],size:'l',sizes:[{k:'s',n:'小战',pts:200},{k:'l',n:'大战',pts:400}],
   modes:[{k:'open',n:'常规赛',en:'Open'},{k:'small',n:'小型赛',en:'Small',pts:[100,200],one:[50,60,50,50,50],named:1,few:1,once:1}],
-  types:{lamp:['灯具',0],flag:['旗帜',0],mark:['刻纹',1]},sets:[['a3'],['b1']],
+  types:{lamp:['灯具',0],flag:['旗帜',0],mark:['刻纹',1]},sets:[['a3'],['b1'],['b2']],
   pool:{all:[['长明灯','Ever lamp','lamp',20,{o:1}],['灯油','Lamp oil','lamp',5,{s:1,z:3}],['守夜旗','Night banner','flag',15,{o:1}],['潮纹','Tide mark','mark',10,{}],['岸纹','Shore mark','mark',5,{}]]}}})
  const [a1,a2,a3,b1]=G.units,lead=[{n:'主将',k:'General',x:'x'},{n:'军旗手',k:'Battle Standard Bearer',p:10,x:'x',mg:{t:['flag']}}]
  for(const u of G.units)Object.assign(u,{opt:undefined,lead:undefined,pts:[]})
@@ -55,11 +56,12 @@ if(location.search==='?ranks'){
   {q:'o',t:'可选项',i:[{n:'防风罩',k:'Wind shields',p:1,m:1},{n:'训练有素',k:'Drilled',p:.5,m:1,cap:[1,400]}]}]})
  Object.assign(a3,{r:'特殊',buy:{p:90,a:1,z:1}});Object.assign(b1,{fl:'C',buy:{p:30,a:1,z:1,ld:9},kit:[{q:'c',t:'指挥',i:lead}]})
  G.units.push({k:'a4',f:'lamp',n:'守灯人',en:'Wardens',r:'核心',o:1,leg:0,fl:'',fk:[],buy:{p:5,a:5,z:0,dc:[]},pts:[],sec:[],li:[],kw:['步兵']},
-  {k:'b2',f:'tide',n:'水手',en:'Sailors',r:'核心',o:1,leg:0,fl:'',fk:[],buy:{p:4,a:5,z:0},pts:[],sec:[],li:[],kw:['步兵']})
+  {k:'b2',f:'tide',n:'水手',en:'Sailors',r:'核心',o:1,leg:0,fl:'',fk:[],buy:{p:4,a:5,z:0},pts:[],sec:[],li:[],kw:['步兵']},
+  {k:'b3',f:'tide',n:'大副',en:'First mate',r:'角色',o:0,leg:0,fl:'C',fk:[],buy:{p:10,a:1,z:1,ld:7},kit:[{q:'c',t:'指挥',i:lead}],pts:[],sec:[],li:[],kw:['步兵']})
  const pc=[[50,0],[0,25],[50,0],[25,0],[25,0],[25,0]],[lamp,tide]=G.fac;lamp.pool=tide.pool=['all']
  lamp.host=[{k:'',c:'lamp',n:'常规军表',d:-1,pc,u:{a1:0,a2:1,a4:1,a3:2},no:{a3:['每 400 分 0-1 辆']},me:1,al:['tide|'],r:[{q:2,u:0,hi:1,per:400}]},
   {k:'patrol',c:'patrol',n:'巡灯队',d:0,pc:[...pc.slice(0,4),0,0],u:{a1:0,a2:1,a4:2},no:{},r:[]}]
- tide.host=[{k:'',c:'tide',n:'常规军表',d:-1,pc,u:{b1:0,b2:1},no:{},r:[]}]
+ tide.host=[{k:'',c:'tide',n:'常规军表',d:-1,pc,u:{b1:0,b2:1,b3:0},no:{},r:[{q:1,u:2,w:1,wq:'*',gen:1}]}]
 }
 // demo.html?squad shows the same units as a skirmish game: without `sizes`, lists fill the slots of faction.team. See squad.js.
 if(location.search==='?squad'){
@@ -72,5 +74,5 @@ if(location.search==='?squad'){
  const crew=[2,'特工',[['a2',['horn'],1,1],['a2',['lamp'],0,1]]],lamps={t:'强光灯最多 1 盏',n:1,s:[['a2','lamp',1]]}
  G.fac[0].team={ploy:[1,1],n:['出发前选定一处信标。'],v:[['','只用本队',[[1,'队长',[['a1',0,0,1]]],crew,[1,'特工',[['a2',0,0,1],['a3',0,1,.5]]]],[lamps]],
   ['ally','借调领航员',[[1,'队长',[['a1',0,0,1]]],crew,[1,'借调',[['b1',0,1,1]]]],[lamps,{t:'带领航员时必须同时带巡灯小队',if:['b1'],need:['a2']}]]]}
- G.fac[1].team={v:[['','',[[1,'队长',[['b1',0,0,1]]]],[]]]}
+ G.fac[1].team={pick:{t:['晨间航线','夜间航线'],i:[['近岸','Inshore','沿岸航行。'],['外海','Offshore','驶向外海。']]},v:[['','',[[1,'队长',[['b1',0,0,1]]]],[]]]}
 }
