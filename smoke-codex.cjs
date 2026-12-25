@@ -1,8 +1,134 @@
 // Portal and generic reader. Run build_codex.py first, then: node smoke-codex.cjs [folder]
 const assert = require('node:assert/strict')
+const {readFile} = require('node:fs/promises')
 const {resolve} = require('node:path')
 const {pathToFileURL} = require('node:url')
 const {chromium} = require('playwright')
+
+// Lists, checks, collection and backup on the fictional data.
+async function muster(page) {
+  const url = page.url().split('#')[0]
+  const text = s=>page.locator(s).innerText()
+  const checks = async (yes, no=[])=>{
+    const t = await page.locator('#check6').textContent()
+    for (const x of yes) assert.ok(t.includes(x), `${x} missing in: ${t}`)
+    for (const x of no) assert.ok(!t.includes(x), `${x} unexpected in: ${t}`)
+  }
+  const add = async (q, key)=>{await page.fill('[data-find="q"]', q);await page.click(`[data-run="add:${key}"]`)}
+  const edit = async n=>{await page.locator('#rows6 [data-run^="edit:"]').nth(n).click();await page.waitForSelector('.edit6')}
+  // Adding from a unit page picks the faction for an empty list.
+  await page.goto(url+'#u/a1')
+  await page.click('[data-run="take:a1"]')
+  await page.click('#nav a[href="#army"]')
+  await page.waitForSelector('#rows6 .line6')
+  assert.ok(await page.locator('[data-army="fac"]').isDisabled())
+  await checks(['还没有选择分队', '还没有指定军阀'])
+  await page.selectOption('[data-army="det"]', 'Lamp patrol')
+  await page.selectOption('[data-army="det"]', 'Tower guard')
+  await checks(['分队点用了 3，大战上限为 2', '同标签只能选 1 个'])
+  await page.click('[data-run="undet:Tower guard"]')
+  await page.click('a.solid6[href="#build"]')
+  // Typing in the search box and clicking straight away must not lose the click.
+  for (let i=0; i<3; i++) await add('Lamp Squad', 'a2')
+  assert.equal(await page.locator('[data-run="add:b1"]').count(), 0)
+  await page.check('[data-find="ally"]')
+  await add('Pilot', 'b1')
+  assert.match(await text('#meter6'), /290 \/ 400 分/) // 40, squads at 65, 65 and 75 (third copy), the ally at 45
+  await page.click('a[href="#army"].solid6')
+  await page.waitForSelector('#rows6')
+  await checks(['领航员 是支援单位，必须附属'], ['分队点用了', '巡灯小队 有'])
+  // Attach the ally and the leader to the first squad; both are then listed below it.
+  await edit(4)
+  assert.equal(await page.locator('[data-set="e"], [data-set="w"]').count(), 0)
+  await page.selectOption('[data-set="to"]', {index:1})
+  await edit(0)
+  await page.selectOption('[data-set="to"]', {index:1})
+  await page.selectOption('[data-set="e"]', 'Everburning')
+  assert.match(await text('.edit6 .ruletext'), /照明距离翻倍/)
+  await page.check('[data-set="w"]')
+  assert.equal(await page.locator('.joined6').count(), 2)
+  await checks(['基础检查未发现冲突'])
+  assert.match(await text('#meter6'), /305 \/ 400 分/)
+  // An upgrade on the squad is a second enhancement for the attached unit.
+  await edit(0)
+  await page.selectOption('[data-set="e"]', 'Spare oil')
+  await checks(['合计只能有 1 个强化'])
+  await page.selectOption('[data-set="e"]', '')
+  await page.selectOption('[data-set="s"]', '10')
+  const lamps = page.locator('[data-gear="0:1 flood lamp"]')
+  await page.locator('.bundle6 summary').click()
+  await lamps.fill('3')
+  await checks(['选了 3 件，现有人数最多 2 件'])
+  await lamps.fill('2')
+  await page.fill('[data-gear="1:1 light lamp"]', '10')
+  await page.fill('[data-set="note"]', '蓝色涂装')
+  await checks(['基础检查未发现冲突'])
+  assert.match(await text('#meter6'), /360 \/ 400 分/) // 305 - 65 + 110 + 10 default gear + 2x5 - 10x1
+  // The battle size decides the limits; a custom total has none.
+  await page.selectOption('[data-army="size"]', 's')
+  await checks(['全军超出 160 分', '巡灯小队 有 3 支，上限 2 支'])
+  await page.selectOption('[data-army="size"]', 'x')
+  await page.fill('[data-army="limit"]', '10000')
+  await page.locator('[data-army="limit"]').blur()
+  await checks(['基础检查未发现冲突'])
+  assert.match(await text('main'), /自定义分数不检查分队点/)
+  await page.selectOption('[data-army="size"]', 'l')
+  await page.reload()
+  await page.waitForSelector('#rows6')
+  assert.match(await text('#meter6'), /360 \/ 400 分/)
+  await checks(['基础检查未发现冲突'])
+  await edit(3)
+  await page.click('[data-run^="remove:"]')
+  assert.match(await text('#meter6'), /285 \/ 400 分/) // 65 less, and the former third copy drops from 75 to 65
+  await page.click('[data-run="undo"]')
+  assert.match(await text('#meter6'), /360 \/ 400 分/)
+  let [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="text"]')])
+  const list = await readFile(await file.path(), 'utf8')
+  for (const x of ['360 / 400 分', '巡灯队（1 点）', '强光灯 ×2、轻便灯 ×10　·　蓝色涂装', '军阀　·　强化：长明　·　附属于 巡灯小队']) assert.ok(list.includes(x), x)
+  // Collection: separate setups, totals, and the models still missing for the list.
+  await page.click('#nav a[href="#owned"]')
+  await page.fill('[data-ownfind="q"]', 'Lamp Squad')
+  await page.click('[data-run="own:a2"]')
+  await page.click('[data-run="own:a2"]')
+  assert.match(await text('#ownsum'), /130 分[\s\S]*2 支[\s\S]*10 个模型/)
+  await page.click('[data-run="ownedit:0"]')
+  await page.click('[data-run="ownsplit:0"]')
+  await page.locator('[data-own="1"] .bundle6 summary').click()
+  await page.fill('[data-own="1"] [data-gear="0:1 flood lamp"]', '1')
+  assert.match(await text('#ownsum'), /135 分/)
+  await page.click('#nav a[href="#army"]')
+  await page.waitForSelector('#lack6')
+  assert.match(await page.locator('#lack6').textContent(), /巡灯小队 · 军表需要 20 个模型，已有 10 个，还差 10 个/)
+  // Backup: restore into an empty browser, merge without duplicates, refuse other files.
+  const state = ()=>page.evaluate(()=>[armyKey, ownKey].map(k=>localStorage.getItem(k)))
+  const before = await state()
+  ;[file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="backup"]')])
+  const body = await readFile(await file.path(), 'utf8')
+  const pick = t=>page.setInputFiles('#backupFile', {name:'b.json', mimeType:'application/json', buffer:Buffer.from(t)})
+  await page.evaluate(()=>localStorage.clear())
+  await page.reload()
+  await pick('{"app":"other"}')
+  await page.waitForSelector('text=不是演示战棋的备份文件')
+  await pick(body.slice(0, 200))
+  await page.waitForSelector('text=没有导入任何内容')
+  await pick(body.replace('"u": "b1"', '"u": "gone"').replace('"b1": "领航员"', '"gone": "旧单位"'))
+  await page.waitForSelector('text=当前资料里没有这些单位，将跳过：旧单位')
+  await page.click('[data-run="importcancel"]')
+  await pick(body)
+  await page.click('[data-run="importall"]')
+  assert.deepEqual(await state(), before)
+  await pick(body)
+  await page.click('[data-run="importadd"]')
+  assert.deepEqual(await state(), before)
+  // Unreadable storage is reported and left alone.
+  await page.evaluate(()=>localStorage.setItem(armyKey, '{broken'))
+  await page.reload()
+  await page.waitForSelector('text=本地保存不可用')
+  assert.equal((await state())[0], '{broken')
+  await page.evaluate(v=>localStorage.setItem(armyKey, v), before[0])
+  await page.reload()
+  await page.waitForSelector('#rows6')
+}
 
 async function test() {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
@@ -48,11 +174,12 @@ async function test() {
     await page.goto(page.url().split('#')[0]+'#f/lamp')
     await page.fill('#facq','战线')
     assert.equal(await page.locator('.entryrow:visible').count(), 1)
+    await muster(page)
     await page.click('#nav a[href="index.html"]')
     await page.waitForSelector('.game')
     for (const width of [1280, 390]) {
       await page.setViewportSize({width, height:800})
-      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about']) {
+      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about', '#army', '#build', '#owned']) {
         await page.goto(pathToFileURL(resolve(process.argv[2] || 'dist/codex', 'demo.html')).href+hash)
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${width} ${hash} overflows`)
       }

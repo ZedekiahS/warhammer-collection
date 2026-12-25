@@ -33,8 +33,8 @@ const index=[
  ...G.rules.map((r,i)=>({h:'r/'+i,t:r.n,e:r.en,s:r.c,k:'规则'})),
  ...wlist.map((w,i)=>({h:'w/'+i,t:w.n,e:w.en,s:w.u.size+' 个单位使用',k:'武器'}))
 ].map(x=>({...x,q:norm(x.t)+'|'+norm(x.e)}))
-const nav=[['home','home',G.facWord||'派系'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则'],['stars','star','我的星标'],['history','clock','最近查看']].filter(([k])=>k!=='rules'||G.rules.length)
-const names={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源'}
+const nav=[['home','home',G.facWord||'派系'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则'],...(G.army?[['army','flag','我的军队'],['owned','box','我的收藏']]:[]),['stars','star','我的星标'],['history','clock','最近查看']].filter(([k])=>k!=='rules'||G.rules.length)
+const names={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',build:'添加单位'}
 let page='home',args=[]
 const text=t=>{
  let out='',list=false
@@ -92,7 +92,7 @@ function unit(u){
  const named=(h,ks)=>ks.length?head(h)+rows(ks.filter(Boolean).map(x=>unitRow(x))):''
  return crumbs([f.n,'f/'+f.id],[u.n])+`<div class="inside paper"><div class="readtools"><a href="#f/${f.id}">${icon('back',15)}${esc(f.n)}</a>${link(u.url,'原文')}${star('u/'+u.k,true)}</div>
  <div class="unithead"><div><p class="kicker">${esc(f.n)}　/　${esc(u.r)}${u.leg?'　/　'+esc(G.legWord):''}</p><div class="utitle"><h1>${esc(u.n)}</h1>${cost(u)}</div><div class="enname">${esc(u.en)}</div><div class="tags">${(u.kw||[]).map(k=>`<span>${esc(k)}</span>`).join('')}</div></div></div>
- ${stats}${u.note?`<div class="ruletext note6">${text(u.note)}</div>`:''}<article>${(u.wp||[]).filter(t=>t.r.length).length?head('武器')+u.wp.filter(t=>t.r.length).map(grid).join(''):''}
+ ${u.buy?`<div class="tools6">${act('take:'+u.k,'加入军队','plus')}${ownBtn(u)}</div>`:''}${stats}${u.note?`<div class="ruletext note6">${text(u.note)}</div>`:''}<article>${(u.wp||[]).filter(t=>t.r.length).length?head('武器')+u.wp.filter(t=>t.r.length).map(grid).join(''):''}
  ${items(u.sec)}${(u.li||[]).filter(l=>l.l.length).map(l=>head(l.h)+`<div class="ruletext">${text(l.l.map(x=>l.plain?x:'• '+x).join('\n'))}</div>`).join('')}
  ${(u.pts||[]).length?head('分数')+`<div class="rows">${u.pts.map(p=>`<div class="entryrow prices"><div>${esc(p[0])}</div><b>${esc(p[1])} 分</b></div>`).join('')}</div>`:''}
  ${named(G.leadWord||'可以加入的单位',(u.lead||[]).map(k=>units.get(k)))}${named(G.ledWord||'可以带领本单位的角色',by)}</article><footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
@@ -127,7 +127,7 @@ function rule(i){const r=G.rules[i];return crumbs(['核心规则','rules'],[r.n]
 function about(){return crumbs(['版本与来源'])+`<div class="inside paper"><h1>版本与来源</h1><p class="enname">${esc(G.title)} · ${esc(G.edition)}</p><div class="ruletext">${text(G.note)}</div><p class="hint6">${G.fac.length} 个${G.facWord||'派系'}　·　${G.units.length} 张单位卡　·　${wlist.length} 种武器　·　数据更新于 ${esc(G.updated)}</p><div class="sources">${G.source.map(([t,u])=>link(u,esc(t))).join('')}</div></div>`}
 function drawNav(){
  document.documentElement.classList.toggle('day',!!prefs.light)
- $('nav').innerHTML=`<a href="index.html" class="navlink">${icon('back')}全部游戏</a>`+nav.map(([k,i,n])=>`<a href="#${k}" class="navlink ${page===k||k==='home'&&['f','u'].includes(page)||k==='weapons'&&page==='w'||k==='rules'&&page==='r'?'on':''}">${icon(i)}${n}${k==='stars'?`<span class="badge">${prefs.stars.length}</span>`:''}</a>`).join('')
+ $('nav').innerHTML=`<a href="index.html" class="navlink">${icon('back')}全部游戏</a>`+nav.map(([k,i,n])=>`<a href="#${k}" class="navlink ${page===k||k==='home'&&['f','u'].includes(page)||k==='weapons'&&page==='w'||k==='rules'&&page==='r'||k==='army'&&page==='build'?'on':''}">${icon(i)}${n}${k==='stars'?`<span class="badge">${prefs.stars.length}</span>`:''}</a>`).join('')
  $('tools').innerHTML=`<div class="flex"><a href="#about" class="navlink ${page==='about'?'on':''}">${icon('info')}版本与来源</a><button class="iconbtn" data-do="theme" aria-label="切换深浅色" title="切换深浅色">${icon(prefs.light?'moon':'sun',19)}</button></div>`
  $('mobile').innerHTML=`<button class="iconbtn" data-do="menu" aria-label="切换目录">${icon('menu',19)}</button><a href="#home">${esc(G.title)}</a><button class="iconbtn" data-do="find" aria-label="搜索">${icon('search',19)}</button>`
 }
@@ -141,6 +141,7 @@ function render(){
  else if(page==='w'&&wlist[args[0]]){body=weapon(+args[0]);title=wlist[args[0]].n}
  else if(page==='r'&&G.rules[args[0]]){body=rule(+args[0]);title=G.rules[args[0]].n}
  else if(page==='about')body=about()
+ else if(G.army&&Object.hasOwn(musterPages,page))body=musterPages[page]()
  else if(names[page]&&page!=='home')body=listPage(page)
  else{page='home';body=home()}
  if(['u','r','w'].includes(page)){prefs.history=[raw,...prefs.history.filter(x=>x!==raw)].slice(0,50);persist()}
@@ -187,4 +188,4 @@ document.addEventListener('keydown',ev=>{
  }else if(!ev.target.matches('input,select,textarea')&&(ev.key==='/'||(ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k')){ev.preventDefault();openFind()}
 })
 window.addEventListener('hashchange',render)
-render()
+document.addEventListener('DOMContentLoaded',render) // muster.js, if bundled, has loaded by then

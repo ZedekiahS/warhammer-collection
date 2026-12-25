@@ -16,3 +16,6 @@ a.game:hover{border-color:var(--gold);color:#fff}.game h2{font-size:clamp(22px,2
 @media(max-width:500px){.codexbanner{min-height:200px}.game{grid-template-columns:1fr auto}.resultlist button>small{max-width:40%}}
 .ruletext li.sub{margin-left:calc(var(--deep)*1.4em);list-style-type:circle}
 @media(max-width:480px){.codexstats table{width:100%}.codexstats th,.codexstats td{padding-inline:1px;font-size:13px}.codexstats th:first-child,.codexstats td:first-child{min-width:70px;max-width:96px;padding-left:7px}.codexstats th:not(:first-child),.codexstats td:not(:first-child){min-width:0}}
+.linehead6.bare6{grid-template-columns:minmax(0,1fr) auto auto}.bare6>div{grid-row:auto!important}.joined6{margin-left:22px;border-left:2px solid var(--brass)}
+.desk6 .settings6{margin:14px 0}.lord6{align-self:center}.desk6 .head6{justify-content:space-between}
+.ownhit6 .points,.linehead6 [data-cost]{white-space:nowrap}.ownhit6 .points small{display:inline}

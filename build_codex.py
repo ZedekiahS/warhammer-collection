@@ -30,7 +30,9 @@ def page(data, label, accent, script=None):
     if script is None:
         script = "const G=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{script}</script>")
-    return shell.replace('<script src="codex.js"></script>', f"<script>{read('codex.js')}</script>")
+    shell = shell.replace('<script src="codex.js"></script>', f"<script>{read('codex.js')}</script>")
+    muster = f"<script>{read('muster.js')}</script>" if data is None or "army" in data else ""
+    return shell.replace('<script src="muster.js"></script>', muster)
 
 
 def portal(stats):
@@ -71,7 +73,7 @@ def main():
                 stats[key] = {"href": f"{key}.html", "count": len(data["units"]), "unit": data.get("unitWord", "张单位卡")}
     else:
         (args.out / "demo.html").write_text(page(None, "演示", "#40602c", read("codex-demo.js")), encoding="utf-8")
-        stats["tow"] = {"href": "demo.html", "count": 2, "unit": "张演示卡"}
+        stats["tow"] = {"href": "demo.html", "count": 4, "unit": "张演示卡"}
     (args.out / "index.html").write_text(portal(stats), encoding="utf-8")
     print(args.out, stats)
 
