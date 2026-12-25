@@ -365,6 +365,7 @@ function keep(){
  if(saveError)return
  try{localStorage.setItem(rosterKey,JSON.stringify(armies))}
  catch{saveError=true;showNotice('浏览器存储不可用，请导出当前军表。')}
+ keepBrief()
 }
 const opt6=(v,n,b)=>`<option value="${esc(v)}" ${String(v)===String(b)?'selected':''}>${esc(n)}</option>`
 const field=(s,x)=>`<label class="field6"><span>${esc(s)}</span>${x}</label>`
@@ -687,6 +688,7 @@ function keepOwn(){
  if(ownError)return
  try{localStorage.setItem(ownKey,JSON.stringify(owned))}
  catch{ownError=true;showNotice('浏览器存储不可用，收藏未能保存。')}
+ keepBrief()
 }
 const isLegion=f=>[...foes,...allies].includes(f)
 const ownOf=id=>owned.filter(r=>r.id===id)
@@ -712,6 +714,19 @@ function ownHits(){
 const ownMeter=()=>{const s=ownSum(owned);return `<div class="meter6"><div><strong>${num6(s.pts)}</strong> 分</div><span>${num6(s.squads)} 队　·　${num6(s.models)} 个模型　·　${new Set(owned.map(r=>r.id)).size} 种单位</span></div>`}
 const ownInfo=r=>nModels(r)*r.n+' 个模型　·　'+(describe6(r)||byID[r.id].cnComp)
 const ownGroupText=fac=>{const s=ownSum(owned.filter(r=>r.fac===fac));return num6(s.pts)+' 分　·　'+s.squads+' 队　·　'+s.models+' 个模型'}
+// The personal page (me.js) has no unit data, so every save leaves it a summary: names, points and counts.
+// When it cannot be made or stored it is removed, so that the page never shows an outdated one.
+function keepBrief(){
+ if(saveError||ownError)return
+ const key=storagePrefix+'liber-cn-mine-v1'
+ try{localStorage.setItem(key,JSON.stringify(briefOf()))}catch{localStorage.removeItem(key)}
+}
+function briefOf(){
+ const text=rows=>{const s=ownSum(rows);return num6(s.pts)+' 分　·　'+num6(s.squads)+' 队　·　'+num6(s.models)+' 个模型'}
+ return {list:'军表',
+  lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],none:!a.fac&&!rows.length}}),
+  own:{t:text(owned),n:ownSum(owned).models,f:[...Object.keys(factions),''].map(f=>[factions[f]||'军团通用',owned.filter(r=>r.fac===f)]).filter(x=>x[1].length).map(([n,rows])=>[n,text(rows)])}}
+}
 function ownRow(r,i){
  const e=byID[r.id],openNow=ownOpen===i
  return `<section class="line6" id="own-${i}"><div class="linehead6"><a href="#e/${r.id}">${thumb(e)}</a><div><small>${e.g}</small><h3><a href="#e/${r.id}">${esc(e.t)}</a></h3><small data-owninfo>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一队" ${r.n<2?'disabled':''}>−</button><b>${r.n} 队</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一队">＋</button></div></div><b data-ownprice>${num6(price6(r)*r.n)} 分</b>${btn6('ownedit:'+i,openNow?'收起':'编辑')}</div>${openNow?ownEditor(r,i):''}</section>`
@@ -1125,4 +1140,8 @@ document.addEventListener('keydown',ev=>{
 if(!isDemo)document.documentElement.style.setProperty('--battle','url("'+source(264)+'")')
 if(!isDemo)document.documentElement.style.setProperty('--smoke','url("'+source(277)+'")')
 window.addEventListener('hashchange',render)
+// The personal page links to one roster: #army/2. The number is dropped, so that a reload keeps what is chosen later.
+const wanted=/^#army\/(\d+)$/.exec(location.hash)
+if(wanted){if(armies.lists[wanted[1]]){armies.active=+wanted[1];keep()}history.replaceState(null,'','#army')}
+if(localStorage.getItem(rosterKey)||localStorage.getItem(ownKey))keepBrief()
 render()

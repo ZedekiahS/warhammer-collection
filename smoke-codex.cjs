@@ -390,6 +390,62 @@ async function ranks(page) {
   await page.goto(url)
 }
 
+async function mine(page) {
+  // The portal opens a personal page that sums up the armies and collections of all games.
+  const home = page.url(), text = s=>page.locator(s).innerText()
+  assert.equal(await text('#mycount'), '还没有记录')
+  await page.click('.mycard')
+  await page.waitForSelector('#me .mynone')
+  assert.equal(await page.locator('.mygame .myrow').count(), 0)
+  await page.click('.mynone a:text-is("建军")')
+  await page.selectOption('[data-army="fac"]', 'lamp')
+  await page.fill('[data-army="name"]', '<b>灯塔</b>')
+  await page.click('a.solid6[href="#build"]')
+  await page.click('#hit6 [data-run="add:a1"]')
+  await page.goto(page.url().split('#')[0]+'#army')
+  // A second list, which becomes the current one, and two owned squads of five models
+  await page.click('[data-run="new"]')
+  await page.selectOption('[data-army="fac"]', 'tide')
+  await page.goto(page.url().split('#')[0]+'#u/a2')
+  await page.click('[data-run="own:a2"]')
+  await page.click('[data-run="own:a2"]')
+  await page.goto(home)
+  assert.equal((await text('#mycount')).replace(/\s+/g, ' '), '2 份军表 10 个模型')
+  await page.click('.mycard')
+  await page.waitForSelector('.mygame')
+  const lists = page.locator('.myrow[href*="#army/"]')
+  assert.match(await lists.nth(0).innerText(), /<b>灯塔<\/b>\n远灯会　·　1 支单位[\s\S]*40 \/ 400 分/)
+  assert.match(await lists.nth(1).innerText(), /潮汐盟　·　0 支单位/)
+  assert.match(await page.locator('.myrow[href$="#owned"]').innerText(), /远灯会\n130 分　·　2 支　·　10 个模型/)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({width, height:800})
+    assert.ok(await page.evaluate(()=>{const a=document.querySelector('.portal'),b=document.querySelector('#me'),s=getComputedStyle(a);return document.documentElement.scrollWidth<=innerWidth&&Math.abs(b.getBoundingClientRect().left-a.getBoundingClientRect().left-parseFloat(s.paddingLeft))<1}), 'the page is not shifted')
+  }
+  await page.setViewportSize({width:1280, height:720})
+  // A list opens as the current one and stays so after a reload.
+  await lists.nth(0).click()
+  await page.waitForSelector('#rows6')
+  await page.reload()
+  assert.equal(await page.locator('[data-army="name"]').inputValue(), '<b>灯塔</b>')
+  // Records without a summary are counted until the page of the game has been opened once.
+  await page.evaluate(()=>localStorage.removeItem(mineKey))
+  await page.goto(home.replace('index.html', 'me.html'))
+  assert.match(await text('#me'), /已有 2 份军表、1 条收藏/)
+  await page.click('.mygame a.more')
+  await page.waitForSelector('#rows6')
+  await page.goto(home.replace('index.html', 'me.html'))
+  assert.equal(await lists.count(), 2)
+  for (const [key, value] of [['mine', '{}'], ['army', '{"lists":']]) {
+    await page.evaluate(([key, value])=>localStorage.setItem(GAMES[0][key], value), [key, value])
+    await page.reload()
+    assert.match(await text('#me'), /记录无法读取/, 'damaged records are not shown as missing')
+  }
+  await page.goto(home)
+  assert.equal(await text('#mycount'), '已有记录')
+  await page.evaluate(()=>localStorage.clear())
+  await page.goto(home)
+}
+
 async function test() {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
   try {
@@ -400,6 +456,7 @@ async function test() {
     page.on('request', r=>{if (/^https?:/.test(r.url())) errors.push(r.url())})
     await page.goto(pathToFileURL(resolve(process.argv[2] || 'dist/codex', 'index.html')).href)
     assert.equal(await page.locator('.game').count(), 5)
+    await mine(page)
     await page.click('a.game')
     await page.waitForSelector('.codexfacs a')
     assert.equal(await page.locator('.codexfacs a').count(), 2)

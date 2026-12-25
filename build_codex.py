@@ -1,4 +1,4 @@
-"""Build the portal and one standalone page per game from local JSON data.
+"""Build the portal, the personal page and one standalone page per game from local JSON data.
 
 python build_codex.py                         demo page and portal in dist/codex
 python build_codex.py --data DIR --out DIR    real pages from DIR/<game>.json
@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+HH_STORE = {"army": "liber-cn-rosters-v1", "own": "liber-cn-owned-v1", "mine": "liber-cn-mine-v1"}
 GAMES = [
     ("hh", "荷鲁斯之乱", "黑暗纪年 · 第三版", "#6d5326"),
     ("40k", "战锤 40,000", "第 11 版", "#7a2323"),
@@ -37,6 +38,22 @@ def page(data, label, accent, script=None):
     return shell
 
 
+def shell(title, body, stats):
+    """Page around the game pages: the portal, or the personal page when it has an element with id "me"."""
+    games = [{"n": name, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
+             for key, name, edition, accent in GAMES if key in stats]
+    data = json.dumps(games, ensure_ascii=False).replace("<", "\\u003c")
+    css = read("style.css") + "\n" + read("codex.css")
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>{title}</title><link rel="icon" href="data:,"><style>{css}</style></head>
+<body><div class="portal">{body}</div><script>const GAMES={data}</script><script>{read('me.js')}</script></body></html>"""
+
+
+def store(name):
+    return {"army": f"codex.{name}.army.v1", "own": f"codex.{name}.owned.v1", "mine": f"codex.{name}.mine.v1"}
+
+
 def portal(stats):
     cards = []
     for key, title, edition, accent in GAMES:
@@ -47,12 +64,9 @@ def portal(stats):
         style = f'style="--accent:{accent}"'
         cards.append(f'<a class="game" {style} href="{html.escape(info["href"])}">{inner}</a>' if info
                      else f'<div class="game wait" {style}>{inner}</div>')
-    css = read("style.css") + "\n" + read("codex.css")
-    return f"""<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>战锤档案馆</title><link rel="icon" href="data:,"><style>{css}</style></head>
-<body><div class="portal"><header><h1>战锤档案馆</h1><p>选择一个游戏，查阅单位、武器与规则</p></header>
-<nav class="games" aria-label="游戏">{''.join(cards)}</nav></div></body></html>"""
+    return shell("战锤档案馆", f"""<header><h1>战锤档案馆</h1></header>
+<a class="mycard" href="me.html"><div><h2>我的</h2><p>全部游戏的军队与收藏</p></div><div id="mycount"></div></a>
+<h2 class="gamesh">按游戏查阅单位、武器与规则</h2><nav class="games" aria-label="游戏">{''.join(cards)}</nav>""", stats)
 
 
 def main():
@@ -65,19 +79,21 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     stats = {}
     if args.hh:
-        stats["hh"] = {"href": args.hh, "count": args.hh_count, "unit": "张单位卡"}
+        stats["hh"] = {"href": args.hh, "count": args.hh_count, "unit": "张单位卡", "store": HH_STORE}
     if args.data:
         for key, title, edition, accent in GAMES[1:]:
             source = args.data / f"{key}.json"
             if source.exists():
                 data = json.loads(source.read_text(encoding="utf-8"))
                 (args.out / f"{key}.html").write_text(page(data, title, accent), encoding="utf-8")
-                stats[key] = {"href": f"{key}.html", "count": len(data["units"]), "unit": data.get("unitWord", "张单位卡")}
+                stats[key] = {"href": f"{key}.html", "count": len(data["units"]), "unit": data.get("unitWord", "张单位卡"),
+                              "store": store(data["id"])}
     else:
         (args.out / "demo.html").write_text(page(None, "演示", "#40602c", read("codex-demo.js")), encoding="utf-8")
-        stats["tow"] = {"href": "demo.html", "count": 4, "unit": "张演示卡"}
+        stats["tow"] = {"href": "demo.html", "count": 4, "unit": "张演示卡", "store": store("demo")}
     (args.out / "index.html").write_text(portal(stats), encoding="utf-8")
-    print(args.out, stats)
+    (args.out / "me.html").write_text(shell("我的 · 战锤档案馆", '<div id="me" role="main"></div>', stats), encoding="utf-8")
+    print(args.out, {key: (info["href"], info["count"]) for key, info in stats.items()})
 
 
 if __name__ == "__main__":

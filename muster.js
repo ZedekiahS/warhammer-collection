@@ -1,7 +1,7 @@
 // Army lists, collection and backup for the generic reader. Bundled only when the data has an `army` section.
 // All limits, detachments and ally rules come from the data; see codex-demo.js for the shape.
 // Games that build lists in another way replace the functions named in `mode`; see squad.js, regiment.js and ranks.js.
-const A=G.army,armyKey='codex.'+G.id+'.army.v1',ownKey='codex.'+G.id+'.owned.v1',backupApp='codex-'+G.id+'-backup'
+const A=G.army,armyKey='codex.'+G.id+'.army.v1',ownKey='codex.'+G.id+'.owned.v1',mineKey='codex.'+G.id+'.mine.v1',backupApp='codex-'+G.id+'-backup'
 Object.assign(paths,{box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',plus:'M12 5v14M5 12h14',close:'M5 5l14 14M19 5L5 19',save:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',file:'M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6',list:'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1'})
 const opt=(v,n,b)=>`<option value="${esc(v)}" ${String(v)===String(b)?'selected':''}>${esc(n)}</option>`
 const field=(s,x)=>`<label class="field6"><span>${esc(s)}</span>${x}</label>`
@@ -66,6 +66,7 @@ function save(){
  if(unsaved)return
  try{localStorage.setItem(armyKey,JSON.stringify(armies));localStorage.setItem(ownKey,JSON.stringify(owned))}
  catch{unsaved=true;notice('浏览器存储不可用，请导出备份')}
+ saveBrief()
 }
 
 const army=()=>armies.lists[armies.active]
@@ -317,6 +318,12 @@ function ownedPage(){
  <div class="tools6"><input type="search" data-ownfind="q" placeholder="查找要添加的${W.unit}，中英文均可" aria-label="查找要添加的${W.unit}" value="${esc(ownFind.q)}">${field(G.facWord||'派系',`<select data-ownfind="fac">${facOptions(ownFind.fac)}</select>`)}${jump('army',names.army,'flag')}</div>
  <div id="ownhit">${ownHits()}</div><div id="ownlist">${ownList()}</div>${scored?'<p class="hint6">分数按首支单位的价格和所选换装累计，不含强化。</p>':''}${backupBox()}`)
 }
+// The personal page (me.js) has no game data, so every save leaves it a summary: names, points and counts.
+const brief=()=>({list:W.list,
+ lists:armies.lists.map((a,i)=>({i,n:a.name,f:facs.get(a.fac)?.n||'',u:`${a.rows.length} ${W.n}${W.unit}`,p:scored?[total(a),limitOf(a)]:null,none:!a.fac&&!a.rows.length})),
+ own:{t:ownText(owned),n:ownSum(owned).models,f:G.fac.map(f=>[f.n,owned.filter(r=>units.get(r.u).f===f.id)]).filter(x=>x[1].length).map(([n,rows])=>[n,ownText(rows)])}})
+// When it cannot be made or stored it is removed, so that the personal page never shows an outdated one.
+function saveBrief(){if(!unsaved)try{localStorage.setItem(mineKey,JSON.stringify(brief()))}catch{localStorage.removeItem(mineKey)}}
 const musterPages={army:armyPage,build:buildPage,owned:ownedPage}
 
 // Backup of all lists and the collection. Unit names are included so that a missing unit can be reported.
@@ -487,3 +494,12 @@ function edit(ev){
  redraw()
 }
 document.addEventListener('input',edit);document.addEventListener('change',edit)
+
+// The personal page links to one list: #army/2. The number is dropped, so that a reload keeps what is chosen later.
+const wanted=/^#army\/(\d+)$/.exec(location.hash)
+if(wanted){
+ // Only the choice is written: units missing from the current data stay in storage until the list is edited.
+ if(!unsaved&&armies.lists[wanted[1]]){const raw=JSON.parse(localStorage.getItem(armyKey));if(raw){raw.active=armies.active=+wanted[1];localStorage.setItem(armyKey,JSON.stringify(raw))}}
+ history.replaceState(null,'','#army')
+}
+if(!unsaved&&(localStorage.getItem(armyKey)||localStorage.getItem(ownKey)))saveBrief()
