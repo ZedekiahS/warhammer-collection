@@ -63,7 +63,7 @@ def page(data, label, accent, script=None, key="demo", folder=None):
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{looks};\n{script}</script>")
     for name in ("browse.js", "codex.js"):
         shell = shell.replace(f'<script src="{name}"></script>', f"<script>{read(name)}</script>")
-    for name in ("squad.js", "regiment.js", "ranks.js", "muster.js"):
+    for name in ("roster.js", "squad.js", "regiment.js", "ranks.js", "muster.js"):
         script = f"<script>{read(name)}</script>" if data is None or "army" in data else ""
         shell = shell.replace(f'<script src="{name}"></script>', script)
     return shell

@@ -128,7 +128,7 @@ function rankRead(u,r,changed){
 function rankFresh(u,a){const r={u:u.k,s:String(u.buy.a),g:{},note:''};if(!a)fill(r,scene(r),true);return r}
 const captains=/^c:(General$|.*Battle Standard Bearer)/
 function rankPlace(a,x){
- const u=units.get(x.u),src=from[find.to]?.(a,u)?find.to:sources(a,u)[0]
+ const u=units.get(x.u),src=from[offer.to]?.(a,u)?offer.to:sources(a,u)[0]
  x.e=src;const c=sceneIn(a,x);fill(x,c,!Object.keys(x.g).length)
  const lord=kitOf(u).get('c:General')
  if(lord&&src!=='M'&&openTo(lord.i,c)&&!a.rows.some(r=>r.e===src&&r.g['c:General'])){x.g['c:General']=1;fill(x,c,true,'c:General')}
@@ -148,7 +148,7 @@ function detSize(p,r){
  return [lo,every?Math.min(most,Math.floor(n/every)):most]
 }
 
-const rankJoins=(a,u)=>a.fac&&u.buy&&sources(a,u).length?{own:1,n:{M:'佣兵',A:'盟军'}[from[find.to]?.(a,u)?find.to:sources(a,u)[0]]}:null
+const rankJoins=(a,u)=>a.fac&&u.buy&&sources(a,u).length?{own:1,n:{M:'佣兵',A:'盟军'}[from[offer.to]?.(a,u)?offer.to:sources(a,u)[0]]}:null
 const some=i=>{const ns=[...new Set(A.sets[i].map(k=>units.get(k).n))];return ns.slice(0,6).join('、')+(ns.length>6?'等':'')}
 const pct=(n,p)=>Math.floor(n*p/100+1e-6)
 // A unit or option limited to 0-X per so many points; Battle March counts these choices together instead.
@@ -157,74 +157,75 @@ function rankWarnings(a){
  const w=[],h=hostOf(a),m=modeOf(a),dy=dynOf(a),lim=limitOf(a),name=r=>units.get(r.u).n
  const rows=a.rows.map(r=>{const c=sceneIn(a,r),xs=taken(r,c);return {r,u:units.get(r.u),c,xs,items:carried(r,c,xs),cat:catOf(a,r),p:parentOf(a,r),pts:costOf(a,r)}})
  const mine=rows.filter(x=>x.r.e!=='A'),guests=rows.filter(x=>x.r.e==='A'),sum=xs=>xs.reduce((n,x)=>n+x.pts,0),rare=[]
- if(total(a)>lim)w.push(`全军超出 ${num(total(a)-lim)} 分。`)
+ const at=(x,t)=>w.push(spot('open:'+x.r.id,t)),cat=(i,t)=>w.push(spot('slot:|'+(i==='*'?0:i),t)),conf=(q,t)=>w.push(spot('conf:'+q,t))
+ if(total(a)>lim)conf('size',`全军超出 ${num(total(a)-lim)} 分。`)
  if(!rows.length)return w
  // Where units come from
  for(const x of rows)if(x.r.to>0){
   const ok=x.p&&detachable(a,x.p)
-  if(!x.p)w.push(`${x.u.n} 所随的单位已不存在，请重新选择。`);else if(!ok?.ks.includes(x.r.u)||x.p.e!==x.r.e)w.push(`${x.u.n} 不能作为${name(x.p)}的分遣队。`)
-  else{const [lo,hi]=detSize(x.p,x.r),n=bodies(x.r);if(n<lo||n>hi)w.push(`${name(x.p)}的分遣队${x.u.n} 有 ${n} 个模型，应为 ${lo}${hi===Infinity?' 个以上':hi<lo?' 个以上，但母单位人数不足':' 至 '+hi+' 个'}。`)}
+  if(!x.p)at(x,`${x.u.n} 所随的单位已不存在，请重新选择。`);else if(!ok?.ks.includes(x.r.u)||x.p.e!==x.r.e)at(x,`${x.u.n} 不能作为${name(x.p)}的分遣队。`)
+  else{const [lo,hi]=detSize(x.p,x.r),n=bodies(x.r);if(n<lo||n>hi)at(x,`${name(x.p)}的分遣队${x.u.n} 有 ${n} 个模型，应为 ${lo}${hi===Infinity?' 个以上':hi<lo?' 个以上，但母单位人数不足':' 至 '+hi+' 个'}。`)}
  }else{
-  if(!from[x.r.e]?.(a,x.u))w.push(has(x.u,'D')?`${x.u.n} 只能作为分遣队。`:x.r.e?`${x.u.n} 不在当前可用的${x.r.e==='M'?'佣兵':'盟军'}范围内。`:`${x.u.n} 不能编入「${h.n}」。`)
-  const n=bodies(x.r),{a:lo,z:hi}=x.u.buy;if(n<lo||hi&&n>hi)w.push(`${x.u.n} 有 ${n} 个模型，应为 ${hi===lo?lo:hi?lo+' 至 '+hi:'至少 '+lo} 个。`)
-  const d=h.ud?.[x.r.u];if(!x.r.e&&d&&!d.includes(dy?.k))w.push(`${x.u.n} 只能编入${d.map(k=>h.dy.find(y=>y.k===k)?.n||k).join('、')}。`)
+  if(!from[x.r.e]?.(a,x.u))at(x,has(x.u,'D')?`${x.u.n} 只能作为分遣队。`:x.r.e?`${x.u.n} 不在当前可用的${x.r.e==='M'?'佣兵':'盟军'}范围内。`:`${x.u.n} 不能编入「${h.n}」。`)
+  const n=bodies(x.r),{a:lo,z:hi}=x.u.buy;if(n<lo||hi&&n>hi)at(x,`${x.u.n} 有 ${n} 个模型，应为 ${hi===lo?lo:hi?lo+' 至 '+hi:'至少 '+lo} 个。`)
+  const d=h.ud?.[x.r.u];if(!x.r.e&&d&&!d.includes(dy?.k))at(x,`${x.u.n} 只能编入${d.map(k=>h.dy.find(y=>y.k===k)?.n||k).join('、')}。`)
   const can=detachable(a,x.r),kids=rows.filter(y=>y.p===x.r)
-  if(can&&kids.length>can.most)w.push(`${x.u.n} 带了 ${kids.length} 支分遣队，上限 ${can.most} 支。`)
-  if(can&&kids.length<can.least)w.push(`${x.u.n} 至少要带 ${can.least} 支分遣队，现有 ${kids.length} 支。`)
-  if(x.u.buy.free)for(const k of can.ks)if(kids.length&&kids.filter(y=>y.r.u===k).length!==1)w.push(`${x.u.n} 由${can.ks.map(k=>units.get(k).n).join('和')}各 1 支组成。`)
+  if(can&&kids.length>can.most)at(x,`${x.u.n} 带了 ${kids.length} 支分遣队，上限 ${can.most} 支。`)
+  if(can&&kids.length<can.least)at(x,`${x.u.n} 至少要带 ${can.least} 支分遣队，现有 ${kids.length} 支。`)
+  if(x.u.buy.free)for(const k of can.ks)if(kids.length&&kids.filter(y=>y.r.u===k).length!==1)at(x,`${x.u.n} 由${can.ks.map(k=>units.get(k).n).join('和')}各 1 支组成。`)
  }
  // Shares of the points
  h.pc.forEach((p,i)=>{
   const xs=rows.filter(x=>x.cat===i),s=sum(xs)
-  if(!p){if(xs.length)w.push(`「${h.n}」不能带${A.cats[i]}。`);return}
-  if(p[0]&&s>pct(lim,p[0]))w.push(`${A.cats[i]} ${num(s)} 分，上限 ${num(pct(lim,p[0]))} 分（${p[0]}%）。`)
-  if(p[1]&&s<Math.ceil(lim*p[1]/100))w.push(`${A.cats[i]} ${num(s)} 分，至少需要 ${num(Math.ceil(lim*p[1]/100))} 分（${p[1]}%）。`)
+  if(!p){if(xs.length)cat(i,`「${h.n}」不能带${A.cats[i]}。`);return}
+  if(p[0]&&s>pct(lim,p[0]))cat(i,`${A.cats[i]} ${num(s)} 分，上限 ${num(pct(lim,p[0]))} 分（${p[0]}%）。`)
+  if(p[1]&&s<Math.ceil(lim*p[1]/100))cat(i,`${A.cats[i]} ${num(s)} 分，至少需要 ${num(Math.ceil(lim*p[1]/100))} 分（${p[1]}%）。`)
  })
  // General, battle standard and the number of units
  const lords=xs=>xs.filter(x=>x.xs.some(y=>y.key==='c:General')),led=lords(mine),gen=led[0]
  const ld=x=>(x.u.buy.ld||0)+(x.xs.some(y=>y.i.ld)?1:0),may=x=>{const o=kitOf(x.u).get('c:General');return !x.r.to&&!!o&&openTo(o.i,x.c)}
- if(!led.length)w.push('还没有指定主将。')
- if(led.length>1)w.push(`只能有 1 名主将，现有 ${led.length} 名。`)
- if(led.length===1){const top=Math.max(...mine.filter(x=>x.r.e===''&&may(x)).map(ld));if(ld(gen)&&ld(gen)<top)w.push(`主将必须是领导力最高的角色：${gen.u.n} 为 ${ld(gen)}，军中最高为 ${top}。`)}
+ if(!led.length){const x=mine.find(x=>x.r.e===''&&may(x));if(x)at(x,'还没有指定主将。');else cat(0,'还没有指定主将。')}
+ if(led.length>1)at(led[1],`只能有 1 名主将，现有 ${led.length} 名。`)
+ if(led.length===1){const top=Math.max(...mine.filter(x=>x.r.e===''&&may(x)).map(ld));if(ld(gen)&&ld(gen)<top)at(gen,`主将必须是领导力最高的角色：${gen.u.n} 为 ${ld(gen)}，军中最高为 ${top}。`)}
  const flags=mine.filter(x=>x.xs.some(y=>y.q==='c'&&y.i.k.includes('Battle Standard Bearer')))
- if(flags.length>1)w.push(`只能有 1 名军旗手，现有 ${flags.length} 名。`)
+ if(flags.length>1)at(flags[1],`只能有 1 名军旗手，现有 ${flags.length} 名。`)
  const few=m.few||3,solid=rows.filter(x=>!x.r.to&&!has(x.u,'C')&&!has(x.u,'S')&&(m.few||!has(x.u,'W'))).length
- if(solid<few)w.push(`至少需要 ${few} 支非角色单位，不计虫群、战兽${m.few?'':'和战争机器'}，现有 ${solid} 支。`)
- for(const en of new Set(rows.filter(x=>has(x.u,'N')).map(x=>x.u.en))){const xs=rows.filter(x=>x.u.en===en);if(xs.length>1)w.push(`${xs[0].u.n} 是具名角色，只能带 1 名。`)}
- if(h.bm&&!m.pts)w.push(`「${h.n}」只用于${A.modes.find(x=>x.pts).n}。`)
- if(m.pts&&(lim<m.pts[0]||lim>m.pts[1]))w.push(`${m.n}使用 ${m.pts.join(' 至 ')} 分的军队。`)
+ if(solid<few)cat(1,`至少需要 ${few} 支非角色单位，不计虫群、战兽${m.few?'':'和战争机器'}，现有 ${solid} 支。`)
+ for(const en of new Set(rows.filter(x=>has(x.u,'N')).map(x=>x.u.en))){const xs=rows.filter(x=>x.u.en===en);if(xs.length>1)at(xs[1],`${xs[0].u.n} 是具名角色，只能带 1 名。`)}
+ if(h.bm&&!m.pts)conf('slot-Q',`「${h.n}」只用于${A.modes.find(x=>x.pts).n}。`)
+ if(m.pts&&(lim<m.pts[0]||lim>m.pts[1]))conf('size',`${m.n}使用 ${m.pts.join(' 至 ')} 分的军队。`)
  // Limits printed in the army list
  const those=(q,i)=>mine.filter(x=>within(i,x.r.u)&&(q==='*'?x.cat>=0&&x.cat<4:x.cat===q))
  for(const l of [...h.r,...(dy?.r||[])]){
   if(l.r&&!l.r.includes(m.k))continue
-  const xs=those(l.q,l.u),n=xs.length,lo=quota(a,l.lo||0,l.per),hi=l.hi==null?Infinity:quota(a,l.hi,l.per),loose=m.once&&l.per,at=l.q==='*'?'':A.cats[l.q]+'中'
-  const less=()=>n<lo&&w.push(`${at}至少需要 ${lo} 支：${some(l.u)}，现有 ${n} 支。`),more=()=>n>hi&&!loose&&w.push(`${at}${some(l.u)} 最多 ${hi} 支${l.per?`（每 ${num(l.per)} 分 ${l.hi} 支）`:''}，现有 ${n} 支。`)
+  const xs=those(l.q,l.u),n=xs.length,lo=quota(a,l.lo||0,l.per),hi=l.hi==null?Infinity:quota(a,l.hi,l.per),loose=m.once&&l.per,here=l.q==='*'?'':A.cats[l.q]+'中'
+  const less=()=>n<lo&&cat(l.q,`${here}至少需要 ${lo} 支：${some(l.u)}，现有 ${n} 支。`),more=()=>n>hi&&!loose&&at(xs.at(-1),`${here}${some(l.u)} 最多 ${hi} 支${l.per?`（每 ${num(l.per)} 分 ${l.hi} 支）`:''}，现有 ${n} 支。`)
   if(l.per&&l.hi)rare.push(...xs)
   if(l.w==null||l.gen){less();more()}
-  if(l.gen&&n&&!led.some(x=>within(l.w,x.r.u)))w.push(`${at}带${some(l.u)}时，主将必须是${some(l.w)}。`)
-  else if(l.gen&&n&&l.opt&&gen?.r.u===l.opt[0]&&!gen.xs.some(y=>y.key===l.opt[1]))w.push(`${at}带${some(l.u)}时，主将${gen.u.n} 需要选择「${kitOf(gen.u).get(l.opt[1]).i.n}」。`)
+  if(l.gen&&n&&!led.some(x=>within(l.w,x.r.u)))at(xs[0],`${here}带${some(l.u)}时，主将必须是${some(l.w)}。`)
+  else if(l.gen&&n&&l.opt&&gen?.r.u===l.opt[0]&&!gen.xs.some(y=>y.key===l.opt[1]))at(gen,`${here}带${some(l.u)}时，主将${gen.u.n} 需要选择「${kitOf(gen.u).get(l.opt[1]).i.n}」。`)
   if(l.w!=null&&!l.gen){
    const c=those(l.wq,l.w).length
-   if(l.each&&l.hi){if(n>c*hi)w.push(`${at}每有 1 支${some(l.w)}，最多带 ${hi} 支${some(l.u)}。现有 ${n} 支，上限 ${c*hi} 支。`)}
-   else if(l.each){less();if(n>c+lo)w.push(`${at}${some(l.u)} 除 ${lo} 支外，每有 1 支${some(l.w)}才能多带 1 支。现有 ${n} 支，上限 ${c+lo} 支。`)}
-   else{if(n&&!c)w.push(`${at}带${some(l.u)}时，军中必须有${some(l.w)}。`);more()}
+   if(l.each&&l.hi){if(n>c*hi)at(xs.at(-1),`${here}每有 1 支${some(l.w)}，最多带 ${hi} 支${some(l.u)}。现有 ${n} 支，上限 ${c*hi} 支。`)}
+   else if(l.each){less();if(n>c+lo)at(xs.at(-1),`${here}${some(l.u)} 除 ${lo} 支外，每有 1 支${some(l.w)}才能多带 1 支。现有 ${n} 支，上限 ${c+lo} 支。`)}
+   else{if(n&&!c)at(xs[0],`${here}带${some(l.u)}时，军中必须有${some(l.w)}。`);more()}
   }
-  if(l.opt&&!l.gen)for(const x of xs)if(x.r.u===l.opt[0]&&!x.xs.some(y=>y.key===l.opt[1]))w.push(`${x.u.n} 必须选择「${kitOf(x.u).get(l.opt[1]).i.n}」。`)
-  if(l.mnt)for(const x of xs)if(!x.xs.some(y=>y.q==='m'&&!/^on foot/i.test(y.i.k)))w.push(`${x.u.n} 必须骑乘坐骑。`)
-  if(l.item&&n&&!led.some(x=>x.items.some(y=>y.i[1].replace(/ /g,'-').toLowerCase()===l.item))){const i=Object.values(A.pool).flat().find(y=>y[1].replace(/ /g,'-').toLowerCase()===l.item);w.push(`${at}带${some(l.u)}时，主将必须有「${i?.[0]||l.item}」。`)}
+  if(l.opt&&!l.gen)for(const x of xs)if(x.r.u===l.opt[0]&&!x.xs.some(y=>y.key===l.opt[1]))at(x,`${x.u.n} 必须选择「${kitOf(x.u).get(l.opt[1]).i.n}」。`)
+  if(l.mnt)for(const x of xs)if(!x.xs.some(y=>y.q==='m'&&!/^on foot/i.test(y.i.k)))at(x,`${x.u.n} 必须骑乘坐骑。`)
+  if(l.item&&n&&!led.some(x=>x.items.some(y=>y.i[1].replace(/ /g,'-').toLowerCase()===l.item))){const i=Object.values(A.pool).flat().find(y=>y[1].replace(/ /g,'-').toLowerCase()===l.item);at(xs[0],`${here}带${some(l.u)}时，主将必须有「${i?.[0]||l.item}」。`)}
  }
  if(dy){
   const line=mine.filter(x=>x.cat>0&&!x.r.to),floor=m.once?1:0
-  if(dy.types){const n=line.filter(x=>has(x.u,'K')).length,max=Math.max(floor,quota(a,...dy.types));if(n>max)w.push(`${dy.n}最多带 ${max} 支怪物类单位（怪物步兵、怪物骑兵、怪物生物、巨兽），现有 ${n} 支。`)}
+  if(dy.types){const n=line.filter(x=>has(x.u,'K')).length,max=Math.max(floor,quota(a,...dy.types));if(n>max)at(line.findLast(x=>has(x.u,'K')),`${dy.n}最多带 ${max} 支怪物类单位（怪物步兵、怪物骑兵、怪物生物、巨兽），现有 ${n} 支。`)}
   if(dy.mt){
    const [ms,g,n]=dy.mt,ride=x=>x.xs.some(y=>y.q==='m'&&ms.includes(y.i.k)),what=[...new Set(mine.flatMap(x=>[...kitOf(x.u).values()]).filter(y=>y.q==='m'&&ms.includes(y.i.k)).map(y=>y.i.n))].join('或')||ms.join('、'),need=quota(a,n,1000),got=mine.filter(x=>has(x.u,'C')&&x!==gen&&ride(x)).length
-   if(g&&gen&&!ride(gen))w.push(`${dy.n}的主将必须骑乘${what}。`)
-   if(got<need)w.push(`${dy.n}除主将外至少需要 ${need} 名角色骑乘${what}，现有 ${got} 名。`)
+   if(g&&gen&&!ride(gen))at(gen,`${dy.n}的主将必须骑乘${what}。`)
+   if(got<need)cat(0,`${dy.n}除主将外至少需要 ${need} 名角色骑乘${what}，现有 ${got} 名。`)
   }
   for(const [k,n,max,per,small] of dy.up||[]){
    const xs=line.filter(x=>x.xs.some(y=>y.key===k)),most=Math.max(per&&floor,quota(a,max,per));if(!xs.length)continue
-   if(xs.length>most)w.push(`「${n}」最多 ${most} 支单位选择，现有 ${xs.length} 支。`)
-   if(small)for(const x of xs)if(bodies(x.r)>Math.max(0,...line.filter(y=>y.r.u===x.r.u&&!xs.includes(y)).map(y=>bodies(y.r))))w.push(`选择「${n}」的${x.u.n} 不能是同类单位中人数最多的一支。`)
+   if(xs.length>most)at(xs.at(-1),`「${n}」最多 ${most} 支单位选择，现有 ${xs.length} 支。`)
+   if(small)for(const x of xs)if(bodies(x.r)>Math.max(0,...line.filter(y=>y.r.u===x.r.u&&!xs.includes(y)).map(y=>bodies(y.r))))at(x,`选择「${n}」的${x.u.n} 不能是同类单位中人数最多的一支。`)
   }
  }
  // Options and magic items
@@ -232,48 +233,48 @@ function rankWarnings(a){
  for(const x of rows){
   const {r,u,xs,items,c}=x,tags=new Map()
   for(const y of xs){
-   if(y.lost)w.push(`${u.n} 的「${y.i.n}」在当前军表或赛制中不可用${y.i.need?'，或缺少所需的「'+([...poolOf(u).values()].find(i=>i[1].toLowerCase()===y.i.need)?.[0]||y.i.need)+'」':''}。`)
+   if(y.lost)at(x,`${u.n} 的「${y.i.n}」在当前军表或赛制中不可用${y.i.need?'，或缺少所需的「'+([...poolOf(u).values()].find(i=>i[1].toLowerCase()===y.i.need)?.[0]||y.i.need)+'」':''}。`)
    if(y.i.x){const t=[y.at,y.i.x,y.up].join('|');tags.set(t,[...(tags.get(t)||[]),y])}
-   if(y.i.st){const [lo,hi]=y.i.st;if(y.n<lo||hi&&y.n>hi)w.push(`${u.n} 的「${y.i.n}」选了 ${y.n} 个，${hi&&y.n>hi?'最多 '+hi:'至少 '+lo} 个。`)}
+   if(y.i.st){const [lo,hi]=y.i.st;if(y.n<lo||hi&&y.n>hi)at(x,`${u.n} 的「${y.i.n}」选了 ${y.n} 个，${hi&&y.n>hi?'最多 '+hi:'至少 '+lo} 个。`)}
    if(y.i.cap)cap(r.e+r.u+y.key,`${u.n}的「${y.i.n}」`,y.i.cap,x)
   }
-  for(const ys of tags.values())if(ys.length>1)w.push(`${u.n} 的${ys[0].g.t}只能选 1 项：${ys.map(y=>y.i.n).join('、')}。`)
-  for(const y of items)if(y.lost)w.push(`${u.n} 不能携带「${y.i[0]}」。`)
+  for(const ys of tags.values())if(ys.length>1)at(x,`${u.n} 的${ys[0].g.t}只能选 1 项：${ys.map(y=>y.i.n).join('、')}。`)
+  for(const y of items)if(y.lost)at(x,`${u.n} 不能携带「${y.i[0]}」。`)
   for(const hold of new Set(items.map(y=>y.h).filter(Boolean))){
    const its=items.filter(y=>y.h===hold),{max,per}=purse(hold.i.mg,c),pts=its.reduce((n,y)=>n+itemCost(y,r),0)
-   if(max&&pts>max)w.push(`${u.n} 的${hold.q==='i'?hold.i.n:'「'+hold.i.n+'」'}用了 ${pts} 分魔法物品，上限 ${max} 分。`)
+   if(max&&pts>max)at(x,`${u.n} 的${hold.q==='i'?hold.i.n:'「'+hold.i.n+'」'}用了 ${pts} 分魔法物品，上限 ${max} 分。`)
    if(hold.i.mg.cap)cap(r.e+r.u+hold.key+'~',`携带魔法旗帜的${u.n}`,hold.i.mg.cap,x)
    for(const t of new Set(its.map(y=>y.i[2]))){
     const ts=its.filter(y=>y.i[2]===t),n=ts.reduce((s,y)=>s+y.n,0),[tn,rune]=A.types[t]
     if(rune){
-     if(n>(per||1))w.push(`${u.n} 的${tn}有 ${n} 个，最多 ${per||1} 个。`)
-     if(ts.filter(y=>y.i[4].ms).length>1)w.push(`${u.n} 的${tn}只能有 1 个大师符文。`)
-     if(ts.length>1&&ts.some(y=>y.i[4].x===0))w.push(`${u.n} 的「${ts.find(y=>y.i[4].x===0).i[0]}」不能与其他${tn}同用。`)
+     if(n>(per||1))at(x,`${u.n} 的${tn}有 ${n} 个，最多 ${per||1} 个。`)
+     if(ts.filter(y=>y.i[4].ms).length>1)at(x,`${u.n} 的${tn}只能有 1 个大师符文。`)
+     if(ts.length>1&&ts.some(y=>y.i[4].x===0))at(x,`${u.n} 的「${ts.find(y=>y.i[4].x===0).i[0]}」不能与其他${tn}同用。`)
      const id=t+'|'+ts.map(y=>y.i[1]+'×'+y.n).sort().join();sets.set(id,[...(sets.get(id)||[]),{x,tn,ts}])
     }else{
      const strict=ts.filter(y=>y.i[4].x!==1||t==='chaotic-trait'),k=strict.filter(y=>per||!y.i[4].s).reduce((s,y)=>s+y.n,0)
-     if(k>(per||1))w.push(`${u.n} 的${tn}有 ${k} 件，最多 ${per||1} 件。`)
+     if(k>(per||1))at(x,`${u.n} 的${tn}有 ${k} 件，最多 ${per||1} 件。`)
     }
    }
   }
   for(const y of items){
-   const most=y.i[4].z||(y.i[4].s?Infinity:1);if(y.n>most)w.push(`${u.n} 的「${y.i[0]}」最多 ${most} 件，现有 ${y.n} 件。`)
+   const most=y.i[4].z||(y.i[4].s?Infinity:1);if(y.n>most)at(x,`${u.n} 的「${y.i[0]}」最多 ${most} 件，现有 ${y.n} 件。`)
    if(y.i[4].o)used.set(y.i[1],[...(used.get(y.i[1])||[]),{x,y}])
   }
  }
- for(const ys of used.values())if(ys.length>1)w.push(`「${ys[0].y.i[0]}」全军只能有 1 件：${ys.map(z=>z.x.u.n).join('、')}。`)
- for(const zs of sets.values())if(zs.length>1)w.push(`全军不能有两组相同的${zs[0].tn}（${zs[0].ts.map(y=>y.i[0]).join('、')}）：${zs.map(z=>z.x.u.n).join('、')}。`)
- for(const {t,l:[n,per],xs} of caps.values()){if(per&&m.once){rare.push(...xs);continue}const max=quota(a,n,per);if(xs.length>max)w.push(`${t}最多 ${max} 支单位可选${per?`（每 ${num(per)} 分 ${n} 支）`:''}，现有 ${xs.length} 支。`)}
- if(m.once&&rare.length>1)w.push(`${m.n}中，「每 1,000 分 0-X」的单位和选项合计只能有 1 项，现有 ${rare.length} 项：${[...new Set(rare.map(x=>x.u.n))].join('、')}。`)
+ for(const ys of used.values())if(ys.length>1)at(ys.at(-1).x,`「${ys[0].y.i[0]}」全军只能有 1 件：${ys.map(z=>z.x.u.n).join('、')}。`)
+ for(const zs of sets.values())if(zs.length>1)at(zs.at(-1).x,`全军不能有两组相同的${zs[0].tn}（${zs[0].ts.map(y=>y.i[0]).join('、')}）：${zs.map(z=>z.x.u.n).join('、')}。`)
+ for(const {t,l:[n,per],xs} of caps.values()){if(per&&m.once){rare.push(...xs);continue}const max=quota(a,n,per);if(xs.length>max)at(xs.at(-1),`${t}最多 ${max} 支单位可选${per?`（每 ${num(per)} 分 ${n} 支）`:''}，现有 ${xs.length} 支。`)}
+ if(m.once&&rare.length>1)at(rare.at(-1),`${m.n}中，「每 1,000 分 0-X」的单位和选项合计只能有 1 项，现有 ${rare.length} 项：${[...new Set(rare.map(x=>x.u.n))].join('、')}。`)
  // Match format
  if(m.one)for(const x of mine)if(!x.r.to&&x.cat>=0&&x.cat<5&&(m.named||!has(x.u,'N'))){
-  const s=x.pts+sum(rows.filter(y=>y.p===x.r&&has(y.u,'D'))),max=pct(lim,m.one[x.cat]);if(s>max)w.push(`${x.u.n} 为 ${num(s)} 分，${m.n}中单个${A.cats[x.cat]}单位上限为 ${num(max)} 分（${m.one[x.cat]}%）。`)}
- for(const [lv,per] of m.wiz||[]){const n=mine.filter(x=>!has(x.u,'N')&&wizard(x.xs)===lv).length,max=Math.floor(lim/per);if(n>max)w.push(`${m.n}中 ${lv} 级法师最多 ${max} 名（每 ${num(per)} 分 1 名），现有 ${n} 名。`)}
- if(m.half){const all=rows.reduce((n,x)=>n+bodies(x.r),0);for(const x of rows)if(bodies(x.r)>all/2)w.push(`${x.u.n} 有 ${bodies(x.r)} 个模型，${m.n}中单个单位不能超过全军模型数的一半（全军 ${all} 个）。`)}
+  const s=x.pts+sum(rows.filter(y=>y.p===x.r&&has(y.u,'D'))),max=pct(lim,m.one[x.cat]);if(s>max)at(x,`${x.u.n} 为 ${num(s)} 分，${m.n}中单个${A.cats[x.cat]}单位上限为 ${num(max)} 分（${m.one[x.cat]}%）。`)}
+ for(const [lv,per] of m.wiz||[]){const n=mine.filter(x=>!has(x.u,'N')&&wizard(x.xs)===lv).length,max=Math.floor(lim/per);if(n>max)at(mine.findLast(x=>!has(x.u,'N')&&wizard(x.xs)===lv),`${m.n}中 ${lv} 级法师最多 ${max} 名（每 ${num(per)} 分 1 名），现有 ${n} 名。`)}
+ if(m.half){const all=rows.reduce((n,x)=>n+bodies(x.r),0);for(const x of rows)if(bodies(x.r)>all/2)at(x,`${x.u.n} 有 ${bodies(x.r)} 个模型，${m.n}中单个单位不能超过全军模型数的一半（全军 ${all} 个）。`)}
  if(m.same){
   const more=Math.max(0,Math.floor((lim-m.step[0])/m.step[1])),alike=(x,y)=>x.cat===y.cat&&(x.r.u===y.r.u||y.u.buy.like!=null&&within(y.u.buy.like,x.r.u))
   for(const x of mine)if(!x.r.to&&x.cat>=0&&x.cat<5&&![...h.r,...(dy?.r||[])].some(l=>l.q===x.cat&&(l.hi||l.lo)&&within(l.u,x.r.u))){
-   const n=mine.filter(y=>!y.r.to&&alike(x,y)).length,max=m.same[x.cat]+more;if(n>max)w.push(`${x.u.n} 有 ${n} 支，${m.n}中同一${A.cats[x.cat]}单位最多 ${max} 支。`)}
+   const n=mine.filter(y=>!y.r.to&&alike(x,y)).length,max=m.same[x.cat]+more;if(n>max)at(mine.findLast(y=>!y.r.to&&alike(x,y)),`${x.u.n} 有 ${n} 支，${m.n}中同一${A.cats[x.cat]}单位最多 ${max} 支。`)}
  }
  special(a,mine,gen,w)
  if(guests.length)contingent(a,guests,lords(guests),w)
@@ -284,12 +285,13 @@ function special(a,mine,gen,w){
  const h=hostOf(a),f=facs.get(a.fac),role=(x,k)=>x.xs.some(y=>y.i[k])
  if(f.priest){
   const arch=!!gen&&role(gen,'ar'),level=x=>x.u.buy.lv||(role(x,'lv')?6:wizard(x.xs)),able=mine.filter(x=>[...kitOf(x.u).values()].some(y=>y.i.pr&&openTo(y.i,x.c))),chosen=mine.filter(x=>role(x,'pr'))
-  if(arch){if(chosen.length)w.push(`主将已兼任，不能再指定${f.priest}。`)}
-  else if(chosen.length!==1)w.push(chosen.length?`只能有 1 名${f.priest}，现有 ${chosen.length} 名。`:`还没有指定${f.priest}。`)
-  else if(level(chosen[0])<Math.max(...able.map(level)))w.push(`${f.priest}必须由法师等级最高的祭司担任，${chosen[0].u.n} 不符合。`)
-  if(h.priest&&gen&&!arch&&!chosen.includes(gen))w.push(`「${h.n}」的主将必须是${f.priest}。`)
+  const to=(x,t)=>w.push(x?spot('open:'+x.r.id,t):spot('slot:|0',t))
+  if(arch){if(chosen.length)to(chosen[0],`主将已兼任，不能再指定${f.priest}。`)}
+  else if(chosen.length!==1)to(chosen[1]||able[0],chosen.length?`只能有 1 名${f.priest}，现有 ${chosen.length} 名。`:`还没有指定${f.priest}。`)
+  else if(level(chosen[0])<Math.max(...able.map(level)))to(chosen[0],`${f.priest}必须由法师等级最高的祭司担任，${chosen[0].u.n} 不符合。`)
+  if(h.priest&&gen&&!arch&&!chosen.includes(gen))to(gen,`「${h.n}」的主将必须是${f.priest}。`)
  }
- if(f.mage&&gen&&!wizard(gen.xs))w.push(`主将必须是法师，${gen.u.n} 没有法师等级。`)
+ if(f.mage&&gen&&!wizard(gen.xs))w.push(spot('open:'+gen.r.id,`主将必须是法师，${gen.u.n} 没有法师等级。`))
  for(const k of h.marks||[]){
   const n=f=>mine.filter(x=>f(x.cat)).reduce((s,x)=>s+x.xs.filter(y=>y.i.k===k).length,0),c=n(i=>i===0),t=n(i=>i>0&&i<4)
   if(c!==t)w.push(`带「${mine.flatMap(x=>x.xs).find(y=>y.i.k===k).i.n}」的角色和单位数量必须相同，现有 ${c} 和 ${t}。`)
@@ -297,13 +299,13 @@ function special(a,mine,gen,w){
 }
 // An allied contingent is a small army of its own: there must be a points total within the allowance that satisfies its percentages.
 function contingent(a,rows,lords,w){
- const y=allyOf(a);if(!y)return
+ const y=allyOf(a),say=t=>w.push(spot('slot:|5',t));if(!y)return
  const inner=x=>x.p&&has(x.u,'D')?y.h.u[x.p.u]:y.h.u[x.r.u],sums=y.h.pc.map((p,i)=>rows.filter(x=>inner(x)===i).reduce((n,x)=>n+x.pts,0)),all=rows.reduce((n,x)=>n+x.pts,0),room=hostOf(a).pc[5]?pct(limitOf(a),hostOf(a).pc[5][0]):all
- if(lords.length!==1)w.push(lords.length?`盟军只能有 1 名主将，现有 ${lords.length} 名。`:'盟军还没有指定主将。')
- if(!rows.some(x=>!has(x.u,'C')))w.push('盟军至少需要 1 支非角色单位。')
- let least=all;y.h.pc.forEach((p,i)=>{if(!p||!p[0])return;if(sums[i]>pct(room,p[0]))w.push(`盟军的${A.cats[i]} ${num(sums[i])} 分，最多为盟军分数的 ${p[0]}%。`);least=Math.max(least,Math.ceil(sums[i]*100/p[0]))})
- y.h.pc.forEach((p,i)=>{if(p&&p[1]&&sums[i]<Math.ceil(least*p[1]/100))w.push(`盟军的${A.cats[i]} ${num(sums[i])} 分，至少为盟军分数的 ${p[1]}%（按 ${num(least)} 分计需 ${num(Math.ceil(least*p[1]/100))} 分）。`)})
- for(const l of y.h.r)if(l.hi&&!l.per&&l.w==null&&!l.r){const n=rows.filter(x=>within(l.u,x.r.u)&&(l.q==='*'||inner(x)===l.q)).length;if(n>l.hi)w.push(`盟军的${some(l.u)} 最多 ${l.hi} 支，现有 ${n} 支。`)}
+ if(lords.length!==1)say(lords.length?`盟军只能有 1 名主将，现有 ${lords.length} 名。`:'盟军还没有指定主将。')
+ if(!rows.some(x=>!has(x.u,'C')))say('盟军至少需要 1 支非角色单位。')
+ let least=all;y.h.pc.forEach((p,i)=>{if(!p||!p[0])return;if(sums[i]>pct(room,p[0]))say(`盟军的${A.cats[i]} ${num(sums[i])} 分，最多为盟军分数的 ${p[0]}%。`);least=Math.max(least,Math.ceil(sums[i]*100/p[0]))})
+ y.h.pc.forEach((p,i)=>{if(p&&p[1]&&sums[i]<Math.ceil(least*p[1]/100))say(`盟军的${A.cats[i]} ${num(sums[i])} 分，至少为盟军分数的 ${p[1]}%（按 ${num(least)} 分计需 ${num(Math.ceil(least*p[1]/100))} 分）。`)})
+ for(const l of y.h.r)if(l.hi&&!l.per&&l.w==null&&!l.r){const n=rows.filter(x=>within(l.u,x.r.u)&&(l.q==='*'||inner(x)===l.q)).length;if(n>l.hi)say(`盟军的${some(l.u)} 最多 ${l.hi} 支，现有 ${n} 支。`)}
 }
 
 // Army page
@@ -321,24 +323,48 @@ function formatText(a){
  if(m.once)t.push('「每 1,000 分 0-X」的单位和选项合计只能选 1 项')
  return t.length?`${m.n}：${t.join('；')}。`:`${m.n}：按军表的百分比和数量限制组建，至少 3 支非角色单位，不计虫群、战兽和战争机器。`
 }
-function rankPicker(a){
- const h=hostOf(a),hs=hostsOf(a.fac),pick=(q,t,list)=>field(t,`<select data-army="slot" data-slot="${q}">${list}</select>`),auto=modeOf({...a,dets:a.dets.filter(d=>d[0]!=='Q')})
- return head('编制')+`<div class="settings6">${hs.length>1?pick('A','军表',hs.map(o=>opt(o.k?'A:'+o.k:'',o.n+(o.bm?'（战役行军）':''),h.k?'A:'+h.k:'')).join('')):''}
- ${pick('Q','赛制',opt('',`自动（${auto.n}）`,'')+A.modes.map(m=>opt('Q:'+m.k,m.n,'Q:'+slotOf(a,'Q'))).join(''))}
- ${h.dy?pick('D','王朝',opt('','不选择','')+h.dy.map(d=>opt('D:'+d.k,d.n,'D:'+slotOf(a,'D'))).join('')):''}
- ${h.al?.length?pick('Y','盟军',opt('','不带盟军','')+h.al.filter(allyKey).map(y=>opt('Y:'+y,allyKey(y).n,'Y:'+slotOf(a,'Y'))).join('')):''}</div>
- <p class="hint6">${esc(formatText(a))}</p>${h.k&&h.d>=0?`<p class="hint6"><a href="#f/${a.fac}/det/${h.d}">查看「${esc(h.n)}」的规则</a></p>`:''}`
+const rankSlots=a=>{
+ const h=hostOf(a),hs=hostsOf(a.fac),auto=modeOf({...a,dets:a.dets.filter(d=>d[0]!=='Q')}),now=q=>slotOf(a,q)?q+':'+slotOf(a,q):''
+ return [...(hs.length>1?[{q:'A',t:'军表',now:h.k?'A:'+h.k:'',opts:hs.map(o=>[o.k?'A:'+o.k:'',o.n+(o.bm?'（战役行军）':'')])}]:[]),
+  {q:'Q',t:'赛制',now:now('Q'),opts:[['',`自动（${auto.n}）`],...A.modes.map(m=>['Q:'+m.k,m.n])]},
+  ...(h.dy?[{q:'D',t:'王朝',now:now('D'),opts:[['','不选择'],...h.dy.map(d=>['D:'+d.k,d.n])]}]:[]),
+  ...(h.al?.length?[{q:'Y',t:'盟军',now:now('Y'),opts:[['','不带盟军'],...h.al.filter(allyKey).map(y=>['Y:'+y,allyKey(y).n])]}]:[])]
 }
+const rankPicker=a=>{const h=hostOf(a);return `<p class="hint6">${esc(formatText(a))}</p>${h.k&&h.d>=0?`<p class="hint6"><a href="#f/${a.fac}/det/${h.d}">查看「${esc(h.n)}」的规则</a></p>`:''}`}
 function rankHint(a){
  const h=hostOf(a),leg=[...new Set([...(h.leg?[h.n]:[]),...(allyOf(a)?.h.leg?[allyOf(a).n]:[])])]
  return (leg.length?`<p class="hint6">「${esc(leg.join('」「'))}」由玩家社区编写，并非官方军表。</p>`:'')
  +'<p class="hint6">自动检查分数和各类别比例、军表的数量限制、主将、军旗手、分遣队、选项和魔法物品，以及所选赛制的限制。单位编辑栏中以文字列出的备注，以及盟军内「每 1,000 分」的限额，请自行核对。</p>'
 }
-const share=(a,i)=>{const p=hostOf(a).pc[i];return p?[p[0]?`上限 ${num(pct(limitOf(a),p[0]))} 分`:'',p[1]?`至少 ${num(Math.ceil(limitOf(a)*p[1]/100))} 分`:''].filter(Boolean).join('　·　'):''}
-function rankRows(a){
- const top=a.rows.filter(r=>!parentOf(a,r)),block=(t,i)=>{const rs=top.filter(r=>catOf(a,r)===i),all=a.rows.filter(r=>catOf(a,r)===i)
-  return rs.length?head(t,`<span class="hint6">${[`<b data-sum="${all.map(r=>r.id).join()}">${num(total(a,all))} 分</b>`,i<0?'':share(a,i)].filter(Boolean).join('　·　')}</span>${i<0?'':more(t)}`)+rs.map(r=>armyRow(a,r)+attached(a,r).map(x=>`<div class="joined6">${armyRow(a,x)}</div>`).join('')).join(''):''}
- return A.cats.map((t,i)=>block(t,i)).join('')+block('不在当前军表',-1)
+// How many of a unit are taken and allowed. Limits may be shared by several units; the tightest one counts.
+function quotaFor(a,u,cat){
+ const h=hostOf(a),m=modeOf(a),mine=a.rows.filter(r=>r.e!=='A'&&!(r.to>0)).map(r=>({r,cat:catOf(a,r)})),same=mine.filter(x=>x.r.u===u.k),out=[]
+ const those=(q,i)=>mine.filter(x=>within(i,x.r.u)&&(q==='*'?x.cat>=0&&x.cat<4:x.cat===q)).length
+ for(const l of [...h.r,...(dynOf(a)?.r||[])]){
+  if(l.r&&!l.r.includes(m.k)||!within(l.u,u.k)||!(l.q==='*'?cat<4:l.q===cat))continue
+  const c=l.w!=null&&!l.gen?those(l.wq,l.w):1,hi=l.hi==null?Infinity:m.once&&l.per?1:quota(a,l.hi,l.per)
+  out.push([those(l.q,l.u),l.w==null||l.gen?hi:l.each?l.hi?c*hi:c+quota(a,l.lo||0,l.per):c?hi:0])
+ }
+ if(has(u,'N'))out.push([a.rows.filter(r=>units.get(r.u).en===u.en).length,1])
+ if(m.same&&!out.length){const like=x=>x.r.u===u.k||units.get(x.r.u).buy.like!=null&&within(units.get(x.r.u).buy.like,u.k);out.push([mine.filter(x=>x.cat===cat&&like(x)).length,m.same[cat]+Math.max(0,Math.floor((limitOf(a)-m.step[0])/m.step[1]))])}
+ const [have,max]=out.sort((x,y)=>x[1]-x[0]-(y[1]-y[0]))[0]||[same.length,Infinity]
+ return max===Infinity?{have:same.length}:{have,max}
+}
+// The smallest unit with what it comes with
+function startCost(a,u,e){const r={...rankFresh(u,a),e,to:0},c=sceneIn(a,r);fill(r,c,true);return Math.ceil(u.buy.p*bodies(r))+kitCost(r,c)}
+// Categories with their share of the points. Mercenaries and allies are categories of their own.
+function rankBoard(a){
+ const h=hostOf(a),y=allyOf(a),lim=limitOf(a),dy=dynOf(a),top=a.rows.filter(r=>!parentOf(a,r))
+ const rows=i=>top.filter(r=>catOf(a,r)===i).map(r=>armyRow(a,r,attached(a,r).map(x=>armyRow(a,x)).join('')))
+ const part=(t,i)=>{
+  const p=h.pc[i],all=a.rows.filter(r=>catOf(a,r)===i),s=total(a,all),max=p?.[0]?pct(lim,p[0]):0,min=p?.[1]?Math.ceil(lim*p[1]/100):0,e=['','','','','M','A'][i],open=p&&(i<4||(i===4?h.me!=null:!!h.al?.length))
+  if(!open&&!all.length)return []
+  const us=!open||i===5&&!y?undefined:G.units.filter(u=>u.buy&&from[e](a,u)&&(e||h.u[u.k]===i)&&!(!e&&dy&&h.ud?.[u.k]&&!h.ud[u.k].includes(dy.k)))
+  return [{id:String(i),to:e,t:i===5&&y?'盟军：'+y.n:t,lim:`${num(s)}${max?' / '+num(max):''} 分${min?`　至少 ${num(min)}`:''}`,bad:!open||max&&s>max||s<min,conf:open&&i===5&&!y?'slot-Y':'',rows:rows(i),
+   units:us?.sort((x,z)=>i===5?y.h.u[x.k]-y.h.u[z.k]:0).map(u=>offered(a,u,{pts:startCost(a,u,e)+' 分',...(i===5?{sub:u.en+'　·　'+A.cats[y.h.u[u.k]]}:quotaFor(a,u,i))}))}]
+ }
+ const lost=rows(-1)
+ return [{id:'',t:h.n,place:1,parts:[...A.cats.flatMap(part),...(lost.length?[{id:'?',t:'不在当前军表',bad:1,rows:lost}]:[])]}]
 }
 const optText=x=>x.i.n+(x.n>1?' ×'+x.n:'')
 const kitText=(r,c=scene(r))=>{const xs=taken(r,c);return [...xs.filter(x=>x.q!=='i'&&!/^on foot/i.test(x.i.k)).map(optText),...carried(r,c,xs).map(x=>x.i[0]+(x.n>1?' ×'+x.n:''))].join('、')}
@@ -423,7 +449,6 @@ function rankText(a){
  return ['军表：'+hostOf(a).n,'赛制：'+modeOf(a).n,...(dy?['王朝：'+dy.n]:[]),...(y?['盟军：'+y.n]:[]),
   ...[...A.cats.keys(),-1].flatMap(i=>{const rs=a.rows.filter(r=>!parentOf(a,r)&&catOf(a,r)===i),all=a.rows.filter(r=>catOf(a,r)===i);return rs.length?['',`${i<0?'不在当前军表':A.cats[i]}（${num(total(a,all))} 分）`,...rs.flatMap(r=>[line(r),...attached(a,r).map(x=>line(x,'  '))])]:[]})]
 }
-const rankWhere=a=>{const h=hostOf(a),y=allyOf(a);return `<span id="where6">${h.me!=null||y?field('来源',`<select data-find="to">${opt('','本军',find.to)}${h.me!=null?opt('M','佣兵',find.to):''}${y?opt('A','盟军 · '+y.n,find.to):''}</select>`):''}</span>`}
 function rankWhy(u){
  if(has(u,'D'))return `${u.n} 只能作为分遣队：请在军表中编辑它所随的单位，再添加分遣队`
  const hs=hostsOf(u.f).filter(h=>Object.hasOwn(h.u,u.k));return `${u.n} 不在当前军表中，可用于「${hs.map(h=>h.n).join('」「')}」`
@@ -435,8 +460,7 @@ function copyRow(a,x,row){
 function rankRun(k,v,a,row){if(k==='unkit'){const c=scene(row),xs=taken(row,c);for(const x of [...xs,...carried(row,c,xs)])if(x.lost)delete row.g[x.key];settle(row);fill(row,c)}}
 document.addEventListener('toggle',ev=>{const k=ev.target.dataset?.shelf;if(k)openShelves[ev.target.open?'add':'delete'](k)},true)
 const slotName=(id,key)=>{const q=key[0],k=key.slice(2);return q==='A'?hostsOf(id).find(h=>h.k&&h.k===k):q==='Q'?A.modes.find(m=>m.k===k):q==='D'?hostsOf(id).flatMap(h=>h.dy||[]).find(y=>y.k===k):q==='Y'&&hostsOf(id).some(h=>h.al?.includes(k))?allyKey(k):undefined}
-const ranks={det:slotName,joins:rankJoins,warn:rankWarnings,meter:rankMeter,hint:rankHint,picker:rankPicker,rows:rankRows,info:rankInfo,fields:rankFields,notes:rankNotes,
- where:rankWhere,fit:(a,u)=>!from[find.to]||from[find.to](a,u),place:rankPlace,text:rankText,set:rankSet,tidy:rankTidy,why:rankWhy,open:f=>!!f.host,run:rankRun,copy:copyRow,refresh:rankRefresh,whole:true,
- role:(a,u)=>{const i=find.to==='M'||!sources(a,u).includes(find.to)?u.o:find.to==='A'?allyOf(a).h.u[u.k]:hostOf(a).u[u.k];return [i,A.cats[i]]},
+const ranks={det:slotName,joins:rankJoins,warn:rankWarnings,meter:rankMeter,hint:rankHint,picker:rankPicker,slots:rankSlots,conf:()=>[],board:rankBoard,info:rankInfo,fields:rankFields,notes:rankNotes,
+ place:rankPlace,text:rankText,set:rankSet,tidy:rankTidy,why:rankWhy,open:f=>!!f.host,run:rankRun,copy:copyRow,refresh:rankRefresh,whole:true,
  start:(a,u)=>{const h=hostsOf(u.f).find(h=>Object.hasOwn(h.u,u.k));if(h?.k)a.dets=['A:'+h.k]},card:u=>u.f+'/'+u.en,
  size:r=>[r.s,bodies(r)+' 个模型',bodies(r),[bodies(r)*units.get(r.u).buy.p]],gear:kitCost,describe:kitText,read:rankRead,fresh:rankFresh,count:rankCount,editor:kitEditor,cost:(a,r)=>bodies(r)*units.get(r.u).buy.p+kitCost(r,sceneIn(a,r))}

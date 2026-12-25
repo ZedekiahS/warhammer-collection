@@ -31,24 +31,25 @@ function seat(a){
  for(const g of gs)g.rows.sort((x,y)=>a.rows.indexOf(x)-a.rows.indexOf(y))
  return {gs,lost}
 }
-const tally=(a,c)=>a.rows.reduce((n,r)=>n+(c.s.find(x=>x[0]===r.u&&(!x[1]||x[1]===r.s))?.[2]||0),c.p?extrasOf(a).filter(x=>x.ploy).length:0)
+const counts=(c,r)=>c.s.find(x=>x[0]===r.u&&(!x[1]||x[1]===r.s))
+const tally=(a,c)=>a.rows.reduce((n,r)=>n+(counts(c,r)?.[2]||0),c.p?extrasOf(a).filter(x=>x.ploy).length:0)
 function overLimits(a){
  const w=[]
- for(const e of slotsOf(a).flatMap(s=>s[2])){const n=e[2]&&a.rows.filter(r=>fits(e,r)).length;if(n>e[2])w.push(`${entryName(e)} 有 ${n} 名，上限 ${e[2]} 名。`)}
- for(const c of planOf(a)[3])if(c.n){const n=tally(a,c);if(n>c.n)w.push(`${c.t}，现有 ${n}。`)}
+ for(const e of slotsOf(a).flatMap(s=>s[2])){const n=e[2]&&a.rows.filter(r=>fits(e,r)).length;if(n>e[2])w.push(spot('open:'+a.rows.findLast(r=>fits(e,r)).id,`${entryName(e)} 有 ${n} 名，上限 ${e[2]} 名。`))}
+ for(const c of planOf(a)[3])if(c.n){const n=tally(a,c),r=a.rows.findLast(r=>counts(c,r));if(n>c.n)w.push(spot(r?'open:'+r.id:'conf:kit',`${c.t}，现有 ${n}。`))}
  return w
 }
 function teamWarnings(a){
  const w=[],{gs,lost}=seat(a),label=r=>units.get(r.u).n+(loadText(r.u,r.s)&&units.get(r.u).buy.s.length>1?`（${loadText(r.u,r.s)}）`:''),got=extrasOf(a),kit=got.filter(x=>!x.ploy).length,ploys=got.length-kit
- for(const g of gs){const left=g.n-Math.ceil(g.used);if(left)w.push(`${g.h}：${left>0?'还差':'超出'} ${Math.abs(left)} 个名额。`)}
- for(const r of lost)w.push(`${label(r)} 不在当前的编制清单中。`)
+ for(const g of gs){const left=g.n-Math.ceil(g.used);if(left)w.push(spot('slot:|'+heading(g),`${g.h}：${left>0?'还差':'超出'} ${Math.abs(left)} 个名额。`))}
+ for(const r of lost)w.push(spot('open:'+r.id,`${label(r)} 不在当前的编制清单中。`))
  w.push(...overLimits(a))
  for(const c of planOf(a)[3]){
-  if(c.need){if(a.rows.some(r=>c.if.includes(r.u))&&!a.rows.some(r=>c.need.includes(r.u)))w.push(c.t+'。')}
+  if(c.need){const r=a.rows.find(r=>c.if.includes(r.u));if(r&&!a.rows.some(r=>c.need.includes(r.u)))w.push(spot('open:'+r.id,c.t+'。'))}
   else if(c.min?tally(a,c)<c.min:c.set&&!c.set.includes(tally(a,c)))w.push(c.t+'。')
  }
- if(kit>kitMax(a))w.push(`装备选了 ${kit} 项，上限 ${kitMax(a)} 项。`)
- if(ploys>(teamOf(a).ploy?.[1]||0))w.push(`免费计策选了 ${ploys} 个，上限 ${teamOf(a).ploy[1]} 个。`)
+ if(kit>kitMax(a))w.push(spot('conf:kit',`装备选了 ${kit} 项，上限 ${kitMax(a)} 项。`))
+ if(ploys>(teamOf(a).ploy?.[1]||0))w.push(spot('conf:ploy',`免费计策选了 ${ploys} 个，上限 ${teamOf(a).ploy[1]} 个。`))
  return w
 }
 // The first listed loadout that breaks the fewest limits.
@@ -64,28 +65,26 @@ function teamMeter(a){
  const {gs}=seat(a),used=gs.reduce((n,g)=>n+Math.ceil(g.used),0),n=gs.reduce((n,g)=>n+g.n,0),kit=extrasOf(a).filter(x=>!x.ploy).length
  return `<div class="meter6"><div><strong>${a.rows.length}</strong> 名特工</div><span>名额 <b class="${used>n?'warn6':''}">${used}/${n}</b>　·　装备 <b class="${kit>kitMax(a)?'warn6':''}">${kit}/${kitMax(a)}</b></span><div class="track6"><i style="width:${Math.min(100,100*used/n)}%"></i></div></div>`
 }
-function extraPicker(a){
- const all=extras(a.fac),got=extrasOf(a),ploy=teamOf(a).ploy
- const box=(title,word,mine,max,groups)=>head(title,`<span class="hint6">${mine.length} / ${max}</span>`)+mine.map(x=>`<div class="ownhit6"><details><summary>${esc(x.n)}<small>${esc(x.g)}</small></summary><div class="ruletext note6">${text(x.t)}</div></details><span></span>${act('undet:'+x.en,'移除','close')}</div>`).join('')
- +`<div class="tools6">${field(word,`<select data-army="det">${opt('','选择'+title,'')}${groups.map(g=>`<optgroup label="${esc(g)}">${all.filter(x=>x.g===g&&!a.dets.includes(x.en)).map(x=>opt(x.en,x.n,'')).join('')}</optgroup>`).join('')}</select>`)}</div>`
- return box('装备','加入装备',got.filter(x=>!x.ploy),kitMax(a),[A.kit.own,A.kit.uni])+(ploy?box('免费计策','用一个名额换取',got.filter(x=>x.ploy),ploy[1],A.kit.ploys):'')
+// Equipment and the ploys that take the place of an operative, ticked in the options column
+function extraGroups(a){
+ const got=extrasOf(a),ploy=teamOf(a).ploy,of=p=>got.filter(x=>!!x.ploy===p)
+ return [{at:'kit',t:'装备',got:of(false),max:kitMax(a),gs:[A.kit.own,A.kit.uni]},...(ploy?[{at:'ploy',t:'免费计策',got:of(true),max:ploy[1],gs:A.kit.ploys}]:[])]
 }
+const extraConf=a=>extraGroups(a).map(g=>({at:g.at,t:`${g.t} ${g.got.length} / ${g.max}`,v:g.got.map(x=>x.n).join('、')||'未选择'}))
+const extraPicker=a=>extraGroups(a).map(g=>spotted(g.at,g.gs.map((h,i)=>{const xs=extras(a.fac).filter(x=>x.g===h);return xs.length?tickList(a,h,`${g.t} ${g.got.length} / ${g.max}`,xs.map(x=>({k:x.en,n:x.n,body:`<details><summary>${esc(x.n)}</summary><div class="ruletext note6">${text(x.t)}</div></details>`}))):''}).join(''))).join('')
 // Operatives that every list includes share one heading.
 const heading=g=>g.es.length===1?'固定成员':g.h
-function teamRows(a){
+// Most copies of an operative: from the selection list, or from a shared limit that names nobody else.
+function mostOperatives(a,k,es,seats){
+ const own=es.every(e=>e[2])?es.reduce((s,e)=>s+e[2],0):seats
+ return Math.min(own,...planOf(a)[3].filter(c=>c.n&&c.s.every(x=>x[0]===k&&!x[1]&&x[2]===1)).map(c=>c.n))
+}
+function teamBoard(a){
  const {gs,lost}=seat(a),parts=new Map()
- for(const g of gs){const p=parts.get(heading(g))||{n:0,used:0,rows:[]};p.n+=g.n;p.used+=g.used;p.rows.push(...g.rows);parts.set(heading(g),p)}
- return [...parts].map(([h,p])=>head(h,`<span class="hint6">${Math.ceil(p.used)} / ${p.n}</span>`)+p.rows.map(r=>armyRow(a,r)).join('')).join('')+(lost.length?head('不在编制中')+lost.map(r=>armyRow(a,r)).join(''):'')
+ for(const g of gs){const p=parts.get(heading(g))||{n:0,used:0,rows:[],es:[]};p.n+=g.n;p.used+=g.used;p.rows.push(...g.rows);p.es.push(...g.es);parts.set(heading(g),p)}
+ return [{id:'',t:'编制',place:1,parts:[...[...parts].map(([h,p])=>({id:h,t:h,lim:`${Math.ceil(p.used)} / ${p.n}`,bad:Math.ceil(p.used)!==p.n,rows:p.rows.map(r=>armyRow(a,r)),
+  units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
+  ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]
 }
-function teamHits(a){
- const seen=new Set(),parts=new Map()
- for(const g of seat(a).gs){const p=parts.get(heading(g))||{n:0,used:0,es:[]};p.n+=g.n;p.used+=g.used;p.es.push(...g.es);parts.set(heading(g),p)}
- return [...parts].map(([h,g])=>{
-  const us=[...new Set(g.es.map(e=>e[0]))].filter(k=>!seen.has(k));us.forEach(k=>seen.add(k))
-  return us.length?head(h,`<span class="hint6">${Math.ceil(g.used)} / ${g.n}</span>`)+us.map(k=>{
-   const u=units.get(k),es=g.es.filter(e=>e[0]===k),n=a.rows.filter(r=>r.u===k).length,max=es.every(e=>e[2])?es.reduce((s,e)=>s+e[2],0):0,own=ownSum(owned.filter(r=>r.u===k)).squads
-   return `<div class="ownhit6"><a href="#u/${k}">${esc(u.n)}<small>${[esc(u.en),max?'最多 '+max+' 名':'',es[0][3]!==1?'占 '+(es[0][3]===.5?'半':es[0][3])+' 个名额':'',own?'已拥有 '+own+' 个':''].filter(Boolean).join('　·　')}</small></a><span></span>${act('add:'+k,n?'已选 '+n:'加入','plus')}</div>`}).join(''):''
- }).join('')
-}
-const teams={det:(id,en)=>extras(id).find(x=>x.en===en),joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,rows:teamRows,
+const teams={det:(id,en)=>extras(id).find(x=>x.en===en),joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
  hint:a=>(teamOf(a).n||[]).map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'}

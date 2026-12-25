@@ -57,19 +57,19 @@ function misfits(a,lead,rows=attached(a,lead)){
   held.set(i,r);return true
  })
  for(const r of rows)if(!accepts(a,lead,units.get(r.u)))wrong.push(r);else if(!freeRide(r)&&!os.some(o=>!o[0]&&within(o[1],r.u))&&!seatIn(r,new Set()))extra.push(r)
- return {wrong,extra}
+ return {wrong,extra,held}
 }
 const fitsIn=(a,lead,r)=>{const rows=[...attached(a,lead).filter(x=>x.id!==r.id),r],m=misfits(a,lead,rows);return !m.wrong.length&&!m.extra.length&&(freeRide(r)||rows.filter(x=>!freeRide(x)).length<=roomOf(lead))}
-// Put a new row where it may go: the place chosen on the build page, its own regiment, the first one with room, or the auxiliaries.
+// Put a new row where it may go: the place it was taken from, its own regiment, the first one with room, or the auxiliaries.
+// The units of a new regiment are offered next.
 function place(a,x){
- const u=units.get(x.u),leads=leadRows(a).filter(r=>r!==x),want=find.to==='aux'?null:leads.find(r=>r.id===+find.to)
+ const u=units.get(x.u),leads=leadRows(a).filter(r=>r!==x),want=offer.to==='aux'?null:leads.find(r=>r.id===+offer.to)
  if(terrain(u))return '派系地形'
- const host=want&&accepts(a,want,u)?want:find.to==='aux'?null:u.by?.with!=null||!mayLead(a,u)||leads.length>=A.regs?leads.find(r=>fitsIn(a,r,x)):null
+ const host=want&&accepts(a,want,u)?want:offer.to==='aux'?null:u.by?.with!=null||!mayLead(a,u)||leads.length>=A.regs?leads.find(r=>fitsIn(a,r,x)):null
  if(host){x.to=host.id;return `第 ${leads.indexOf(host)+1} 团`}
- if(mayLead(a,u)&&find.to!=='aux'&&(leads.length<A.regs||has(u,'L'))){if(!a.rows.some(r=>r.w))x.w=true;return `第 ${leads.length+1} 团`}
+ if(mayLead(a,u)&&offer.to!=='aux'&&(leads.length<A.regs||has(u,'L'))){if(!a.rows.some(r=>r.w))x.w=true;offer.to=String(x.id);return `第 ${leads.length+1} 团`}
  x.to=mayLead(a,u)?-1:0;return '辅助单位'
 }
-const placeList=a=>leadRows(a).map((r,i)=>[r.id,`第 ${i+1} 团 · ${units.get(r.u).n}`])
 
 // Enhancements: one string per unit, "table/English" joined with "|".
 const powers=a=>hostOf(a).e.flatMap(t=>t.i.map(([n,en,p,at])=>({t,n,en,p,at,key:t.k+'/'+en})))
@@ -87,59 +87,60 @@ const hostJoins=(a,u)=>{
 function hostWarnings(a){
  const h=hostOf(a),rows=a.rows,name=r=>units.get(r.u).n,w=[],leads=leadRows(a),aux=auxRows(a),lands=rows.filter(r=>terrain(units.get(r.u)))
  const n=i=>rows.filter(r=>within(i,r.u)).length,names=i=>[...new Set(A.sets[i].map(k=>units.get(k).n))].slice(0,6).join('、')+(A.sets[i].length>6?'等':''),half=limitOf(a)/2
- if(total(a)>limitOf(a))w.push(`全军超出 ${num(total(a)-limitOf(a))} 分。`)
+ const at=(r,t)=>w.push(spot('open:'+r.id,t)),block=(i,t)=>w.push(spot('block:'+i,t)),conf=(q,t)=>w.push(spot('conf:slot-'+q,t))
+ if(total(a)>limitOf(a))w.push(spot('conf:size',`全军超出 ${num(total(a)-limitOf(a))} 分。`))
  for(const r of rows){
   const u=units.get(r.u),by=u.by||{}
-  if(!hostJoins(a,u))w.push(by.only&&!h.k?`${u.n} 只能编入著名军队「${detOf(a.fac,'A:'+by.only)?.n||by.only}」。`:`${u.n} 不能加入${facs.get(a.fac).n}${h.k?'的「'+h.n+'」':''}军队。`)
-  if(unitCost(a,r)>half)w.push(`${u.n} 为 ${unitCost(a,r)} 分，单个单位不能超过总分的一半（${half} 分）。`)
+  if(!hostJoins(a,u))at(r,by.only&&!h.k?`${u.n} 只能编入著名军队「${detOf(a.fac,'A:'+by.only)?.n||by.only}」。`:`${u.n} 不能加入${facs.get(a.fac).n}${h.k?'的「'+h.n+'」':''}军队。`)
+  if(unitCost(a,r)>half)at(r,`${u.n} 为 ${unitCost(a,r)} 分，单个单位不能超过总分的一半（${half} 分）。`)
  }
- if(rows.length&&!leads.length)w.push('至少需要 1 个由英雄率领的军团。')
- if(leads.length>A.regs)w.push(`现有 ${leads.length} 个军团，上限 ${A.regs} 个。`)
- if(h.ch.some(c=>c.q==='F'&&c.i.length)&&!picked(a,'F').length)w.push('还没有选择战斗阵型。')
+ if(rows.length&&!leads.length)block('new','至少需要 1 个由英雄率领的军团。')
+ if(leads.length>A.regs)block(leads.at(-1).id,`现有 ${leads.length} 个军团，上限 ${A.regs} 个。`)
+ if(h.ch.some(c=>c.q==='F'&&c.i.length)&&!picked(a,'F').length)conf('F','还没有选择战斗阵型。')
  // The general
  const lords=rows.filter(r=>r.w),marked=rows.filter(r=>has(units.get(r.u),'M')),fixed=h.gen!=null?rows.filter(r=>within(h.gen,r.u)):[]
- if(rows.length&&!lords.length)w.push('还没有指定将军。')
- if(lords.length>1)w.push('只能有 1 名将军。')
- for(const r of lords)if(!leads.includes(r))w.push(`将军${name(r)} 必须率领军团。`)
- if(lords.length&&fixed.length&&!lords.some(r=>fixed.includes(r)))w.push(`「${h.n}」的将军必须是${[...new Set(fixed.map(name))].join('或')}。`)
- else if(lords.length&&marked.length&&!lords.some(r=>marked.includes(r)))w.push(`军中有战争统帅，将军必须是${[...new Set(marked.map(name))].join('或')}。`)
+ if(rows.length&&!lords.length)w.push(spot(leads.length?'open:'+leads[0].id:'block:new','还没有指定将军。'))
+ if(lords.length>1)at(lords[1],'只能有 1 名将军。')
+ for(const r of lords)if(!leads.includes(r))at(r,`将军${name(r)} 必须率领军团。`)
+ if(lords.length&&fixed.length&&!lords.some(r=>fixed.includes(r)))at(fixed[0],`「${h.n}」的将军必须是${[...new Set(fixed.map(name))].join('或')}。`)
+ else if(lords.length&&marked.length&&!lords.some(r=>marked.includes(r)))at(marked[0],`军中有战争统帅，将军必须是${[...new Set(marked.map(name))].join('或')}。`)
  // Regiments
  leads.forEach((lead,i)=>{
-  const at=`第 ${i+1} 团（${name(lead)}）`,rs=attached(a,lead),count=rs.filter(r=>!freeRide(r)).length,{wrong,extra}=misfits(a,lead)
-  if(count>roomOf(lead))w.push(`${at}带了 ${count} 支单位，上限 ${roomOf(lead)} 支。`)
-  for(const r of wrong)w.push(`${name(r)} 不能加入${at}。`)
-  for(const r of extra)w.push(`${at}的「${optionsOf(a,lead.u).filter(o=>o[0]&&within(o[1],r.u)).map(o=>o[2]).join('」「')}」已有单位，${name(r)} 超出名额。`)
-  for(const o of optionsOf(a,lead.u))if(o[0]<0&&!rs.some(r=>within(o[1],r.u)))w.push(`${at}必须带上${names(o[1])}。`)
-  for(const [t,us,own] of A.single||[]){const c=rs.filter(r=>within(us,r.u)).length;if(!within(own,lead.u)&&c>1)w.push(`${at}带了 ${c} 支：${t}。`)}
-  for(const u of new Set(rs.filter(freeRide).map(r=>r.u)))if(rs.filter(r=>r.u===u).length>1)w.push(`${at}只能带 1 支${units.get(u).n}。`)
+  const here=`第 ${i+1} 团（${name(lead)}）`,rs=attached(a,lead),count=rs.filter(r=>!freeRide(r)).length,{wrong,extra}=misfits(a,lead)
+  if(count>roomOf(lead))block(lead.id,`${here}带了 ${count} 支单位，上限 ${roomOf(lead)} 支。`)
+  for(const r of wrong)at(r,`${name(r)} 不能加入${here}。`)
+  for(const r of extra)at(r,`${here}的「${optionsOf(a,lead.u).filter(o=>o[0]&&within(o[1],r.u)).map(o=>o[2]).join('」「')}」已有单位，${name(r)} 超出名额。`)
+  for(const o of optionsOf(a,lead.u))if(o[0]<0&&!rs.some(r=>within(o[1],r.u)))block(lead.id,`${here}必须带上${names(o[1])}。`)
+  for(const [t,us,own] of A.single||[]){const c=rs.filter(r=>within(us,r.u)).length;if(!within(own,lead.u)&&c>1)block(lead.id,`${here}带了 ${c} 支：${t}。`)}
+  for(const u of new Set(rs.filter(freeRide).map(r=>r.u)))if(rs.filter(r=>r.u===u).length>1)block(lead.id,`${here}只能带 1 支${units.get(u).n}。`)
  })
- for(const r of strays(a))w.push(`${name(r)} 所属的军团已不存在，请重新选择。`)
- for(const r of aux)if(has(units.get(r.u),'L'))w.push(`${name(r)} 有必选的军团成员，不能作为辅助单位。`)
- if(lands.length>1)w.push(`派系地形有 ${lands.length} 处，上限 1 处。`)
+ for(const r of strays(a))at(r,`${name(r)} 所属的军团已不存在，请重新选择。`)
+ for(const r of aux)if(has(units.get(r.u),'L'))at(r,`${name(r)} 有必选的军团成员，不能作为辅助单位。`)
+ if(lands.length>1)block('land',`派系地形有 ${lands.length} 处，上限 1 处。`)
  // Unique units and limits printed on the units
  const all=[...rows.map(r=>r.u),...renownUnits(a).map(u=>u[0])].map(k=>units.get(k)).filter(Boolean)
- for(const en of new Set(all.filter(u=>has(u,'U')).map(u=>u.en))){const c=all.filter(u=>u.en===en);if(c.length>1)w.push(`${c[0].n} 是唯一单位，只能带 1 支。`)}
+ for(const en of new Set(all.filter(u=>has(u,'U')).map(u=>u.en))){const c=all.filter(u=>u.en===en);if(c.length>1)w.push(spot(rows.some(r=>units.get(r.u).en===en)?'open:'+rows.findLast(r=>units.get(r.u).en===en).id:'conf:slot-R',`${c[0].n} 是唯一单位，只能带 1 支。`))}
  for(const k of new Set(rows.map(r=>r.u))){
   const u=units.get(k),by=u.by||{},c=rows.filter(r=>r.u===k)
-  if(by.per!=null&&c.length>n(by.per))w.push(`${u.n} 有 ${c.length} 支，每有 1 支${names(by.per)}才能带 1 支（现有 ${n(by.per)}）。`)
-  if(by.not!=null&&n(by.not))w.push(`${u.n} 不能与${names(by.not)}同时编入。`)
-  if(by.with!=null)for(const r of c){const lead=leads.find(x=>x.id===r.to)||leads.find(x=>x===r);if(!lead||!together(a,lead,u))w.push(`${u.n} 只能编入有${names(by.with)}的军团。`)}
+  if(by.per!=null&&c.length>n(by.per))at(c.at(-1),`${u.n} 有 ${c.length} 支，每有 1 支${names(by.per)}才能带 1 支（现有 ${n(by.per)}）。`)
+  if(by.not!=null&&n(by.not))at(c[0],`${u.n} 不能与${names(by.not)}同时编入。`)
+  if(by.with!=null)for(const r of c){const lead=leads.find(x=>x.id===r.to)||leads.find(x=>x===r);if(!lead||!together(a,lead,u))at(r,`${u.n} 只能编入有${names(by.with)}的军团。`)}
  }
  // Themed army
- for(const i of h.must||[])if(!n(i))w.push(`「${h.n}」必须包含${names(i)}。`)
- for(const [i,most,t] of h.most||[])if(n(i)>most)w.push(`「${h.n}」最多带 ${most} 支${t}，现有 ${n(i)}。`)
- for(const [i,j,k,t] of h.per||[])if(n(i)>k*n(j))w.push(`${t}，现有 ${n(i)} 支，上限 ${k*n(j)} 支。`)
- if(h.eq){const [x,y]=h.eq.slice(0,2).map(i=>leads.filter(r=>within(i,r.u)).length);if(x!==y)w.push(`${h.eq[2]}（现有 ${x} 和 ${y}）。`)}
- if(h.apart!=null)for(const lead of leads)if([lead,...attached(a,lead)].filter(r=>within(h.apart,r.u)).length>1)w.push(`${names(h.apart)}必须分在不同的军团。`)
+ for(const i of h.must||[])if(!n(i))conf('A',`「${h.n}」必须包含${names(i)}。`)
+ for(const [i,most,t] of h.most||[])if(n(i)>most)at(rows.findLast(r=>within(i,r.u)),`「${h.n}」最多带 ${most} 支${t}，现有 ${n(i)}。`)
+ for(const [i,j,k,t] of h.per||[])if(n(i)>k*n(j))at(rows.findLast(r=>within(i,r.u)),`${t}，现有 ${n(i)} 支，上限 ${k*n(j)} 支。`)
+ if(h.eq){const [x,y]=h.eq.slice(0,2).map(i=>leads.filter(r=>within(i,r.u)).length);if(x!==y)conf('A',`${h.eq[2]}（现有 ${x} 和 ${y}）。`)}
+ if(h.apart!=null)for(const lead of leads)if([lead,...attached(a,lead)].filter(r=>within(h.apart,r.u)).length>1)block(lead.id,`${names(h.apart)}必须分在不同的军团。`)
  // Enhancements
  const got=rows.flatMap(r=>powersOf(a,r).map(x=>({r,x})))
- for(const {r,x} of got)if(x.lost)w.push(`${name(r)} 的强化「${x.n}」不在当前军队的可选范围内。`);else if(!within(x.t.u,r.u))w.push(`${name(r)} 不能使用强化「${x.n}」。`)
+ for(const {r,x} of got)if(x.lost)at(r,`${name(r)} 的强化「${x.n}」不在当前军队的可选范围内。`);else if(!within(x.t.u,r.u))at(r,`${name(r)} 不能使用强化「${x.n}」。`)
  const real=got.filter(g=>!g.x.lost)
- for(const r of rows)for(const t of new Set(powersOf(a,r).filter(x=>!x.lost).map(x=>x.t.t)))if(powersOf(a,r).filter(x=>x.t?.t===t).length>1)w.push(`${name(r)} 只能有 1 项${t}。`)
- for(const en of new Set(real.map(g=>g.x.en))){const c=real.filter(g=>g.x.en===en);if(c.length>1)w.push(`强化「${c[0].x.n}」只能选 1 次，现有 ${c.length} 次。`)}
- for(const t of h.e){const c=real.filter(g=>g.x.t===t).length;if(t.n&&c>t.n)w.push(`强化表「${t.h}」最多选 ${t.n} 项，现有 ${c} 项。`)
-  if(t.a&&c&&real.some(g=>g.x.t!==t&&g.x.t.t===t.t))w.push(`选用「${t.h}」后，不能再从其他${t.t}表中选择。`)}
- const x=renown(a);if(x?.u.some(u=>u[3])&&!renownUnits(a).length)w.push(`著名兵团「${x.n}」至少选择 1 个单位。`)
+ for(const r of rows)for(const t of new Set(powersOf(a,r).filter(x=>!x.lost).map(x=>x.t.t)))if(powersOf(a,r).filter(x=>x.t?.t===t).length>1)at(r,`${name(r)} 只能有 1 项${t}。`)
+ for(const en of new Set(real.map(g=>g.x.en))){const c=real.filter(g=>g.x.en===en);if(c.length>1)at(c.at(-1).r,`强化「${c[0].x.n}」只能选 1 次，现有 ${c.length} 次。`)}
+ for(const t of h.e){const c=real.filter(g=>g.x.t===t).length;if(t.n&&c>t.n)at(real.findLast(g=>g.x.t===t).r,`强化表「${t.h}」最多选 ${t.n} 项，现有 ${c} 项。`)
+  if(t.a&&c&&real.some(g=>g.x.t!==t&&g.x.t.t===t.t))at(real.find(g=>g.x.t!==t&&g.x.t.t===t.t).r,`选用「${t.h}」后，不能再从其他${t.t}表中选择。`)}
+ const x=renown(a);if(x?.u.some(u=>u[3])&&!renownUnits(a).length)conf('R',`著名兵团「${x.n}」至少选择 1 个单位。`)
  return w
 }
 
@@ -153,20 +154,38 @@ function hostHint(a){
  +'<p class="hint6">自动检查分数、军团成员、将军、唯一单位、强化和著名军队的编制。学派只列出可选项，是否有巫师或祭司请自行核对。</p>'
 }
 const readAt=(a,x)=>x.at?`#f/${a.fac}/${x.at}`:''
-function hostPicker(a){
+const hostSlots=a=>{
  const h=hostOf(a),hs=hostsOf(a.fac)
- const pts=x=>x.p?` · ${x.p} 分`:'',x=renown(a)
+ return [...(hs.length>1?[{q:'A',t:'军队类型',now:h.k?'A:'+h.k:'',opts:hs.map(o=>[o.k?'A:'+o.k:'',o.leg?`${o.n}（${G.legWord}）`:o.n])}]:[]),
+  ...choices(a.fac,h).map(c=>({q:c.q,t:c.t,now:c.i.find(i=>a.dets.includes(i.key))?.key||'',opts:[['','不选择'],...c.i.map(i=>[i.key,i.n+(i.p?` · ${i.p} 分`:'')])]}))]
+}
+// Below the settings: links to the chosen rules and the parts of a ready-made regiment
+function hostPicker(a){
+ const h=hostOf(a),x=renown(a)
  const info=choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)&&(i.at||i.note)).map(i=>i.at?`<a href="${readAt(a,i)}">${esc(c.t)}：${esc(i.n)}</a>`:`<span>${esc(i.n)} ${esc(i.note)}</span>`))
- return head('编制')+`<div class="settings6">${hs.length>1?field('军队类型',`<select data-army="slot" data-slot="A">${hs.map(o=>opt(o.k?'A:'+o.k:'',o.k?`${o.n}${o.leg?'（'+G.legWord+'）':''}`:o.n,h.k?'A:'+h.k:'')).join('')}</select>`):''}
- ${choices(a.fac,h).map(c=>field(c.t,`<select data-army="slot" data-slot="${c.q}">${opt('','不选择','')}${c.i.map(i=>`<option value="${esc(i.key)}" ${a.dets.includes(i.key)?'selected':''}>${esc(i.n+pts(i))}</option>`).join('')}</select>`)).join('')}</div>
- ${h.k?`<p class="hint6"><a href="#f/${a.fac}/det/${h.d}">查看「${esc(h.n)}」的规则</a></p>`:''}${info.length?`<p class="hint6">${info.join('　·　')}</p>`:''}
+ return `${h.k?`<p class="hint6"><a href="#f/${a.fac}/det/${h.d}">查看「${esc(h.n)}」的规则</a></p>`:''}${info.length?`<p class="hint6">${info.join('　·　')}</p>`:''}
  ${x?`<div class="check6" id="renown6"><h3>${esc(x.n)}</h3><p class="hint6">${x.u.filter(u=>!u[3]).map(u=>`${esc(u[2])}（${u[1]} 个模型）`).join('、')}　${link(x.url,'兵团能力见原文')}</p>${parts(x).map(p=>`<div class="opt6"><input type="checkbox" data-army="part" data-part="${esc(p.key)}" ${a.dets.includes(p.key)?'checked':''} aria-label="${esc(p.n)}"><div>${esc(p.n)}</div><b>${p.p} 分</b></div>`).join('')}</div>`:''}`
 }
-const sumTag=(a,rs)=>`<span class="hint6" data-sum="${rs.map(r=>r.id).join()}">${num(total(a,rs))} 分</span>`
-function hostRows(a){
- const nest=r=>`<div class="joined6">${armyRow(a,r)}</div>`,block=(t,rs)=>rs.length?head(t,sumTag(a,rs))+rs.map(r=>armyRow(a,r)).join(''):''
- return leadRows(a).map((r,i)=>{const rs=attached(a,r),n=rs.filter(x=>!freeRide(x)).length;return head(`第 ${i+1} 团${r.w?' · 将军':''}`,sumTag(a,[r,...rs]))+armyRow(a,r)+rs.map(nest).join('')+(n<roomOf(r)?`<div class="tools6">${act('fill:'+r.id,`为第 ${i+1} 团添加单位（${n}/${roomOf(r)}）`,'plus')}</div>`:'')}).join('')
- +block('待编入',strays(a))+block('辅助单位',auxRows(a))+block('派系地形',a.rows.filter(r=>terrain(units.get(r.u))))
+// Regiments one by one, each with what its leader may take, then the way to a new one, auxiliaries and terrain.
+function hostBoard(a){
+ const leads=leadRows(a),all=G.units.filter(u=>u.buy&&hostJoins(a,u)),sum=rs=>rs.length?num(total(a,rs))+' 分':'',by=us=>{const m=new Map();for(const u of us)m.set(u.r,[...(m.get(u.r)||[]),u]);return [...m].sort((x,y)=>x[1][0].o-y[1][0].o)}
+ // Most copies: unique units, and units that need others in the army
+ const most=u=>Math.min(has(u,'U')?1:Infinity,u.by?.per!=null?a.rows.filter(r=>within(u.by.per,r.u)).length:Infinity,...(hostOf(a).most||[]).filter(m=>within(m[0],u.k)).map(m=>m[1]))
+ const offer6=(us,room)=>us.map(u=>offered(a,u,{pts:unitCost(a,{u:u.k,s:u.buy.s[0][0]})+' 分',max:Math.min(most(u),room??Infinity)}))
+ const regiment=(r,i)=>{
+  const rs=attached(a,r),os=optionsOf(a,r.u),{wrong,held}=misfits(a,r),n=rs.filter(x=>!freeRide(x)).length,seated=new Map([...held].map(([i,x])=>[x,i])),free=all.filter(u=>u.by?.free&&accepts(a,r,u))
+  const seat=x=>wrong.includes(x)?'?':freeRide(x)?'free':seated.get(x)??[os.findIndex(o=>!o[0]&&within(o[1],x.u)),os.findIndex(o=>within(o[1],x.u))].find(i=>i>=0)
+  const of=k=>rs.filter(x=>seat(x)===k),rows=k=>of(k).map(x=>armyRow(a,x))
+  return {id:String(r.id),t:`第 ${i+1} 团${r.w?' · 将军':''}`,sub:`${units.get(r.u).n}　${n}/${roomOf(r)}`,sum:sum([r,...rs]),place:1,bad:n>roomOf(r),parts:[{id:'lead',t:'军团领袖',lim:'1 / 1',rows:[armyRow(a,r)]},
+   ...os.map((o,i)=>{const c=of(i).length;return {id:'o'+i,t:o[2],lim:o[0]?`${c} / ${Math.abs(o[0])}`:c||'',bad:o[0]&&c>Math.abs(o[0])||o[0]<0&&!c,rows:rows(i),units:offer6(all.filter(u=>!terrain(u)&&!u.by?.free&&within(o[1],u.k)&&(u.by?.with==null||together(a,r,u))))}}),
+   ...(free.length||of('free').length?[{id:'free',t:'不占名额的单位',rows:rows('free'),units:offer6(free)}]:[]),...(wrong.length?[{id:'?',t:'不能加入本团',bad:1,rows:rows('?')}]:[])]}
+ }
+ const heroes=all.filter(u=>mayLead(a,u)),aux=auxRows(a),lost=strays(a),lands=a.rows.filter(r=>terrain(units.get(r.u)))
+ const start={id:'new',t:leads.length?'新的军团':'第 1 团',sub:'先选领袖',place:1,parts:by(heroes).map(([t,us])=>({id:t,t,units:offer6(us)}))}
+ return [...leads.map(regiment),...(leads.length?leads.length<A.regs?[{...start,add:`增设军团（${leads.length} / ${A.regs}）`}]:[]:[{...start,flat:1,sub:'先选军团领袖 0 / 1',bad:1}]),
+  ...(lost.length?[{id:'?',t:'待编入',flat:1,bad:1,parts:[{id:'?',t:'',rows:lost.map(r=>armyRow(a,r))}]}]:[]),
+  {id:'aux',t:'辅助单位',sub:aux.length?`${aux.length} 支`:'',sum:sum(aux),note:`第 2 支起，每多 1 支比前一支多收 ${A.aux} 分。`,flat:1,place:1,parts:[{id:'',t:'',rows:aux.map(r=>armyRow(a,r))},...by(all.filter(u=>!terrain(u)&&!has(u,'L')&&u.by?.with==null)).map(([t,us])=>({id:t,t,units:offer6(us)}))]},
+  ...(lands.length||all.some(terrain)?[{id:'land',t:'派系地形',sub:`${lands.length} / 1`,sum:sum(lands),flat:1,place:1,bad:lands.length>1,parts:[{id:'land',t:'派系地形',rows:lands.map(r=>armyRow(a,r)),units:offer6(all.filter(terrain),1)}]}]:[])]
 }
 const rowPlace=(a,r)=>{const u=units.get(r.u);return terrain(u)?'':auxRows(a).includes(r)?'辅助单位'+(auxCost(a,r)?`（加收 ${auxCost(a,r)} 分）`:''):r.w?'将军':''}
 const hostInfo=(a,r)=>[models(r)+' 个模型'+(sizeOf(r)[0]==='2'?'（增编）':''),rowPlace(a,r),...powersOf(a,r).map(x=>x.t?x.t.t+'：'+x.n:'强化：'+x.n),describe(r),r.note]
@@ -180,8 +199,6 @@ function hostFields(a,r){
 }
 const hostNotes=(a,r)=>powersOf(a,r).filter(x=>x.at).map(x=>`<div class="ruletext note6"><b>${esc(x.n)}</b>${text(clause(a,x.at))}</div>`).join('')
  +(!r.to&&mayLead(a,units.get(r.u))?`<p class="hint6">可带成员：${esc(optionsOf(a,r.u).map(o=>o[2]).join('；')||'无')}</p>`:'')
-const hostWhere=a=>`<span id="where6">${field('加入到',`<select data-find="to">${opt('','自动安排',find.to)}${placeList(a).map(([id,n])=>opt(id,n,find.to)).join('')}${opt('aux','辅助单位',find.to)}</select>`)}</span>`
-const hostFit=(a,u)=>{const r=leadRows(a).find(x=>x.id===+find.to);return !r||accepts(a,r,u)}
 const hostText=a=>{
  const h=hostOf(a),line=(r,t='')=>`${t}${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n${t}    ${rowInfo(a,r)}`,x=renown(a),block=(t,rs)=>rs.length?['',t,...rs.map(r=>line(r))]:[]
  return ['类型：'+h.n,...choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)).map(i=>`${c.t}：${i.n}（${i.en}）${i.p?' '+i.p+' 分':''}`)),...(x?['兵团组成：'+renownUnits(a).map(u=>`${u[2]} ×${u[1]}`).join('、')]:[]),
@@ -194,5 +211,5 @@ function hostSet(a,d,el,r){
  // A leader that joins another regiment leaves its own units to the auxiliaries.
  if(d.set==='to'&&+el.value){r.w=false;for(const x of attached(a,r))x.to=mayLead(a,units.get(x.u))?-1:0}
 }
-const hosts={det:(id,key)=>picksOf(id).get(key),joins:hostJoins,cost:hostCost,extra:a=>a.dets.reduce((n,d)=>n+picksOf(a.fac).get(d).p,0),warn:hostWarnings,meter:hostMeter,hint:hostHint,picker:hostPicker,
- rows:hostRows,info:hostInfo,fields:hostFields,notes:hostNotes,where:hostWhere,fit:hostFit,place,text:hostText,set:hostSet,tidy:prune,why:u=>u.by?.only?`${u.n} 只能编入${G.detWord}「${detOf(u.f,'A:'+u.by.only).n}」，请先在军队页选择该类型`:'',needs:a=>renownUnits(a).map(u=>[u[0],u[1]]),open:f=>!!f.host}
+const hosts={det:(id,key)=>picksOf(id).get(key),joins:hostJoins,cost:hostCost,extra:a=>a.dets.reduce((n,d)=>n+picksOf(a.fac).get(d).p,0),warn:hostWarnings,meter:hostMeter,hint:hostHint,picker:hostPicker,slots:hostSlots,conf:()=>[],board:hostBoard,
+ info:hostInfo,fields:hostFields,notes:hostNotes,place,text:hostText,set:hostSet,tidy:prune,why:u=>u.by?.only?`${u.n} 只能编入${G.detWord}「${detOf(u.f,'A:'+u.by.only).n}」，请先在军队页选择该类型`:'',needs:a=>renownUnits(a).map(u=>[u[0],u[1]]),open:f=>!!f.host}

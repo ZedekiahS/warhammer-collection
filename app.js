@@ -21,6 +21,7 @@ const paths={
  arrow:'M5 12h14m-6-6 6 6-6 6',external:'M11 5H4v15h15v-7M13 3h8v8m0-8-11 11',
  plus:'M12 5v14M5 12h14',zoom:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 0 1 14 0zM16 16l5 5M10.5 7.5v6M7.5 10.5h6',
  download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+ copy:'M8 8h13v13H8zM16 8V3H3v13h5',
  crest:'M2 6h5l2 4 3-7 3 7 2-4h5l-3 10H5zM6 20h12',
  infantry:'M5 20V9c0-8 14-8 14 0v11l-4-2v-5l3-3-6 2-6-2 3 3v5zm7-5v6',
  track:'M4 10h16l2 4-3 5H5l-3-5zM7 10l2-5h6l2 5M6 14.5h12',
@@ -42,8 +43,8 @@ function source(k){
 }
 
 const root='https://wahapedia.ru/heresy3/factions/legiones-astartes/'
-const nav=[['home','home','阵营总览'],['owned','units','我的收藏'],['army','flag','我的军表'],['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['units','infantry','军团通用单位'],['weapons','weapon','武器库'],['gear','other','换装价目表'],['org','list','派系编制'],['rules','book','特规与能力'],['traits','flag','军团规则']]
-const cats={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',others:'黑盾与游侠骑士',build:'我的军表'}
+const nav=[['home','home','阵营总览'],['owned','units','我的收藏'],['lists','flag','我的军表'],['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['units','infantry','军团通用单位'],['weapons','weapon','武器库'],['gear','other','换装价目表'],['org','list','派系编制'],['rules','book','特规与能力'],['traits','flag','军团规则']]
+const cats={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',others:'黑盾与游侠骑士',army:'我的军表',build:'我的军表',opts:'我的军表'}
 const roles={'Warlord':'统帅','High Command':'最高指挥','Command':'指挥','Retinue':'侍从','Elites':'精英','Troops':'部队','Support':'支援','Heavy Assault':'重型突击','Heavy Transport':'重型运输','Transport':'运输','Recon':'侦察','Fast Attack':'快速攻击','Armour':'装甲','War Engine':'战争引擎','Lords of War':'战争之王','Fortification':'工事'}
 const roleico=['low','crest','flag','units','elite','infantry','plus','heavy','track','track','search','wing','fort','heavy','low','fort']
 const foes=['Emperor’s Children','Iron Warriors','Night Lords','World Eaters','Death Guard','Thousand Sons','Sons of Horus','Word Bearers','Alpha Legion']
@@ -110,7 +111,7 @@ function tip(action,name,svg,cls=''){
 function drawNav(){
  document.documentElement.classList.toggle('day',!!prefs.light)
  const portal=document.body.dataset.portal
- $('nav').innerHTML=(portal?`<a href="${esc(portal)}" class="navlink">${icon('back')}全部游戏</a>`:'')+nav.map(([k,i,n])=>`${k==='all'?'<div class="navcap">资料索引</div>':''}<a href="#${k}" class="navlink ${current===k||k==='army'&&current==='build'||k==='home'&&legion(current)?'on':''}">${icon(i)}${n}${k==='army'?'<span class="badge">'+armies.lists.filter(hasRows).length+'</span>':k==='owned'?'<span class="badge">'+ownSum(owned).squads+'</span>':k==='stars'?'<span class="badge">'+prefs.stars.length+'</span>':''}</a>`).join('')
+ $('nav').innerHTML=(portal?`<a href="${esc(portal)}" class="navlink">${icon('back')}全部游戏</a>`:'')+nav.map(([k,i,n])=>`${k==='all'?'<div class="navcap">资料索引</div>':''}<a href="#${k}" class="navlink ${current===k||k==='lists'&&['army','build','opts'].includes(current)||k==='home'&&legion(current)?'on':''}">${icon(i)}${n}${k==='lists'?'<span class="badge">'+armies.lists.filter(hasRows).length+'</span>':k==='owned'?'<span class="badge">'+ownSum(owned).squads+'</span>':k==='stars'?'<span class="badge">'+prefs.stars.length+'</span>':''}</a>`).join('')
  $('tools').innerHTML=`<button class="navlink" data-do="source">${icon('file')}三版原站 ${icon('external',14)}</button><div class="flex"><a href="#about" class="navlink ${current==='about'?'on':''}">${icon('info')}版本与来源</a>${tip('theme',prefs.light?'深色模式':'浅色模式',prefs.light?'moon':'sun')}</div>`
  $('mobile').innerHTML=tip('menu','切换目录','menu')+'<a href="#home">军团档案馆 · 三版</a>'+tip('find','搜索','search')
 }
@@ -160,7 +161,7 @@ function plate(o,wide=false){
 // The list in work and the collection, on top of the home page.
 function mineStrip(){
  const a=force(),s=ownSum(owned),n=allRows()
- return `<div class="minestrip"><a href="#army">${icon('flag',24)}<b>我的军表</b><small>${n.length||a.fac?esc(a.name)+(a.fac?'　·　'+factions[a.fac]:''):'选好派系和单位，写一份能上桌的军表'}</small>${n.length?`<strong>${num6(sum6(n))} / ${num6(a.limit)}</strong>`:''}</a><a href="#owned">${icon('units',24)}<b>我的收藏</b><small>${s.models?'手里已有的模型':'登记手里已有的模型'}</small>${s.models?`<strong>${num6(s.models)}</strong>`:''}</a></div>`
+ return `<div class="minestrip"><a href="#${blank6(a)?'lists':'army'}">${icon('flag',24)}<b>我的军表</b><small>${n.length||a.fac?esc(a.name)+(a.fac?'　·　'+factions[a.fac]:''):'选好派系和单位，写一份能上桌的军表'}</small>${n.length?`<strong>${num6(sum6(n))} / ${num6(a.limit)}</strong>`:''}</a><a href="#owned">${icon('units',24)}<b>我的收藏</b><small>${s.models?'手里已有的模型':'登记手里已有的模型'}</small>${s.models?`<strong>${num6(s.models)}</strong>`:''}</a></div>`
 }
 function landing(){
  if(isDemo)return `<div class="banner"><div><div class="eyebrow">Warhammer Collection　·　开源演示</div><h1>军团档案馆</h1>${searchBtn()}</div></div>
@@ -391,15 +392,7 @@ const inArmy=(e,fac)=>!fac||e.fac===fac||e.fac==='Common'&&[...foes,...allies].i
 const facOpts=(selected,blank='全部派系')=>opt6('',blank,selected)+Object.entries(factions).map(([k,v])=>opt6(k,v,selected)).join('')
 const group6=e=>!e?0:e.aux?org.groups.indexOf(factions[e.fac]):1
 const orgId=fac=>group6(cards.find(e=>e.fac===fac))
-function chartText(t,rows=[],prime=false){
- const used={}
- for(const r of rows){const role=r.prime==='特别委任'?'Command':byID[r.id].role;used[role]=(used[role]||0)+1}
- const slots={...t.slots}
- for(const r of rows)if(r.prime==='后勤优势'&&r.extra)slots[r.extra]=(slots[r.extra]||0)+1
- if(rows.some(r=>r.prime==='教团特工'))slots.Support=(slots.Support||0)+1
- if(rows.some(r=>r.prime==='刺客特工'))slots.Support=(slots.Support||0)+3
- return `<div class="slots6">${Object.keys({...slots,...used}).map(k=>`<span class="${(used[k]||0)>(slots[k]||0)?'warn6':used[k]?'used6':''}">${roles[k]} ${prime?(used[k]||0)+'/':'×'}${slots[k]||0}${t.primes[k]?'<b> ◆'+t.primes[k]+'</b>':''}</span>`).join('')}</div>`
-}
+const chartText=t=>`<div class="slots6">${Object.keys(t.slots).map(k=>`<span>${roles[k]} ×${t.slots[k]}${t.primes[k]?'<b> ◆'+t.primes[k]+'</b>':''}</span>`).join('')}</div>`
 const further6={5:'骑士阶级',2:'民兵起源',3:'辅助军教义',7:'机械神术',9:'以太领域'}
 function orgMore(i){
  const rs=rcards.filter(r=>r.cat===further6[i]||r.cat==='专属优选'&&r.url.startsWith(org.links[i]))
@@ -469,41 +462,13 @@ function meter(){
  const a=force(),rows=allRows(),sum=sum6(rows),left=a.limit-sum
  return `<div class="meter6"><div><strong>${sum.toLocaleString('zh-CN')}</strong> / ${a.limit.toLocaleString('zh-CN')} 分</div><span class="${left<0?'warn6':''}">${rows.length} 个单位　·　${left<0?'超出 '+(-left):'剩余 '+left} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/a.limit)}%"></i></div></div>`
 }
-let filter6={q:'',fac:'',role:'',stars:false,pics:false,own:false},opened='',recentRemove=null
-let shown6=60
+// opened: '0:2' the third unit of the first detachment, 'd1' the settings of a detachment, '+' the detachments to add, '' the settings of the roster
+let opened='',recentRemove=null
 const tag6=d=>charts[d.k].cn+(d.fac?' · '+factions[d.fac]:'')
 const detOpts=selected=>force().dets.map((d,i)=>opt6(i,(i+1)+'  '+tag6(d),selected)).join('')
-// One page to write a roster: units to choose from on the left, the roster on the right, points and problems above both.
-// Narrow screens show one side at a time: #build the units, #army the roster.
-const wide6=matchMedia('(min-width:1100px)')
-// The number of problems is read from the check box below it, so that both always say the same.
-const flag6=c=>{const [,cls,t]=/<summary class="(.*?)">(.*?)<\/summary>/.exec(c);return `<button id="flag6" class="${cls}" data-run="tocheck">${t.trim()}</button>`}
-function showShop(){
- if(!wide6.matches&&current!=='build')return go6('build')
- $('shop6').innerHTML=shop();$('shop6').scrollTop=0;if(!wide6.matches)window.scrollTo(0,0)
-}
 function unitCard(e){
  const num=allRows().filter(r=>r.id===e.id).length
  return `<section class="tile6"><a class="view6" href="#e/${e.id}">${thumb(e)}<div><small>${factions[e.fac]} · ${e.g}</small><h3>${esc(e.t)}</h3><small>${esc(e.en)}</small>${ownOf(e.id).length?`<small class="have6">已拥有 ${ownSum(ownOf(e.id)).squads} 队</small>`:''}</div></a><div class="actions6">${point(e)}${bookmark(e)}${btn6('add:'+e.id,num?'已选 '+num:'加入','plus')}</div></section>`
-}
-function pickList(){
- const f=filter6,q=f.q.trim().split(/\s+/).map(norm)
- const hit=cards.filter(e=>inArmy(e,f.fac)&&(!f.role||f.role===e.role)&&(!f.stars||prefs.stars.includes(e.id))&&(!f.pics||e.pics.length||shots.has(e.id))&&(!f.own||ownOf(e.id).length)&&q.every(w=>norm([e.t,e.en,e.oldname,factions[e.fac],e.g].join(' ')).includes(w)))
- const order=['Troops','High Command','Command','Retinue','Elites',...Object.keys(roles)]
- hit.sort((u,v)=>Number(prefs.stars.includes(v.id))-Number(prefs.stars.includes(u.id))||order.indexOf(u.role)-order.indexOf(v.role)||Number(!!v.pics.length)-Number(!!u.pics.length))
- // Too many to look through: offer the battlefield roles first, and show long results in steps.
- if(hit.length>60&&!f.role&&!f.q.trim())return `<div class="hint6">${hit.length} 个单位。先选战场位置，或在上方输入名称、选择派系。</div><div class="cats">${Object.entries(roles).map(([k,n])=>[k,n,hit.filter(e=>e.role===k)]).filter(([,,es])=>es.length).map(([k,n,es])=>`<button data-run="role:${k}">${picture(n)}<b>${n}</b><small>${es.length}</small><span>${es.slice(0,3).map(e=>esc(e.t)).join('、')}</span></button>`).join('')}</div>`
- const more=hit.length-shown6
- return `<div class="hint6">${hit.length} 个单位　·　星标优先　·　选择后可调整人数与装备</div><div class="tiles6">${hit.slice(0,shown6).map(unitCard).join('')||'<p>没有符合条件的单位。</p>'}</div>${more>0?`<div class="tools6">${btn6('more',`再显示 ${Math.min(60,more)} 个，还有 ${more} 个`,'plus')}</div>`:''}`
-}
-function shop(){
- const f=filter6
- return `<h2>添加单位</h2><input id="q6" type="search" placeholder="查找中文或英文单位名" aria-label="查找单位" value="${esc(f.q)}"><div class="picks6">
- ${field('加入分队',`<select id="at6">${detOpts(force().at)}</select>`)}
- ${field('派系',`<select id="fac6">${facOpts(f.fac)}</select>`)}
- ${field('战场位置',`<select id="role6">${opt6('','所有位置',f.role)+Object.entries(roles).map(([k,s])=>opt6(k,s,f.role)).join('')}</select>`)}
- </div><div class="tools6 ticks6"><label><input type="checkbox" id="stars6" ${f.stars?'checked':''}> 只看星标</label><label><input type="checkbox" id="own6" ${f.own?'checked':''}> 只看已拥有</label><label><input type="checkbox" id="pics6" ${f.pics?'checked':''}> 有照片</label>${btn6('reset','重置')}</div>
- <div id="hit6">${pickList()}</div>`
 }
 function favorites(){
  const arr=prefs.stars.map(i=>byID[i]).filter(Boolean),units=arr.filter(e=>e.kind==='单位'),rest=arr.filter(e=>e.kind!=='单位')
@@ -569,68 +534,81 @@ const describe6=r=>[...lines6(r).map(l=>l.v.name+(l.n>1?' ×'+l.n:'')+(l.v.unkno
 const factionOf=d=>d.fac||force().fac
 const chartIndex=d=>charts[d.k]
 const roleOf=r=>r.prime==='特别委任'?'Command':byID[r.id].role
+// Positions of a detachment: what the chart and the chosen advantages allow, and what is taken
+function slotsOf(d){
+ const slots={...chartIndex(d).slots},used={},primes={},more=(k,n)=>{slots[k]=(slots[k]||0)+n}
+ for(const r of d.rows){
+  const k=roleOf(r);used[k]=(used[k]||0)+1
+  if(r.prime)primes[k]=(primes[k]||0)+1
+  if(r.prime==='后勤优势'&&r.extra)more(r.extra,1)
+  if(r.prime==='教团特工')more('Support',1)
+  if(r.prime==='刺客特工')more('Support',3)
+ }
+ return {slots,used,primes}
+}
+// Further detachments in the army, and how many the commanders allow
+function unlocks(){
+ const n={aux:0,apex:0,cc:0,hc:0}
+ for(const d of force().dets){
+  const {typ}=chartIndex(d);if(typ==='辅助')n.aux++;if(typ==='顶级')n.apex++
+  if(['主力','顶级','盟军'].includes(typ))for(const r of d.rows)if(r.prime!=='特别委任'){const k=roleOf(r);if(k==='Command')n.cc++;if(k==='High Command'&&typ!=='盟军')n.hc++}
+ }
+ return n
+}
+// Which units a detachment takes. Some charts take units of other books: group numbers of org.groups. A chart may also name the units of a position: `only`.
+const guests6={'Daemonic Manifestation':[9],'Ætheric Incursion Detachment':[9],'Antemasque Detachment':[9],'Iron Tercio':[7],'Helot Tercio':[2],'Automata Talon':[7],'Yeomanry Mesnie':[2,3]}
+const inDet=(e,d)=>{const t=chartIndex(d),g=guests6[t.en]||([9,11].includes(t.i)?[t.i]:null);return g?g.includes(group6(e)):inArmy(e,factionOf(d))}
+const named6=(e,d,k)=>{const x=chartIndex(d).only?.[k];return !x||new RegExp(x).test(e.t)}
 function warnings(){
  const a=force(),w=[],rows=allRows(),primary=chartIndex(a.dets[0]),knight=primary.i===5,titan=primary.i===6
- let aux=0,apex=0,cc=0,hc=0
- if(sum6(rows)>a.limit)w.push('全军超出 '+(sum6(rows)-a.limit)+' 分。')
+ const {aux,apex,cc,hc}=unlocks(),conf=(k,t)=>w.push(spot('conf:'+k,t))
+ if(!a.fac)conf('fac','还没有选择主力派系。')
+ if(sum6(rows)>a.limit)conf('limit','全军超出 '+(sum6(rows)-a.limit)+' 分。')
  const count=typ=>a.dets.filter(d=>chartIndex(d).typ===typ)
- if(sum6(count('盟军').flatMap(d=>d.rows))>Math.ceil(a.limit/2))w.push('盟军分队超过总上限的一半。')
- if(!knight&&!titan&&sum6(rows.filter(r=>['Warlord','Lords of War'].includes(byID[r.id].role)))>Math.ceil(a.limit/4))w.push('统帅和战争之王合计超过 '+Math.ceil(a.limit/4)+' 分。')
- if(a.limit<3000&&(rows.some(r=>byID[r.id].role==='Warlord')||count('统帅').length))w.push('统帅要求军队上限至少为 3000 分。')
- if(knight&&(count('盟军').length+count('战争之王').length+count('统帅').length))w.push('骑士家族主力禁止另设盟军、统帅及战争之王分队。')
- if(count('统帅').length>1||count('战争之王').length>1)w.push('统帅、战争之王分队各限一个。')
- for(const d of a.dets){
-  const t=chartIndex(d),f=factionOf(d),tag=t.cn+' · ',used={},primes={},slots={...t.slots}
-  if(t.typ==='辅助')aux++
-  if(t.typ==='顶级')apex++
-  if(!d.rows.length)w.push(tag+'还未加入单位。')
-  if(t.typ==='统帅'&&!d.rows.some(r=>byID[r.id].cnType.join('').includes('典范')))w.push(tag+'须包括至少一个典范模型。')
-  if(t.typ==='盟军'&&a.fac&&f===a.fac)w.push(tag+'请指定与主力不同的盟军派系。')
-  if(t.fac&&f&&t.fac!==f)w.push(tag+'专属分队须核对所属军团。')
-  if(t.i>0&&f&&orgId(f)!==t.i&&t.i!==11&&t.i!==9)w.push(tag+'请核对军书是否允许此分队。')
-  for(const r of d.rows){
-   const e=byID[r.id],k=roleOf(r),name=e.t+' · '
-   used[k]=(used[k]||0)+1
-   if(r.prime)primes[k]=(primes[k]||0)+1
-   if(r.prime==='后勤优势'&&r.extra)slots[r.extra]=(slots[r.extra]||0)+1
-   if(r.prime==='教团特工')slots.Support=(slots.Support||0)+1
-   if(r.prime==='刺客特工')slots.Support=(slots.Support||0)+3
-   if(['主力','顶级','盟军'].includes(t.typ)&&r.prime!=='特别委任'){
-    if(k==='Command')cc++
-    if(k==='High Command'&&t.typ!=='盟军')hc++
-   }
-   if(['主力','顶级','辅助','盟军','统帅'].includes(t.typ)&&f&&!inArmy(e,f)&&![5,9].includes(t.i))w.push(name+'派系与分队不同，核对跨军书例外。')
-   if(a.side&&e.cnTraits.includes(a.side==='忠诚派'?'叛乱派':'忠诚派'))w.push(name+'固定阵营不符。')
+ const block=(d,t)=>w.push(spot('block:'+a.dets.indexOf(d),t)),last=role=>{const i=a.dets.findLastIndex(d=>d.rows.some(r=>role.includes(byID[r.id].role)));return 'open:'+i+':'+a.dets[i]?.rows.findLastIndex(r=>role.includes(byID[r.id].role))}
+ if(sum6(count('盟军').flatMap(d=>d.rows))>Math.ceil(a.limit/2))block(count('盟军').at(-1),'盟军分队超过总上限的一半。')
+ if(!knight&&!titan&&sum6(rows.filter(r=>['Warlord','Lords of War'].includes(byID[r.id].role)))>Math.ceil(a.limit/4))w.push(spot(last(['Warlord','Lords of War']),'统帅和战争之王合计超过 '+Math.ceil(a.limit/4)+' 分。'))
+ if(a.limit<3000&&(rows.some(r=>byID[r.id].role==='Warlord')||count('统帅').length))conf('limit','统帅要求军队上限至少为 3000 分。')
+ if(knight&&(count('盟军').length+count('战争之王').length+count('统帅').length))block([...count('盟军'),...count('战争之王'),...count('统帅')][0],'骑士家族主力禁止另设盟军、统帅及战争之王分队。')
+ if(count('统帅').length>1||count('战争之王').length>1)block([...count('统帅').slice(1),...count('战争之王').slice(1)][0],'统帅、战争之王分队各限一个。')
+ for(const [i,d] of a.dets.entries()){
+  const t=chartIndex(d),f=factionOf(d),tag=t.cn+' · ',{slots,used,primes}=slotsOf(d),det=t=>w.push(spot('detset:'+i,t))
+  if(!d.rows.length)block(d,tag+'还未加入单位。')
+  if(t.typ==='统帅'&&!d.rows.some(r=>byID[r.id].cnType.join('').includes('典范')))block(d,tag+'须包括至少一个典范模型。')
+  if(t.typ==='盟军'&&a.fac&&f===a.fac)det(tag+'请指定与主力不同的盟军派系。')
+  if(t.fac&&f&&t.fac!==f)det(tag+'专属分队须核对所属军团。')
+  if(t.i>0&&f&&orgId(f)!==t.i&&t.i!==11&&t.i!==9&&t.typ!=='附加')det(tag+'请核对军书是否允许此分队。')
+  for(const [j,r] of d.rows.entries()){
+   const e=byID[r.id],k=roleOf(r),name=e.t+' · ',at=t=>w.push(spot('open:'+i+':'+j,t))
+   if(['主力','顶级','辅助','盟军','统帅'].includes(t.typ)&&f&&!inDet(e,d)&&t.i!==5)at(name+'派系与分队不同，核对跨军书例外。')
+   if(!named6(e,d,k))at(name+'不在本分队'+roles[k]+'位的允许范围内。'+t.note)
+   if(a.side&&e.cnTraits.includes(a.side==='忠诚派'?'叛乱派':'忠诚派'))at(name+'固定阵营不符。')
    if(e.cnType.join('').includes('独一无二')){
-    if(rows.filter(o=>o.id===r.id).length>1)w.push(name+'独一无二模型重复。')
-    if(r.prime&&!['后勤优势','特别委任'].includes(r.prime))w.push(name+'独一无二模型的优选增益受限。')
+    if(rows.filter(o=>o.id===r.id).length>1)at(name+'独一无二模型重复。')
+    if(r.prime&&!['后勤优势','特别委任'].includes(r.prime))at(name+'独一无二模型的优选增益受限。')
    }
    const ls=lines6(r)
-   if(ls.some(l=>l.v.note.includes('异端仪式'))&&(a.side==='忠诚派'||e.cnTraits.includes('执法派')))w.push(name+'异端神术限叛乱异端，执法派不可选。')
-   if(ls.some(l=>l.v.unknown))w.push(name+'存在未列价的换装，按 0 分暂计，请核对。')
-   if(ls.some(l=>l.g.ts)&&e.fac!=='Thousand Sons'&&f!=='Thousand Sons')w.push(name+'普罗斯佩罗秘法限千子。')
-   for(const l of ls)if(f&&l.v.note.startsWith('仅限具有')&&!l.v.note.includes('「'+factions[f]+'」'))w.push(name+l.v.name+' 限定其他军团。')
+   if(ls.some(l=>l.v.note.includes('异端仪式'))&&(a.side==='忠诚派'||e.cnTraits.includes('执法派')))at(name+'异端神术限叛乱异端，执法派不可选。')
+   if(ls.some(l=>l.v.unknown))at(name+'存在未列价的换装，按 0 分暂计，请核对。')
+   if(ls.some(l=>l.g.ts)&&e.fac!=='Thousand Sons'&&f!=='Thousand Sons')at(name+'普罗斯佩罗秘法限千子。')
+   for(const l of ls)if(f&&l.v.note.startsWith('仅限具有')&&!l.v.note.includes('「'+factions[f]+'」'))at(name+l.v.name+' 限定其他军团。')
    groupsFor(r).forEach((g,i)=>{
     const qty=ls.filter(l=>l.i===i).reduce((s,l)=>s+l.n*(g.paired&&l.v.name.startsWith('成对')?2:1),0)
     const ratio=g.h.match(/每 (\d+) 个模型中，1 /)
-    if(ratio&&qty>Math.floor(nModels(r)/Number(ratio[1])))w.push(name+'超过当前人数可选数量 · '+g.h)
-    if(g.h==='全队每个模型须从下列选 1'&&qty!==nModels(r))w.push(name+'现有 '+nModels(r)+' 个模型，须逐人选武器。')
-    if(g.h.includes('灵能学派')&&ls.some(l=>l.i===i&&l.n>1))w.push(name+'请核对重复选择的灵能学派。')
-    if(/任意配备爆弹枪的模型/.test(g.h)&&qty>nModels(r))w.push(name+'刺刀数量超过模型数。')
-    if(g.cap&&qty>g.cap)w.push(name+'选择数量超过限制 · '+g.h)
-    if(g.must&&qty<(g.cap||1))w.push(name+'需要选择 · '+g.h)
+    if(ratio&&qty>Math.floor(nModels(r)/Number(ratio[1])))at(name+'超过当前人数可选数量 · '+g.h)
+    if(g.h==='全队每个模型须从下列选 1'&&qty!==nModels(r))at(name+'现有 '+nModels(r)+' 个模型，须逐人选武器。')
+    if(g.h.includes('灵能学派')&&ls.some(l=>l.i===i&&l.n>1))at(name+'请核对重复选择的灵能学派。')
+    if(/任意配备爆弹枪的模型/.test(g.h)&&qty>nModels(r))at(name+'刺刀数量超过模型数。')
+    if(g.cap&&qty>g.cap)at(name+'选择数量超过限制 · '+g.h)
+    if(g.must&&qty<(g.cap||1))at(name+'需要选择 · '+g.h)
    })
   }
-  for(const k in used)if(used[k]>(slots[k]||0))w.push(tag+roles[k]+' 超出基础编制 '+(used[k]-(slots[k]||0))+' 位，请核对额外位置或调整分队。')
-  for(const k in primes)if(primes[k]>(t.primes[k]||0))w.push(tag+roles[k]+' 优选位不足。')
-  for(const s of ['后勤优势','资深士官'])if(d.rows.filter(r=>r.prime===s).length>1)w.push(tag+s+' 每分队限一次。')
+  for(const k in used)if(used[k]>(slots[k]||0))w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 超出基础编制 '+(used[k]-(slots[k]||0))+' 位，请核对额外位置或调整分队。'))
+  for(const k in primes)if(primes[k]>(t.primes[k]||0))w.push(spot('slot:'+i+'|'+k,tag+roles[k]+' 优选位不足。'))
+  for(const s of ['后勤优势','资深士官'])if(d.rows.filter(r=>r.prime===s).length>1)block(d,tag+s+' 每分队限一次。')
  }
- if(!knight&&!titan&&(apex>hc||aux+apex>cc+hc))w.push('现有指挥可解锁 '+cc+' 个辅助、'+hc+' 个顶级或辅助分队，请核对解锁来源。')
+ if(!knight&&!titan&&(apex>hc||aux+apex>cc+hc))block(a.dets.findLast(d=>['辅助','顶级'].includes(chartIndex(d).typ)),'现有指挥可解锁 '+cc+' 个辅助、'+hc+' 个顶级或辅助分队，请核对解锁来源。')
  return [...new Set(w)]
-}
-function checks(){
- const w=warnings()
- return `<details class="check6" ${w.length&&allRows().length?'open':''}><summary class="${w.length?'warn6':''}">${w.length?'待核对 · '+w.length+' 项':'基础检查未发现冲突'}　</summary>${w.map(v=>'<p>'+esc(v)+'</p>').join('')}</details><p class="hint6">自动检查分数、基础位置和部分资格。兵种比例、换装互斥、分队来源与军书例外仍需按条文核对。</p>${lack()}`
 }
 function selectChart(selected,primary){
  return org.groups.map((s,i)=>{
@@ -639,10 +617,11 @@ function selectChart(selected,primary){
  }).join('')
 }
 const priceMap6=new Map(acards.flatMap(a=>a.items).map(it=>[it.cn,it]))
+const tally6=(g,i,r)=>{const n=g.items.reduce((s,x,j)=>s+(r.count[i+'-'+j]||0),0);return `<small data-tally="${i}" class="${g.cap&&n>g.cap?'warn6':''}">${g.cap?n+' / '+g.cap:n?'已选 '+n:g.items.length+' 个选项'}</small>`}
 function option6(g,i,r){
  const flag=g.ts&&byID[r.id].fac==='Common'&&('n' in r?r.fac:factionOf(force().dets[+opened.split(':')[0]]||det()))!=='Thousand Sons'&&!lines6(r).some(l=>l.i===i)
  if(flag)return ''
- const one=g.cap===1&&g.items.length===1
+ const one=g.cap===1&&!g.paired
  const ref=g.ts?ruleMap.get('theprosperinearcana'):null
  const title=esc(g.h.replace(/\s*(?:（免费）|[+−-]\d+ 分)(?=($| \/))/,'').replace(/ \/ (模型|件)$/,'（每$1）'))+(ref?` <a class="more" href="#e/${ref.id}">学派效果</a>`:'')
  const rows=g.items.map((x,j)=>{
@@ -650,11 +629,11 @@ function option6(g,i,r){
   const original=priceMap6.get(x.name)
   const lookup=rcards.find(v=>v.t===x.name)||wcards.find(v=>v.t===x.name)||(original&&(findRule(original.en)||weaponMap.get(norm(original.en))?.[0]))
   const label=lookup?`<a href="#e/${lookup.id}">${esc(x.name)} ↗</a>`:esc(x.name)
-  const inp=one?`<input type="checkbox" data-cnt="${code}" ${n?'checked':''} aria-label="${esc(g.h)}">`:`<input aria-label="${esc(x.name)}数量" type="number" min="0" max="${g.paired&&x.name.startsWith('成对')?1:g.cap||999}" step="1" data-cnt="${code}" value="${n}">`
+  const inp=one?`<input type="checkbox" data-cnt="${code}" ${n?'checked':''} aria-label="${esc(g.items.length===1?g.h:x.name)}">`:`<input aria-label="${esc(x.name)}数量" type="number" min="0" max="${g.paired&&x.name.startsWith('成对')?1:g.cap||999}" step="1" data-cnt="${code}" value="${n}">`
   return `<div class="opt6">${inp}<div>${g.items.length===1?title:label}${x.note?'<small>'+esc(x.note)+'</small>':''}</div><b>${x.unknown?'待核价':sign6(x.v)}</b></div>`
  }).join('')
  if(g.items.length===1)return rows
- return `<details class="bundle6" ${g.items.some((x,j)=>r.count[i+'-'+j])?'open':''}><summary>${title} <small>　·　${g.items.length} 个选项</small></summary>${rows}</details>`
+ return `<details class="bundle6" ${g.items.some((x,j)=>r.count[i+'-'+j])?'open':''}><summary>${title} ${tally6(g,i,r)}</summary>${rows}</details>`
 }
 function editor6(r,di,ri){
  const code=di+':'+ri,e=byID[r.id],pr=['','资深士官','战斗老兵','战斗典范','特别委任','后勤优势','刺客特工','教团特工']
@@ -663,40 +642,78 @@ function editor6(r,di,ri){
  pr.push(...available.map(x=>x.t))
  if(!pr.includes(r.prime))pr.push(r.prime)
  const bonus=available.find(x=>x.t===r.prime)
- return `<div class="edit6" data-code="${code}"><div class="hint6">基础 ${e.pt} 分　·　${esc(e.cnComp)}</div>
+ return `<div class="edit6" data-code="${code}"><div class="opthead6"><div><small>${e.g}　/　${factions[e.fac]}</small><h2>${esc(e.t)}</h2></div><b data-cost>${price6(r)} 分</b></div>${stats(e)}<div class="hint6">基础 ${e.pt} 分　·　${esc(e.cnComp)}</div>
+ <div class="tools6">${btn6('edit:'+code,'完成','','solid6')}${btn6('copy:'+code,'复制','copy')}${link6('e/'+e.id,'单位卡','book')}${btn6('remove:'+code,'移出','close')}</div>
  <div class="tools6">${field('分队',`<select data-move6>${detOpts(di)}</select>`)}${field('优选增益',`<select data-prop="prime">${pr.map(n=>opt6(n,n||'未使用',r.prime)).join('')}</select>`)}
  ${r.prime==='后勤优势'?field('额外位置',`<select data-prop="extra">${Object.keys(roles).filter(k=>!['High Command','Command','Warlord','Lords of War','Fortification'].includes(k)).map(k=>opt6(k,roles[k],r.extra)).join('')}</select>`):''}
- ${photoInput(e)}${link6('e/'+e.id,'完整单位卡','book')}</div>
+ ${photoInput(e)}</div>
  ${bonus?ruleLine(bonus.t,bonus.en,bonus.summary,bonus):''}${groupsFor(r).map((g,i)=>option6(g,i,r)).join('')}
  <div class="tools6">${field('手动调分（可负）',`<input type="number" data-prop="adj" min="-9999" max="9999" value="${r.adj}">`)}
- ${field('备注',`<input data-prop="note" placeholder="装备归属、特殊增益等" value="${esc(r.note)}" maxlength="420">`)}</div>
- <div class="tools6">${btn6('edit:'+code,'完成','', 'solid6')}${btn6('copy:'+code,'复制一队','plus')}${btn6('remove:'+code,'移出军表','close')}</div></div>`
+ ${field('备注',`<input data-prop="note" placeholder="装备归属、特殊增益等" value="${esc(r.note)}" maxlength="420">`)}</div></div>`
 }
-function rosterRow(r,di,i){
- const e=byID[r.id],code=di+':'+i
- return `<section class="line6" id="unit6-${di}-${i}"><div class="linehead6"><a href="#e/${r.id}">${thumb(e)}</a><div><small>${e.g}　/　${factions[e.fac]}</small><h3><a href="#e/${r.id}">${esc(e.t)}</a></h3><small data-summary6>${nModels(r)} 个模型　·　${esc(describe6(r)||e.cnComp)}</small></div><b data-price6>${price6(r)} 分</b>${btn6('edit:'+code,opened===code?'收起':'换装')}</div>${opened===code?editor6(r,di,i):''}</section>`
+// What roster.js shows: detachments, each with the positions of its chart
+function offer6(e,d){
+ const n=allRows().filter(r=>r.id===e.id).length
+ return {k:e.id,n:e.t,sub:[e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+' 分',have:n,max:e.cnType.join('').includes('独一无二')?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).length>0,hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
 }
-function armyPage(){
- const a=force(),c=checks(),n=allRows().length
- return bar('army')+`<div class="inside catalog desk6 bench6 ${current==='build'?'adding':''}"><div class="benchtop"><h1>我的军表</h1>
- ${saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':''}<div class="tools6">${field('当前军表',`<select id="army6">${armies.lists.map((o,i)=>opt6(i,o.name,armies.active)).join('')}</select>`)}${btn6('new','新建军表','plus')}
- ${btn6('settings','军表设置','list')}${btn6('export','导出军表','download')}${link6('org/'+orgId(a.fac),'编制规则','book')}</div>
- <div id="settings6" class="settings6" ${allRows().length?'hidden':''}>${field('军表名称',`<input id="name6" value="${esc(a.name)}" maxlength="54">`)}
- ${field('分数上限',`<input type="number" min="1" max="999999" id="limit6" value="${a.limit}">`)}
- ${field('主力派系',`<select id="armyFac6">${facOpts(a.fac,'暂不限定')}</select>`)}
- ${field('阵营',`<select id="side6">${['','忠诚派','叛乱派'].map(v=>opt6(v,v||'未选',a.side)).join('')}</select>`)}</div></div>
- <div class="tally6"><div id="meter6">${meter()}</div>${flag6(c)}<span id="undo6">${recentRemove?btn6('undo','撤销移出 · '+byID[recentRemove.r.id].t,'back'):''}</span><nav>${link6('army','已选 '+n,'list',current==='build'?'':'on')}${link6('build','添加单位','plus',current==='build'?'on':'')}</nav></div>
- <div class="bench"><section id="shop6">${shop()}</section><section id="roster6"><div id="check6">${c}</div>
- ${a.dets.map((d,i)=>{
-  const t=chartIndex(d)
-  return `<section class="det6"><div class="dethead6"><div class="kicker">${i+1}　/　${t.typ}分队</div><b data-detsum="${i}">${sum6(d.rows)} 分</b></div>
-  <div class="tools6">${field('编制',`<select data-chart6="${i}">${selectChart(d.k,i===0)}</select>`)}${i?field('所属派系',`<select data-dfac="${i}">${facOpts(d.fac,'沿用主力')}</select>`):''}
-  ${btn6('pick:'+i,'选兵','plus')}${link6('org/'+(t.i||orgId(factionOf(d))),'规则','book')}${i&&!d.rows.length?btn6('drop:'+i,'撤下空分队','close'):''}</div>
-  ${chartText(t,d.rows,true)}${t.note?'<p class="hint6">'+esc(t.note)+'</p>':''}
-  ${d.rows.map((r,j)=>rosterRow(r,i,j)).join('')||`<div class="empty6">${btn6('pick:'+i,'选择第一个单位','plus','solid6')} ${btn6('ownpick:'+i,'从收藏挑选','units')} ${btn6('favpick:'+i,'从星标挑选','star')}</div>`}</section>`
- }).join('')}
- <div class="tools6">${field('增设分队',`<select id="newDet6">${selectChart(7,false)}</select>`)}${btn6('det','加入分队','plus')}</div>
- <p class="hint6">◆ 为优选位数。军表、收藏、星标及个人照片保存在此浏览器本机。「导出军表」生成当前军表的中文文本，不包含照片。</p></section></div>${backupBox()}</div>`
+const entry6=(r,i,j)=>{const e=byID[r.id];return entryView({id:i+':'+j,on:opened===i+':'+j,n:e.t,sub:nModels(r)+' 个模型　·　'+(describe6(r)||e.cnComp),pts:price6(r)+' 分',img:e.pics.length||shots.has(e.id)?thumb(e):''})}
+function plan(){
+ const a=force(),off=a.side&&(a.side==='忠诚派'?'叛乱派':'忠诚派'),[i,j]=opened.split(':').map(Number),r=a.dets[i]?.rows[j];spots.clear()
+ const issues=warnings()
+ const block=(d,i)=>{
+  const t=chartIndex(d),{slots,used,primes}=slotsOf(d),mine=cards.filter(e=>inDet(e,d)&&!(off&&e.cnTraits.includes(off))).sort((x,y)=>(x.fac==='Common')-(y.fac==='Common'))
+  return {id:String(i),t:t.typ+' · '+t.cn,sub:d.rows.length+' 个单位',sum:sum6(d.rows)+' 分',place:1,head:1,note:t.note,
+   tools:`<button class="conf6 ${opened==='d'+i?'on':''} ${badAt('detset:'+i)?'bad6':''}" data-run="detset:${i}"><small>分队设置</small><span>${esc([factions[factionOf(d)]||'未限定派系',i&&!d.fac?'沿用主力':''].filter(Boolean).join('　·　'))}</span>${icon('next',13)}</button>`,
+   parts:Object.keys({...slots,...used}).map(k=>({id:k,t:roles[k],lim:`${used[k]||0} / ${slots[k]||0}${t.primes[k]?`　◆ ${primes[k]||0} / ${t.primes[k]}`:''}`,bad:(used[k]||0)>(slots[k]||0),
+    rows:d.rows.map((r,j)=>roleOf(r)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>e.role===k&&named6(e,d,k)).map(e=>offer6(e,d))}))}
+ }
+ return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">自动检查分数、基础位置和部分资格。兵种比例、换装互斥、分队来源与军书例外仍需按条文核对。◆ 为优选位。</p>',
+  top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download'),
+  conf:[{at:'fac',t:'主力派系',v:factions[a.fac]||'未选择'},{at:'side',t:'阵营',v:a.side||'未选'},{at:'limit',t:'分数上限',v:num6(a.limit)+' 分'}],
+  blocks:a.dets.map(block),tail:`<div class="tools6">${btn6('adddet','增设分队','plus')}</div>${lack()}`,
+  opts:()=>r?editor6(r,i,j):opened==='+'?addPanel():opened[0]==='d'&&a.dets[opened.slice(1)]?detPanel(+opened.slice(1)):confPanel()}
+}
+const undo6=()=>recentRemove?btn6('undo','撤销 · '+recentRemove.t,'back'):''
+const select=v=>{opened=v;if(+v.split(':')[0]>=0&&v)force().at=+v.split(':')[0];redraw6()}
+const showCard=k=>unitSection(byID[k])
+const nameField=a=>field('军表名称',`<input id="name6" value="${esc(a.name)}" maxlength="54">`)
+const limitField=a=>`<div data-at="limit">${field('分数上限',`<input type="number" min="1" max="999999" id="limit6" value="${a.limit}">`)}</div>`
+const sideField=a=>`<div data-at="side">${field('阵营',`<select id="side6">${['','忠诚派','叛乱派'].map(v=>opt6(v,v||'未选',a.side)).join('')}</select>`)}</div>`
+function confPanel(){
+ const a=force()
+ return `<div class="opthead6"><h2>军表设置</h2></div><div class="sets6">${nameField(a)}<div data-at="fac">${field('主力派系',`<select id="armyFac6">${facOpts(a.fac,'暂不限定')}</select>`)}</div>${sideField(a)}${limitField(a)}</div><div class="tools6">${link6('org/'+orgId(a.fac),'编制规则','book')}</div>`
+}
+function detPanel(i){
+ const d=force().dets[i],t=chartIndex(d)
+ return `<div class="opthead6"><div><small>${t.typ}分队</small><h2>${esc(t.cn)}</h2></div><b>${sum6(d.rows)} 分</b></div><div class="sets6">${field('编制',`<select data-chart6="${i}">${selectChart(d.k,i===0)}</select>`)}
+ ${i?field('所属派系',`<select data-dfac="${i}">${facOpts(d.fac,'沿用主力')}</select>`):''}</div>${chartText(t)}${t.note?`<p class="hint6">${esc(t.note)}</p>`:''}
+ <div class="tools6">${link6('org/'+(t.i||orgId(factionOf(d))),'规则','book')}${i?btn6('undet:'+i,'移除分队','close'):''}</div>`
+}
+// Detachments to add: those of the books in the army, with what the commanders unlock
+function addPanel(){
+ const a=force(),facs=[...new Set(a.dets.map(factionOf).filter(Boolean))],u=unlocks(),n=typ=>a.dets.filter(d=>chartIndex(d).typ===typ).length
+ const lim={辅助:`${u.aux} / ${Math.max(0,u.cc+u.hc-u.apex)}`,顶级:`${u.apex} / ${u.hc}`,统帅:n('统帅')+' / 1',战争之王:n('战争之王')+' / 1'}
+ const why={辅助:'每个指挥位或最高指挥位解锁一个。',顶级:'主力和顶级分队的每个最高指挥位解锁一个。',盟军:'合计不超过分数上限的一半，派系须与主力不同。',统帅:'分数上限至少 3000 分。'}
+ const list=charts.map((t,k)=>({t,k})).filter(({t})=>t.typ!=='主力'&&(!facs.length||(!t.fac||facs.includes(t.fac))&&([0,11].includes(t.i)||t.i===9&&a.side!=='忠诚派'||facs.some(f=>orgId(f)===t.i))))
+ return `<div class="opthead6"><h2>增设分队</h2></div>`+['辅助','顶级','盟军','战争之王','统帅','附加'].map(typ=>{
+  const xs=list.filter(x=>x.t.typ===typ);return xs.length?`<h3>${typ}分队 <small>${lim[typ]||n(typ)||''}</small></h3>${why[typ]?`<p class="hint6">${why[typ]}</p>`:''}${xs.map(({t,k})=>`<div class="take6"><span>${esc(t.cn)}<small>${Object.entries(t.slots).map(([r,n])=>roles[r]+' ×'+n).join('、')}</small>${t.note?`<small>${esc(t.note)}</small>`:''}</span><span></span><b></b>${small('det:'+k,'增设'+t.cn,'plus')}</div>`).join('')}`:''
+ }).join('')
+}
+const blank6=a=>!a.fac&&!hasRows(a)
+const armyPage=()=>blank6(force())?startPage():bar('lists',force().name)+deskPage()
+// A new roster: name, limit, allegiance and faction, as in BattleScribe's dialog. The faction opens it.
+function startPage(){
+ const a=force(),legionOf=(xs,ls)=>`<div class="armies">${xs.map((f,i)=>factions[f]?`<button class="army army-${ls===friends?'loyal':ls[i].pic}" style="--hue:${ls[i].color}" data-run="fac:${esc(f)}">${plate(ls[i])}</button>`:'').join('')}</div>`
+ const rest=Object.keys(factions).filter(f=>f!=='Common'&&![...foes,...allies].includes(f)&&![10,11].includes(orgId(f)))
+ return bar('lists','新建军表')+`<div class="inside catalog desk6 start6"><h1>新建军表</h1>${saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':''}<span id="undo6">${undo6()}</span><div class="settings6">${nameField(a)}${limitField(a)}${sideField(a)}</div>
+ <div class="startfac6"><h2>选择主力派系</h2><input type="search" id="start6" placeholder="查找派系" aria-label="查找派系"></div><section>${header('叛乱军团')}${legionOf(foes,legions)}</section><section>${header('忠诚军团')}${legionOf(allies,friends)}</section>
+ ${rest.length?`<section>${header('其他势力')}<div class="cats">${rest.map(f=>`<button data-run="fac:${esc(f)}">${icon('flag',22)}<b>${factions[f]}</b><small>${cards.filter(e=>e.fac===f).length}</small><span>${esc(f)}</span></button>`).join('')}</div></section>`:''}${current==='lists'?backupBox():''}</div>`
+}
+function listsPage(){
+ const xs=briefOf().lists.filter(l=>!l.none);if(!xs.length)return startPage()
+ const hue=f=>[...legions,...friends][[...foes,...allies].indexOf(f)]?.color
+ return bar('lists')+`<div class="inside catalog desk6"><div class="head6"><h1>我的军表</h1>${btn6('new','新建军表','plus','solid6')}</div>${saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':''}<span id="undo6">${undo6()}</span>
+ ${listsView(xs.map(l=>({...l,hue:hue(armies.lists[l.i].fac)})),'军表')}${backupBox()}</div>`
 }
 // Models the player owns. Each entry is one unit configuration (same shape as a roster row) held n times.
 const ownKey=storagePrefix+'liber-cn-owned-v1'
@@ -816,23 +833,12 @@ function go6(where){
  if(location.hash==='#'+where)render()
  else location.hash=where
 }
-function redraw6(scroll=false){
- const down=$('shop6')?.scrollTop
- keep();drawNav()
- $('main').innerHTML=armyPage()
- if(down)$('shop6').scrollTop=down
- if(scroll&&opened)document.getElementById('unit6-'+opened.replace(':','-'))?.scrollIntoView({block:'start'})
-}
-function update6(el,r){
- keep()
- if($('meter6'))$('meter6').innerHTML=meter()
- if($('check6')){const c=checks();$('check6').innerHTML=c;$('flag6').outerHTML=flag6(c)}
- if(r){
-  const p=el.closest('.line6')
-  p.querySelector('[data-price6]').textContent=price6(r)+' 分'
-  p.querySelector('[data-summary6]').textContent=nModels(r)+' 个模型　·　'+(describe6(r)||byID[r.id].cnComp)
-  document.querySelectorAll('[data-detsum]').forEach(n=>n.textContent=sum6(force().dets[n.dataset.detsum].rows)+' 分')
- }
+function redraw6(){keep();drawNav();inPlace(()=>{$('main').innerHTML=extraPage(current)})}
+// Refresh figures in place so that the field being edited keeps its focus.
+function update6(r){
+ keep();if($('rows6'))drawDesk();if(!r)return
+ const box=document.querySelector('#opts6 [data-code]');box.querySelector('[data-cost]').textContent=price6(r)+' 分'
+ box.querySelectorAll('[data-tally]').forEach(n=>n.outerHTML=tally6(groupsFor(r)[n.dataset.tally],+n.dataset.tally,r))
 }
 function download6(){
  const a=force(),parts=[a.name+'　|　'+sum6(allRows())+' / '+a.limit+' 分',[a.side,factions[a.fac]].filter(Boolean).join('　'),'荷鲁斯之乱 · 黑暗纪年第三版']
@@ -953,9 +959,8 @@ function applyBackup(merge){
  afterImport(merge?'已合并备份内容':'已导入备份')
 }
 function afterImport(done){
- incoming=null;opened='';recentRemove=null;ownOpen=-1;ownRemoved=null;filter6.fac=force().fac
- keep();keepOwn();drawNav()
- $('main').innerHTML=current==='owned'?ownedPage():armyPage()
+ incoming=null;opened='';recentRemove=null;ownOpen=-1;ownRemoved=null;freshOffer()
+ keepOwn();redraw6()
  showNotice(ownError||saveError?done+'，但无法保存到浏览器，关闭页面后会丢失':done)
 }
 function backupAction(act){
@@ -968,48 +973,49 @@ function backupAction(act){
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-run]')
  if(!b)return
- const [act,s,j]=b.dataset.run.split(':'),i=Number(s),a=force(),d=a.dets[i]
- if(act.startsWith('own')&&act!=='ownpick')return ownAction(act,i,b)
+ const k=b.dataset.run,c=k.indexOf(':'),act=c<0?k:k.slice(0,c),v=c<0?'':k.slice(c+1),[i,j]=v.split(':').map(Number),a=force(),d=a.dets[i]
+ if(act.startsWith('own'))return ownAction(act,i,b)
  if(act==='backup'||act==='restore'||act.startsWith('import'))return backupAction(act)
+ if(deskRun(act,v,ev))return
+ if(act==='export')return download6()
+ if(act==='detset'||act==='adddet'){select(act==='adddet'?'+':'d'+i);return showIn('opts',{})}
+ if(act==='undo'){if(recentRemove){armies=recentRemove.armies;recentRemove=null;opened=''}return redraw6()}
+ const gone=t=>{recentRemove={t,armies:structuredClone(armies)}}
+ recentRemove=null
  if(act==='add'||act==='deploy'){
-  const src=act==='deploy'?owned[i]:null,e=byID[src?src.id:i],fac=src?.fac||e.fac
-  if(!a.fac&&$('shop6')&&filter6.fac&&inArmy(e,filter6.fac)&&a.at===0&&!a.dets[0].rows.length&&![10,11].includes(group6(e)))a.fac=filter6.fac
+  const src=act==='deploy'?owned[i]:null,e=byID[src?src.id:i],fac=src?.fac||e.fac,to=b.closest('[data-to]')?.dataset.to
+  if(to)a.at=+to
   if((a.fac||fac)==='Questoris Familia'&&a.at===0&&!a.dets[0].rows.length&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===5&&t.typ==='主力')
   if(!a.fac&&fac!=='Common'&&!a.dets[0].rows.length&&a.at===0&&![10,11].includes(group6(e)))a.fac=fac
-  det().rows.push({id:e.id,adj:0,count:{...src?.count},note:src?.note||'',prime:'',extra:''});opened=a.at+':'+(det().rows.length-1)
-  recentRemove=null
-  // Next to the list the new unit opens at once; on narrow screens the units stay, so that several can be added.
-  if($('shop6')){redraw6(wide6.matches);showNotice('已加入 · '+e.t)}
-  else{keep();go6('army')}
+  det().rows.push({id:e.id,adj:0,count:{...src?.count},note:src?.note||'',prime:'',extra:''})
+  const at=a.at+':'+(det().rows.length-1)
+  // On a wide page the new unit is chosen at once and its options open; on narrow ones the units stay, so that several can be added.
+  if(wide.matches||!$('shop6'))opened=at
+  if($('shop6')){offer.to=String(a.at);redraw6();showNotice('已加入 · '+e.t);const el=$('row-'+at);el?.classList.add('new6');if(wide.matches)el?.scrollIntoView({block:'nearest'})}
+  else{keep();waiting={slot:'row-'+at};go6('army')}
   return
  }
- if(act==='role'){filter6.role=s;shown6=60;return showShop()}
- if(act==='tocheck'){
-  if(!wide6.matches&&current==='build')return go6('army')
-  $('check6').querySelector('details').open=true;$('check6').scrollIntoView({behavior:'smooth',block:'start'});return
+ if(act==='fac'){setFac(v);freshOffer();keep();return current==='army'?redraw6():go6('army')}
+ if(act==='new'){let n=armies.lists.findIndex(blank6);if(n<0)n=armies.lists.push(blankArmy(armies.lists.length+1))-1;armies.active=n;opened='';freshOffer();keep();return go6('army')}
+ if(act==='dup'){const l=structuredClone(armies.lists[i]);l.name=(l.name+'（副本）').slice(0,54);armies.lists.splice(i+1,0,l);if(armies.active>i)armies.active++}
+ if(act==='drop'){gone('删除 '+armies.lists[i].name);armies.lists.splice(i,1);if(!armies.lists.length)armies.lists.push(blankArmy(1));if(armies.active>=i)armies.active=Math.max(0,armies.active-1);opened='';freshOffer()}
+ if(act==='det'){
+  const t=charts[i];a.dets.push({k:i,fac:'',rows:[]});a.at=a.dets.length-1;offer.to=String(a.at);offer.only='';offer.fold.clear();opened='d'+a.at;redraw6()
+  // Allies and lords of war choose their own faction; the others go on with the list.
+  return ['盟军','战争之王'].includes(t.typ)?showIn('opts',{}):showIn('army',{slot:'block-'+a.at})
  }
- if(act==='more'){shown6+=60;$('hit6').innerHTML=pickList();return}
- if(act==='reset'){shown6=60;filter6={q:'',fac:'',role:'',stars:false,pics:false,own:false};return showShop()}
- if(act==='export')return download6()
- if(act==='settings'){$('settings6').hidden=!$('settings6').hidden;return}
- if(act==='favpick'||act==='ownpick'){a.at=i;keep();go6(act==='ownpick'?'owned':'stars');return}
- if(act==='pick'){a.at=i;keep();filter6.fac=factionOf(d);filter6.role='';filter6.q='';shown6=60;return showShop()}
- if(act==='new'){filter6.fac='';armies.lists.push(blankArmy(armies.lists.length+1));armies.active=armies.lists.length-1;opened='';recentRemove=null}
- if(act==='det'){a.dets.push({k:+$('newDet6').value,fac:'',rows:[]});a.at=a.dets.length-1}
- if(act==='drop'&&i&&d&&!d.rows.length){a.dets.splice(i,1);a.at=0;opened='';recentRemove=null}
- if(act==='edit'){opened=opened===s+':'+j?'':s+':'+j;a.at=i}
- if(act==='copy'){d.rows.push(structuredClone(d.rows[j]));opened=i+':'+(d.rows.length-1)}
- if(act==='remove'){recentRemove={r:d.rows.splice(+j,1)[0],i,j:+j};opened=''}
- if(act==='undo'&&recentRemove){const {r,i,j}=recentRemove;a.dets[i].rows.splice(j,0,r);recentRemove=null}
- redraw6(['edit','copy'].includes(act))
- if(act==='det')document.querySelectorAll('.det6')[a.at].scrollIntoView({block:'start'})
- if(act==='new')$('name6').select()
+ if(act==='undet'&&i&&d){gone('移除 '+chartIndex(d).cn);a.dets.splice(i,1);a.at=0;opened='';offer.to='';if(!wide.matches&&viewOf()==='opts'){keep();return go6('army')}}
+ if(act==='edit'){a.at=i;opened=opened===v&&wide.matches?'':v;if(!wide.matches){keep();return go6(viewOf()==='opts'?'army':'opts')}}
+ if(act==='copy'){d.rows.push(structuredClone(d.rows[j]));if(opened)opened=i+':'+(d.rows.length-1)}
+ if(act==='remove'){gone('移出 '+byID[d.rows[j].id].t);d.rows.splice(j,1);opened='';if(!wide.matches&&viewOf()==='opts'){keep();return go6('army')}}
+ redraw6()
 })
+function setFac(f){const a=force();a.fac=f;if(f==='Questoris Familia'&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===5&&t.typ==='主力')}
 function setCount(el,r,edit,isChange){
  const ds=el.dataset,v=el.value,g=groupsFor(r)[ds.cnt.split('-')[0]]
  let n=el.type==='checkbox'?Number(el.checked):Math.max(0,Math.min(+el.max||999,Math.trunc(+v||0)))
  if(el.type==='number'&&(isChange||+v!==n))el.value=n
- if((g.cap===1||g.paired)&&n)for(const alt of edit.querySelectorAll('[data-cnt^="'+ds.cnt.split('-')[0]+'-"]'))if(alt!==el&&(!g.paired||+el.max===1||+alt.max===1)){alt.value=0;delete r.count[alt.dataset.cnt]}
+ if((g.cap===1||g.paired)&&n)for(const alt of edit.querySelectorAll('[data-cnt^="'+ds.cnt.split('-')[0]+'-"]'))if(alt!==el&&(!g.paired||+el.max===1||+alt.max===1)){if(alt.type==='checkbox')alt.checked=false;else alt.value=0;delete r.count[alt.dataset.cnt]}
  if(n)r.count[ds.cnt]=n
  else delete r.count[ds.cnt]
 }
@@ -1017,21 +1023,17 @@ function handle6(ev){
  const el=ev.target,ds=el.dataset,k=el.id,v=el.value,a=force(),isChange=ev.type==='change'
  if(k==='backupFile'){if(isChange)readBackup(el.files[0]);return}
  if(el.type==='file'&&ds.photo6){if(isChange)addPicture(el.files[0],+ds.photo6);return}
- if(el.tagName==='SELECT'&&!isChange||isChange&&['q6','ownq'].includes(k))return
+ if(el.tagName==='SELECT'&&!isChange||isChange&&(k==='ownq'||k==='start6'||ds.find==='q'))return
+ if(ds.find)return deskFind(el)
+ if(k==='start6'){const q=norm(v);document.querySelectorAll('.start6 [data-run^="fac:"]').forEach(x=>{x.hidden=!norm(x.textContent+x.dataset.run).includes(q)});document.querySelectorAll('.start6 section:has([data-run^="fac:"])').forEach(x=>{x.hidden=!x.querySelector('[data-run]:not([hidden])')});return}
  if(k==='orgIndex'){location.hash='org/'+v;return}
- if(k==='at6'){a.at=+v;keep();if($('shop6')){filter6.fac=factionOf(det());$('fac6').value=filter6.fac;$('hit6').innerHTML=pickList()}return}
- if(['q6','fac6','role6','stars6','pics6','own6'].includes(k)){
-  shown6=60
-  filter6[k.slice(0,-1)]=el.type==='checkbox'?el.checked:v
-  $('hit6').innerHTML=pickList();return
- }
- if(k==='name6'){a.name=v.trim()||'未命名军队';$('army6').selectedOptions[0].textContent=a.name;keep();return}
+ if(k==='at6'){a.at=+v;keep();return}
+ if(k!=='ownfac'&&!el.closest('[data-own]'))recentRemove=null
+ if(k==='name6'){a.name=v.trim()||'未命名军队';update6();return}
  if(k==='limit6'){a.limit=Math.max(1,Math.min(999999,Math.trunc(+v||0)));if(isChange)el.value=a.limit;update6();return}
- if(k==='army6'){armies.active=+v;opened='';recentRemove=null;filter6.fac=force().fac;redraw6();return}
  if(k==='armyFac6'||k==='side6'){
-  if(k==='armyFac6'){a.fac=v;filter6.fac=v;if(v==='Questoris Familia'&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===5&&t.typ==='主力')}
-  else a.side=v
-  redraw6();$('settings6').hidden=false;return
+  if(k==='armyFac6')setFac(v);else a.side=v
+  redraw6();return
  }
  if(ds.chart6!==undefined||ds.dfac!==undefined){
   if(ds.chart6!==undefined)a.dets[ds.chart6].k=+v
@@ -1045,24 +1047,25 @@ function handle6(ev){
  if(!edit)return
  const [i,j]=edit.dataset.code.split(':').map(Number),d=a.dets[i],r=d.rows[j]
  if(ds.move6!==undefined&&i!==+v){
-  d.rows.splice(j,1);a.at=+v;det().rows.push(r);opened=v+':'+(det().rows.length-1);recentRemove=null;redraw6(true);return
+  d.rows.splice(j,1);a.at=+v;det().rows.push(r);opened=v+':'+(det().rows.length-1);redraw6();return
  }
  if(ds.prop){
   r[ds.prop]=ds.prop==='adj'?Math.min(9999,Math.max(-9999,Math.trunc(+v||0))):v
   if(ds.prop==='adj'&&isChange)el.value=r.adj
-  if(['prime','extra'].includes(ds.prop)){if(ds.prop==='prime')r.extra=v==='后勤优势'?'Retinue':'';redraw6(true);return}
-  update6(el,r)
+  if(['prime','extra'].includes(ds.prop)){if(ds.prop==='prime')r.extra=v==='后勤优势'?'Retinue':'';redraw6();return}
+  update6(r)
  }
  if(ds.cnt){
   setCount(el,r,edit,isChange)
-  update6(el,r)
+  update6(r)
  }
 }
 document.addEventListener('input',handle6)
 document.addEventListener('change',handle6)
 function extraPage(c){
  if(c==='org')return orgPage()
- if(c==='army'||c==='build')return armyPage()
+ if(c==='army'||c==='build'||c==='opts')return armyPage()
+ if(c==='lists')return listsPage()
  if(c==='stars')return favorites()
  if(c==='owned')return ownedPage()
  return listing(c)
@@ -1105,6 +1108,8 @@ function render(){
  if(preview.open)preview.close()
  document.body.classList.remove('navopen')
  const [a,b]=location.hash.slice(1).split('/')
+ // #army/2 opens the third list, from the overview or the personal page. The number is dropped, so that a reload keeps what is chosen later.
+ if(a==='army'&&b!==undefined){if(armies.lists[b]){armies.active=+b;opened='';freshOffer();keep()}history.replaceState(null,'','#army')}
  entry=a==='e'?byID[Number(b)]:null
  current=entry?entry.c:Object.hasOwn(cats,a)?a:'home'
  group=groups(current)[Number(b)]||''
@@ -1115,7 +1120,6 @@ function render(){
  document.title=(entry?entry.t:current==='home'?'荷鲁斯之乱':cats[current])+' · 军团档案馆 · 第三版'
  $('main').innerHTML=entry?readEntry(entry):current==='home'?landing():current==='about'?about():extraPage(current)
  window.scrollTo(0,0)
- if(current==='army'&&opened)document.getElementById('unit6-'+opened.replace(':','-'))?.scrollIntoView({block:'start'})
 }
 document.addEventListener('click',ev=>{
  const btn=ev.target.closest('button,[data-do],a')
@@ -1139,7 +1143,6 @@ document.addEventListener('click',ev=>{
   persist()
   if(current==='home'&&isDemo)$('main').innerHTML=landing()
   else if(current==='stars')$('main').innerHTML=favorites()
-  else if(btn.closest('#hit6'))$('hit6').innerHTML=pickList()
   else btn.outerHTML=bookmark(byID[id],btn.classList.contains('full'))
   drawNav()
  }
@@ -1175,8 +1178,5 @@ document.addEventListener('keydown',ev=>{
 if(!isDemo)document.documentElement.style.setProperty('--battle','url("'+source(264)+'")')
 if(!isDemo)document.documentElement.style.setProperty('--smoke','url("'+source(277)+'")')
 window.addEventListener('hashchange',render)
-// The personal page links to one roster: #army/2. The number is dropped, so that a reload keeps what is chosen later.
-const wanted=/^#army\/(\d+)$/.exec(location.hash)
-if(wanted){if(armies.lists[wanted[1]]){armies.active=+wanted[1];keep()}history.replaceState(null,'','#army')}
 if(localStorage.getItem(rosterKey)||localStorage.getItem(ownKey))keepBrief()
 render()

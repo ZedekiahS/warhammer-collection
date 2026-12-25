@@ -33,8 +33,8 @@ const index=[
  ...G.rules.map((r,i)=>({h:'r/'+i,t:r.n,e:r.en,s:r.c,k:'规则'})),
  ...wlist.map((w,i)=>({h:'w/'+i,t:w.n,e:w.en,s:w.u.size+' 个单位使用',k:'武器'}))
 ].map(x=>({...x,q:norm(x.t)+'|'+norm(x.e)}))
-const nav=[['home','home',(G.facWord||'派系')+'总览'],...(G.army?[['owned','box','我的收藏'],['army','flag',G.army.sizes?'我的军表':'我的名单']]:[]),['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则']].filter(([k])=>k!=='rules'||G.rules.length)
-const names={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',...(G.army&&{build:G.army.sizes?'我的军表':'我的名单'})}
+const nav=[['home','home',(G.facWord||'派系')+'总览'],...(G.army?[['owned','box','我的收藏'],['lists','flag',G.army.sizes?'我的军表':'我的名单']]:[]),['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则']].filter(([k])=>k!=='rules'||G.rules.length)
+const names={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',...(G.army&&Object.fromEntries(['army','build','opts'].map(k=>[k,G.army.sizes?'我的军表':'我的名单'])))}
 let page='home',args=[]
 const text=t=>{
  let out='',list=false
@@ -112,16 +112,21 @@ function grid(t,marks){
  return `<div class="xscroll" tabindex="0"><table class="wp3 codexwp"><thead><tr><th>${esc(t.h)}</th>${t.c.map(c=>`<th>${esc(c)}</th>`).join('')}${marks?'<th></th>':''}</tr></thead><tbody>${t.r.map(r=>`<tr><td><a href="#w/${wid.get(r[1]||r[0])}">${esc(r[0])}<small>${esc(r[1])}${marks?uses(r):''}</small></a></td>${r.slice(2).map((v,i)=>`<td class="${i===last&&t.kw!==false?'kwcell':''}">${esc(v)||'-'}</td>`).join('')}${marks?`<td>${star('w/'+wid.get(r[1]||r[0]))}</td>`:''}</tr>`).join('')}</tbody></table></div>`
 }
 const uses=r=>{const w=weapons.get(r[1]||r[0]);return `　·　${w.u.size} 个单位${w.p.size>1?`　·　共 ${w.p.size} 种属性`:''}`}
-function unit(u){
- const f=facs.get(u.f),by=(leaders.get(u.k)||[]).map(k=>units.get(k))
+// Profile, weapons, abilities and points: the page of a unit, or a column beside a list
+function unitCard(u){
+ const by=(leaders.get(u.k)||[]).map(k=>units.get(k))
  const stats=(u.stats||[]).map(s=>`<div class="xscroll stats3 codexstats" tabindex="0"><table class="stat"><tr><th>${esc(s.h||'模型')}</th>${s.c.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>${s.r.map(r=>`<tr>${r.map((v,i)=>i?`<td>${esc(v)||'-'}</td>`:`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')
  const named=(h,ks)=>ks.length?head(h)+rows(ks.filter(Boolean).map(x=>unitRow(x))):''
- return crumbs([f.n,'f/'+f.id],[u.n])+`<div class="inside paper"><div class="readtools"><a href="#f/${f.id}">${icon('back',15)}${esc(f.n)}</a>${link(u.url,'原文')}${star('u/'+u.k,true)}</div>
- <div class="unithead unitplate" style="--hue:${hue(u.f)}">${face(u.f)}<div><p class="kicker">${esc(f.n)}　/　${esc(u.r)}${u.leg?'　/　'+esc(G.legWord):''}</p><div class="utitle"><h1>${esc(u.n)}</h1>${cost(u)}</div><div class="enname">${esc(u.en)}</div><div class="tags">${(u.kw||[]).map(k=>`<span>${esc(k)}</span>`).join('')}</div></div></div>
- ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}</div>`:''}${stats}${u.note?`<div class="ruletext note6">${text(u.note)}</div>`:''}<article>${(u.wp||[]).filter(t=>t.r.length).length?head('武器')+u.wp.filter(t=>t.r.length).map(t=>grid(t)).join(''):''}
+ return `${stats}${u.note?`<div class="ruletext note6">${text(u.note)}</div>`:''}<article>${(u.wp||[]).filter(t=>t.r.length).length?head('武器')+u.wp.filter(t=>t.r.length).map(t=>grid(t)).join(''):''}
  ${items(u.sec)}${(u.li||[]).filter(l=>l.l.length).map(l=>head(l.h)+`<div class="ruletext">${text(l.l.map(x=>l.plain?x:'• '+x).join('\n'))}</div>`).join('')}
  ${(u.pts||[]).length?head('分数')+`<div class="rows">${u.pts.map(p=>`<div class="entryrow prices"><div>${esc(p[0])}</div><b>${esc(p[1])} 分</b></div>`).join('')}</div>`:''}
- ${named(G.leadWord||'可以加入的单位',(u.lead||[]).map(k=>units.get(k)))}${named(G.ledWord||'可以带领本单位的角色',by)}</article><footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
+ ${named(G.leadWord||'可以加入的单位',(u.lead||[]).map(k=>units.get(k)))}${named(G.ledWord||'可以带领本单位的角色',by)}</article>`
+}
+function unit(u){
+ const f=facs.get(u.f)
+ return crumbs([f.n,'f/'+f.id],[u.n])+`<div class="inside paper"><div class="readtools"><a href="#f/${f.id}">${icon('back',15)}${esc(f.n)}</a>${link(u.url,'原文')}${star('u/'+u.k,true)}</div>
+ <div class="unithead unitplate" style="--hue:${hue(u.f)}">${face(u.f)}<div><p class="kicker">${esc(f.n)}　/　${esc(u.r)}${u.leg?'　/　'+esc(G.legWord):''}</p><div class="utitle"><h1>${esc(u.n)}</h1>${cost(u)}</div><div class="enname">${esc(u.en)}</div><div class="tags">${(u.kw||[]).map(k=>`<span>${esc(k)}</span>`).join('')}</div></div></div>
+ ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}</div>`:''}${unitCard(u)}<footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
 }
 function weapon(i){
  const w=wlist[i],ps=[...w.p.values()],hs=[...new Set(ps.map(p=>p.h))]
@@ -165,7 +170,7 @@ function rule(i){const r=G.rules[i];return crumbs(['核心规则','rules'],[r.n]
 function about(){return crumbs(['版本与来源'])+`<div class="inside paper"><h1>版本与来源</h1><p class="enname">${esc(G.title)} · ${esc(G.edition)}</p><div class="ruletext">${text(G.note)}</div><p class="hint6">${G.fac.length} 个${G.facWord||'派系'}　·　${G.units.length} 张单位卡　·　${wlist.length} 种武器　·　数据更新于 ${esc(G.updated)}</p><div class="sources">${G.source.map(([t,u])=>link(u,esc(t))).join('')}</div></div>`}
 function drawNav(){
  document.documentElement.classList.toggle('day',!!prefs.light)
- $('nav').innerHTML=`<a href="index.html" class="navlink">${icon('back')}全部游戏</a>`+nav.map(([k,i,n])=>`${k==='all'?'<div class="navcap">资料索引</div>':''}<a href="#${k}" class="navlink ${page===k||k==='home'&&['f','u'].includes(page)||k==='weapons'&&page==='w'||k==='rules'&&page==='r'||k==='army'&&page==='build'?'on':''}">${icon(i)}${n}${k==='stars'?`<span class="badge">${prefs.stars.length}</span>`:G.army&&k==='owned'?`<span class="badge">${ownSum(owned).models}</span>`:G.army&&k==='army'?`<span class="badge">${armies.lists.filter(a=>a.rows.length).length}</span>`:''}</a>`).join('')
+ $('nav').innerHTML=`<a href="index.html" class="navlink">${icon('back')}全部游戏</a>`+nav.map(([k,i,n])=>`${k==='all'?'<div class="navcap">资料索引</div>':''}<a href="#${k}" class="navlink ${page===k||k==='home'&&['f','u'].includes(page)||k==='weapons'&&page==='w'||k==='rules'&&page==='r'||k==='lists'&&['army','build','opts'].includes(page)?'on':''}">${icon(i)}${n}${k==='stars'?`<span class="badge">${prefs.stars.length}</span>`:G.army&&k==='owned'?`<span class="badge">${ownSum(owned).models}</span>`:G.army&&k==='lists'?`<span class="badge">${armies.lists.filter(a=>a.rows.length).length}</span>`:''}</a>`).join('')
  $('tools').innerHTML=`<div class="flex"><a href="#about" class="navlink ${page==='about'?'on':''}">${icon('info')}版本与来源</a><button class="iconbtn" data-do="theme" aria-label="切换深浅色" title="切换深浅色">${icon(prefs.light?'moon':'sun',19)}</button></div>`
  $('mobile').innerHTML=`<button class="iconbtn" data-do="menu" aria-label="切换目录">${icon('menu',19)}</button><a href="#home">${esc(G.title)}</a><button class="iconbtn" data-do="find" aria-label="搜索">${icon('search',19)}</button>`
 }

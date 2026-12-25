@@ -7,7 +7,7 @@ const org={
  links:['',''],
  tabs:[
   {cn:'先遣队',en:'Forward party',i:0,typ:'主力',slots:{Command:1,Troops:3},primes:{Troops:1}},
-  {cn:'观测组',en:'Observation post',i:0,typ:'辅助',slots:{Support:2},primes:{}},
+  {cn:'观测组',en:'Observation post',i:0,typ:'辅助',slots:{Support:2},primes:{},only:{Support:'观测员'},note:'支援位只收观测员。'},
   {cn:'守备队',en:'Watch detail',i:1,typ:'主力',slots:{Command:1,Troops:2,Support:1},primes:{Command:1}}
  ]
 }
