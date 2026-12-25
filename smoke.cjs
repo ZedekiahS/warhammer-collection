@@ -118,6 +118,7 @@ async function test() {
     for (const [a,b] of [[1000,1001],[1001,1000]]) moved.units['x'+a] = moved.units[b]
     moved.owned = moved.owned.map(r=>({...r,id:'x'+(r.id===1000?1001:1000)}))
     await pick(moved)
+    await page.waitForSelector('[data-run="importall"]')
     assert.match(await page.locator('#backup6').innerText(),/将跳过：不存在的单位/)
     await page.click('[data-run="importall"]')
     assert.equal(await page.locator('#ownlist .line6').count(),2,'rows follow the unit name, not its number')
