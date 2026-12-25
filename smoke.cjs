@@ -16,12 +16,14 @@ async function rules(browser,url,errors) {
     byID[1002].en='0-1 Hill Observer'
     charts.push({cn:'勘测队',en:'Survey team',i:0,typ:'辅助',slots:{Support:1},primes:{},by:['^哨站指挥员$','哨站指挥员']},
       {cn:'友军',en:'Friends',i:0,typ:'盟军',slots:{Command:1},primes:{}},
-      {cn:'高台',en:'High seat',i:0,typ:'战争之王',slots:{Command:1,Troops:1},primes:{}})
+      {cn:'高台',en:'High seat',i:0,typ:'战争之王',slots:{Command:1,Troops:1},primes:{}},
+      {cn:'专精队',en:'Picked column',i:0,typ:'主力',slots:{Command:1,Troops:3},primes:{Troops:1},prime:'战斗老兵',also:['Observation post'],most:{'Observation post':1},plus:{per:['Troops'],to:['Support']}})
+    byID[1003].rules.push(['',['Consul-Delegatus']])
     // Detachments as [chart, faction, ...units]; the first one also holds an observer, whose missing place is not looked at.
     window.army = (...dets)=>{
       const a=force();a.fac='Iron Warriors';a.limit=9000;a.at=0
       a.dets=dets.map(([k,fac,...ids])=>({k,fac,rows:ids.map(id=>({id,adj:0,count:{},note:'',prime:'',extra:''}))}))
-      return warnings().filter(t=>/解锁|至多一支|须全部选自/.test(t))
+      return warnings().filter(t=>/解锁|至多一支|须全部选自|只可另选|至多带|至多一名/.test(t))
     }
   })
   const army = (...dets)=>page.evaluate(d=>army(...d),dets)
@@ -42,6 +44,18 @@ async function rules(browser,url,errors) {
   await army([0,'',1001,1000])
   const primes = await page.evaluate(()=>[...new DOMParser().parseFromString(editor6(force().dets[0].rows[1],0,1),'text/html').querySelectorAll('[data-prop="prime"] option')].map(o=>o.value))
   assert.ok(primes.includes('战斗老兵') && primes.includes('后勤优势') && !primes.includes('特别委任') && !primes.includes('资深士官'),primes.join())
+  // A special primary detachment names the detachments that may join it, adds positions and may allow a single advantage.
+  const picked = [6,'',1001,1000]
+  assert.deepEqual(await army(picked,post),[])
+  assert.match((await army(picked,survey)).join(),/勘测队 · 专精队只可另选观测组（至多 1 支）/)
+  assert.match((await army(picked,post,post)).join(),/观测组 · 专精队至多带 1 支，现有 2 支/)
+  await army([6,'',1001,1000,1000])
+  assert.deepEqual(await page.evaluate(()=>{
+    const html=x=>new DOMParser().parseFromString(x,'text/html')
+    return [slotsOf(force().dets[0]).slots.Support,[...html(editor6(force().dets[0].rows[1],0,1)).querySelectorAll('[data-prop="prime"] option')].map(o=>o.value),[...html(addPanel()).querySelectorAll('[data-run^="det:"]')].map(e=>e.dataset.run)]
+  }),[2,['','战斗老兵'],['det:1']])
+  assert.deepEqual(await army([0,'',1003]),[])
+  assert.match((await army([0,'',1003],ally(1003))).join(),/军团代表全军至多一名，现有 2 名/)
   await page.close()
 }
 

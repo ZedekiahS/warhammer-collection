@@ -544,6 +544,10 @@ function slotsOf(d){
   if(r.prime==='教团特工')more('Support',1)
   if(r.prime==='刺客特工')more('Support',3)
  }
+ // `n` positions that several roles share: what is taken counts first, the rest is open to each of them
+ const t=chartIndex(d),share=(ks,n)=>{const free=Math.max(0,n-ks.reduce((s,k)=>s+(used[k]||0),0));for(const k of ks){const m=Math.min(used[k]||0,n);n-=m;if(m+free||used[k])slots[k]=m+free}}
+ if(t.plus)share(t.plus.to,t.plus.per.length?d.rows.filter(r=>t.plus.per.includes(roleOf(r))).length:allRows().filter(r=>!typesOf(byID[r.id]).some(x=>/^载具/.test(x))).length)
+ for(const [k,from] of Object.entries(t.swap?.[factionOf(d)]||{}))share([from,k],slots[from])
  return {slots,used,primes}
 }
 // What a commander unlocks: `n` auxiliary detachments, or one apex detachment, or `tank` auxiliary detachments of vehicles
@@ -587,12 +591,24 @@ const army6=e=>[e.g,e.t,...e.cnTraits].join(' ')
 const named6=(e,d,k)=>{const x=chartIndex(d).only?.[k];return !x||new RegExp(x).test(e.t)}
 // At most one in the army: "0-1" before the name
 const single6=e=>/^0-1 /.test(e.en)
+const envoy6=e=>e.rules.some(x=>x[1].includes('Consul-Delegatus'))
+const typesOf=e=>e.cnType.map(x=>x.replace(/^[^:：]*[:：]/,'').trim())
+// Limits a special primary detachment puts on the whole army: which detachments may join it (`also`), and why it keeps a unit out, '' when it does not
+const mayJoin=t=>{const {also}=chartIndex(force().dets[0]);return !also||also.includes(t.typ==='统帅'?'Warlord':t.en)}
+const joinText=p=>p.cn+'只可另选'+p.also.map(en=>charts.find(t=>t.en===en).cn+(p.most?.[en]?'（至多 '+p.most[en]+' 支）':'')).join('、')
+function barred(e,d){
+ const p=chartIndex(force().dets[0]),types=typesOf(e)
+ if(p.lords&&chartIndex(d).typ==='战争之王'&&!types.some(x=>new RegExp(p.lords).test(x)))return p.cn+'的战争之王分队只收运输载具'
+ if(p.smith&&types.some(x=>new RegExp(p.smith[0]).test(x))&&!e.rules.some(x=>x[1].some(n=>n.startsWith('Battlesmith'))))return p.cn+'的'+p.smith[1]+'须有战争铁匠（X）'
+ return p.still&&e.models.some(m=>['0','-'].includes(m[1]))?p.cn+'不收移动值为 0 或横线的单位':''
+}
 // Why a unit may not take a prime advantage in this detachment, '' when it may
 function noPrime(r,d,p=r.prime){
- const e=byID[r.id],t=chartIndex(d),side=force().side,types=e.cnType.map(x=>x.replace(/^[^:：]*[:：]/,'')),all=re=>types.every(x=>re.test(x)),some=re=>types.some(x=>re.test(x)),trait=re=>e.cnTraits.some(x=>re.test(x)),is=(...xs)=>xs.includes(e.en)
+ const e=byID[r.id],t=chartIndex(d),side=force().side,types=typesOf(e),all=re=>types.every(x=>re.test(x)),some=re=>types.some(x=>re.test(x)),trait=re=>e.cnTraits.some(x=>re.test(x)),is=(...xs)=>xs.includes(e.en)
  if(!p)return ''
  if(rulesOf(r).includes('Inductii'))return '新征者不能领取优选增益'
  if(some(/独一无二/)&&!['后勤优势','特别委任'].includes(p))return '独一无二单位只能选特别委任或后勤优势'
+ if(t.prime&&p!==t.prime)return t.cn+'只能选'+t.prime
  if(t.fixed!=null&&['后勤优势','刺客特工','教团特工'].includes(p)&&!(p==='后勤优势'&&t.fixed))return t.cn+'不能用优选增益添加位置'
  const once=(own,other)=>t.typ!=='主力'?'只能用在主力分队':side===other||e.cnTraits.includes(other)?'限'+own:''
  const need=(ok,s)=>ok?'':s
@@ -605,6 +621,8 @@ function noPrime(r,d,p=r.prime){
   case '战争先古':return need(t.en==='Fury Of The Ancients','只用于远古之怒')||need(types.some(x=>/步行机甲/.test(x)&&!/邪[祟魔]/.test(x)),'须有非邪魔的步行机甲')
   case '娴熟骑手':return need(t.en==='Sky-Hunter Phalanx','只用于天猎者方阵')
   case '拦截战团':return need(is('Tactical Squad','Despoiler Squad'),'限战术小队或掠夺小队')
+  case '黑甲卫':return need(factionOf(d)==='Night Lords','限午夜领主')||need(is('Centurion in Terminator Armour','Cataphractii Terminator Command Squad','Tartaros Terminator Command Squad','Cataphractii Terminator Squad','Tartaros Terminator Squad'),'限终结者甲百夫长及铁骑型、冥府型的终结者指挥组和小队')
+  case '虔诚信徒':return need(side!=='忠诚派'&&!e.cnTraits.includes('忠诚派'),'限叛乱派')||need(!some(/^载具/),'载具不能选')
   case '金属典范':return need(all(/智械/)&&trait(/智械派|\[机械教\]/),'限纯智械派智械')
   case '优选标本':return need(all(/步兵/)&&trait(/血肉派|\[机械教\]/),'限纯血肉派步兵')
   case '优选运输':return need(all(/载具/)&&!some(/超重型/)&&nModels(r)===1,'限单辆非超重型载具')
@@ -621,12 +639,20 @@ function warnings(){
  if(!a.fac)conf('fac','还没有选择主力派系。')
  if(sum6(rows)>a.limit)conf('limit','全军超出 '+(sum6(rows)-a.limit)+' 分。')
  const count=typ=>a.dets.filter(d=>chartIndex(d).typ===typ)
- const block=(d,t)=>w.push(spot('block:'+a.dets.indexOf(d),t)),last=role=>{const i=a.dets.findLastIndex(d=>d.rows.some(r=>role.includes(byID[r.id].role)));return 'open:'+i+':'+a.dets[i]?.rows.findLastIndex(r=>role.includes(byID[r.id].role))}
+ const block=(d,t)=>w.push(spot('block:'+a.dets.indexOf(d),t)),last=ok=>{const i=a.dets.findLastIndex(d=>d.rows.some(ok));return 'open:'+i+':'+a.dets[i]?.rows.findLastIndex(ok)}
  if(sum6(count('盟军').flatMap(d=>d.rows))>Math.ceil(a.limit/2))block(count('盟军').at(-1),'盟军分队超过总上限的一半。')
- if(!knight&&!titan&&sum6(rows.filter(r=>['Warlord','Lords of War'].includes(byID[r.id].role)))>Math.ceil(a.limit/4))w.push(spot(last(['Warlord','Lords of War']),'统帅和战争之王合计超过 '+Math.ceil(a.limit/4)+' 分。'))
+ if(!knight&&!titan&&sum6(rows.filter(r=>['Warlord','Lords of War'].includes(byID[r.id].role)))>Math.ceil(a.limit/4))w.push(spot(last(r=>['Warlord','Lords of War'].includes(byID[r.id].role)),'统帅和战争之王合计超过 '+Math.ceil(a.limit/4)+' 分。'))
  if(a.limit<3000&&(rows.some(r=>byID[r.id].role==='Warlord')||count('统帅').length))conf('limit','统帅要求军队上限至少为 3000 分。')
  if(knight&&(count('盟军').length+count('战争之王').length+count('统帅').length))block([...count('盟军'),...count('战争之王'),...count('统帅')][0],'骑士家族主力禁止另设盟军、统帅及战争之王分队。')
  if(count('统帅').length>1||count('战争之王').length>1)block([...count('统帅').slice(1),...count('战争之王').slice(1)][0],'统帅、战争之王分队各限一个。')
+ for(const d of a.dets.slice(1))if(!mayJoin(chartIndex(d)))block(d,chartIndex(d).cn+' · '+joinText(primary)+'。')
+ for(const en in primary.most){const ds=a.dets.filter(d=>chartIndex(d).en===en);if(ds.length>primary.most[en])block(ds.at(-1),chartIndex(ds[0]).cn+' · '+primary.cn+'至多带 '+primary.most[en]+' 支，现有 '+ds.length+' 支。')}
+ if(primary.ride){
+  const fits=r=>new RegExp(primary.ride[0]).test([...typesOf(byID[r.id]),...rulesOf(r),r.prime==='黑甲卫'?'Deep Strike':''].join()),left=rows.filter(r=>!fits(r))
+  if(left.length&&!rows.some(r=>fits(r)&&typesOf(byID[r.id]).some(x=>x.includes('运输'))))w.push(spot(last(r=>!fits(r)),primary.cn+' · '+[...new Set(left.map(r=>byID[r.id].t))].join('、')+'不是'+primary.ride[1]+'，须搭乘这类运输载具，军中还没有。'))
+ }
+ const envoys=rows.filter(r=>envoy6(byID[r.id])).length
+ if(envoys>1)w.push(spot(last(r=>envoy6(byID[r.id])),'军团代表全军至多一名，现有 '+envoys+' 名。'))
  for(const [i,d] of a.dets.entries()){
   const t=chartIndex(d),f=factionOf(d),tag=t.cn+' · ',{slots,used,primes}=slotsOf(d),det=t=>w.push(spot('detset:'+i,t))
   if(!d.rows.length)block(d,tag+'还未加入单位。')
@@ -640,6 +666,7 @@ function warnings(){
    const e=byID[r.id],k=roleOf(r),name=e.t+' · ',at=t=>w.push(spot('open:'+i+':'+j,t))
    if(['主力','顶级','辅助','盟军','统帅'].includes(t.typ)&&f&&!inDet(e,d)&&t.i!==5)at(name+'派系与分队不同，核对跨军书例外。')
    if(t.typ==='战争之王'&&f&&!inDet(e,d))at(name+'与分队派系不同，战争之王分队须全部选自同一派系。')
+   if(barred(e,d))at(name+barred(e,d)+'。')
    if(!named6(e,d,k))at(name+'不在本分队'+roles[k]+'位的允许范围内。'+t.note)
    if(a.side&&e.cnTraits.includes(a.side==='忠诚派'?'叛乱派':'忠诚派'))at(name+'固定阵营不符。')
    if(rows.filter(o=>o.id===r.id).length>1){
@@ -689,7 +716,7 @@ function warnings(){
  }
  for(const p of new Set(rows.map(r=>r.prime))){
   const rank=rankOf(p),lim=['刺客特工','教团特工'].includes(p)||rank&&/每军至多一次/.test(rank.summary)&&!/不限次数/.test(rank.summary)?1:p==='亲卫禁军'?1+rows.filter(r=>byID[r.id].cnTraits.includes('黄金典范')).length:Infinity
-  if(rows.filter(r=>r.prime===p).length>lim){const i=a.dets.findLastIndex(d=>d.rows.some(r=>r.prime===p));w.push(spot('open:'+i+':'+a.dets[i].rows.findLastIndex(r=>r.prime===p),'优选增益「'+p+'」全军至多 '+lim+' 次。'))}
+  if(rows.filter(r=>r.prime===p).length>lim)w.push(spot(last(r=>r.prime===p),'优选增益「'+p+'」全军至多 '+lim+' 次。'))
  }
  return [...new Set(w)]
 }
@@ -736,8 +763,8 @@ function editor6(r,di,ri){
 }
 // What roster.js shows: detachments, each with the positions of its chart
 function offer6(e,d){
- const n=allRows().filter(r=>r.id===e.id).length
- return {k:e.id,n:e.t,sub:[e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+' 分',have:n,max:e.cnType.join('').includes('独一无二')||single6(e)?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).length>0,hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
+ const n=allRows().filter(r=>r.id===e.id||envoy6(e)&&envoy6(byID[r.id])).length
+ return {k:e.id,n:e.t,sub:[e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+' 分',have:n,max:e.cnType.join('').includes('独一无二')||single6(e)||envoy6(e)?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).length>0,hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
 }
 const entry6=(r,i,j)=>{const e=byID[r.id];return entryView({id:i+':'+j,on:opened===i+':'+j,n:e.t,sub:nModels(r)+' 个模型　·　'+(describe6(r)||e.cnComp),pts:price6(r)+' 分',img:e.pics.length||shots.has(e.id)?thumb(e):''})}
 function plan(){
@@ -748,9 +775,9 @@ function plan(){
   return {id:String(i),t:t.typ+' · '+t.cn,sub:d.rows.length+' 个单位',sum:sum6(d.rows)+' 分',place:1,head:1,note:t.note,
    tools:`<button class="conf6 ${opened==='d'+i?'on':''} ${badAt('detset:'+i)?'bad6':''}" data-run="detset:${i}"><small>分队设置</small><span>${esc([factions[factionOf(d)]||'未限定派系',i&&!d.fac?'沿用主力':''].filter(Boolean).join('　·　'))}</span>${icon('next',13)}</button>`,
    parts:Object.keys({...slots,...used}).map(k=>({id:k,t:roles[k],lim:`${used[k]||0} / ${slots[k]||0}${t.primes[k]?`　◆ ${primes[k]||0} / ${t.primes[k]}`:''}`,bad:(used[k]||0)>(slots[k]||0),
-    rows:d.rows.map((r,j)=>roleOf(r)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>e.role===k&&named6(e,d,k)).map(e=>offer6(e,d))}))}
+    rows:d.rows.map((r,j)=>roleOf(r)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>e.role===k&&named6(e,d,k)&&!barred(e,d)).map(e=>offer6(e,d))}))}
  }
- return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">自动检查分数、基础位置和部分资格。兵种比例、换装互斥、特殊主力对增设分队的限制与军书例外仍需按条文核对。◆ 为优选位。</p>',
+ return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">自动检查分数、基础位置和部分资格。兵种比例、换装互斥与军书例外仍需按条文核对。◆ 为优选位。</p>',
   top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download'),
   conf:[{at:'fac',t:'主力派系',v:factions[a.fac]||'未选择'},{at:'side',t:'阵营',v:a.side||'未选'},{at:'limit',t:'分数上限',v:num6(a.limit)+' 分'}],
   blocks:a.dets.map(block),tail:`<div class="tools6">${btn6('adddet','增设分队','plus')}</div>${lack()}`,
@@ -774,7 +801,8 @@ function detPanel(i){
 }
 // What the army has yet to include before this detachment can be added
 function lacking(t,k){
- const a=force(),rows=allRows(),mine=a.dets.filter(d=>d.k===k).length
+ const a=force(),rows=allRows(),mine=a.dets.filter(d=>d.k===k).length,p=chartIndex(a.dets[0]),most=p.most?.[t.en]
+ if(mine>=most)return p.cn+'至多带 '+most+' 支'
  if(t.army&&!rows.some(r=>new RegExp(t.army[0]).test(army6(byID[r.id]))))return '军中还没有'+t.army[1]
  if(t.rank&&rows.filter(r=>r.prime===t.rank).length<=mine)return '还没有单位选择家族阶级「'+t.rank+'」'
  if(t.from!=null&&a.dets.filter(d=>d.k===t.from).length<=mine)return '还没有可以带它的'+charts[t.from].cn
@@ -788,8 +816,8 @@ function addPanel(){
  const side=(x,y)=>us.filter(u=>!u.f||u[y]).map(u=>(u.f?'盟军（'+factions[u.f]+'）':'')+u[x]+' / '+u[y]).join('　')
  const lim={辅助:side('aux','cap'),顶级:side('apex','top'),统帅:n('统帅')+' / 1',战争之王:n('战争之王')+' / 1'}
  const why={辅助:'每个指挥位或最高指挥位解锁一个，阵线军官（X）解锁 X 个。盟军的指挥位只给该盟军解锁。',顶级:'主力和顶级分队的每个最高指挥位解锁一个，会占去一个辅助分队的名额。',盟军:'合计不超过分数上限的一半，派系须与主力不同。',统帅:'分数上限至少 3000 分。'}
- const list=charts.map((t,k)=>({t,k})).filter(({t})=>t.typ!=='主力'&&!(t.side&&a.side&&t.side!==a.side)&&(!facs.length||(!t.fac||facs.includes(t.fac))&&([0,11].includes(t.i)||t.i===9&&a.side!=='忠诚派'||facs.some(f=>orgId(f)===t.i))))
- return `<div class="opthead6"><h2>增设分队</h2></div>`+['辅助','顶级','盟军','战争之王','统帅','附加'].map(typ=>{
+ const main=chartIndex(a.dets[0]),list=charts.map((t,k)=>({t,k})).filter(({t})=>t.typ!=='主力'&&mayJoin(t)&&!(t.side&&a.side&&t.side!==a.side)&&(!facs.length||(!t.fac||facs.includes(t.fac))&&([0,11].includes(t.i)||t.i===9&&a.side!=='忠诚派'||facs.some(f=>orgId(f)===t.i))))
+ return `<div class="opthead6"><h2>增设分队</h2></div>${main.also?`<p class="hint6">${esc(joinText(main))}。</p>`:''}`+['辅助','顶级','盟军','战争之王','统帅','附加'].map(typ=>{
   const xs=list.filter(x=>x.t.typ===typ);return xs.length?`<h3>${typ}分队 <small>${lim[typ]||n(typ)||''}</small></h3>${why[typ]?`<p class="hint6">${why[typ]}</p>`:''}${xs.map(({t,k})=>`<div class="take6"><span>${esc(t.cn)}<small>${Object.entries(t.slots).map(([r,n])=>roles[r]+' ×'+n).join('、')}</small>${t.note?`<small>${esc(t.note)}</small>`:''}${lacking(t,k)?`<small class="warn6">${esc(lacking(t,k))}</small>`:''}</span><span></span><b></b>${small('det:'+k,'增设'+t.cn,'plus')}</div>`).join('')}`:''
  }).join('')
 }

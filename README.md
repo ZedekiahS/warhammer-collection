@@ -52,7 +52,7 @@ python build.py --data ../work
 | `cards6.json`、`factions4.json` | 单位卡、派系名称 |
 | `weapons6.json`、`armoury6.json` | 武器、换装表 |
 | `rules6.json`、`traits3.json`、`labels4.json` | 通用规则、军团能力、中英名称 |
-| `orgplus6.json` | 编制与槽位。`only` 可以限定某个位置只收哪些单位；`by`、`from`、`army`、`rank`、`side` 分别写明分队须由哪名军官、哪支分队、军中哪类单位、哪个家族阶级或哪一阵营解锁 |
+| `orgplus6.json` | 编制与槽位。`only` 可以限定某个位置只收哪些单位；`by`、`from`、`army`、`rank`、`side` 分别写明分队须由哪名军官、哪支分队、军中哪类单位、哪个家族阶级或哪一阵营解锁；`prime` 是优选位唯一可选的增益。特殊主力分队另有 `also`（只可另选的分队）、`most`（其中的数量上限）、`lords`、`smith`、`still`、`ride`（对全军单位的限制）、`plus` 和 `swap`（增加或互换的位置） |
 | `media/<编号>.webp` | 首页、军团与单位插图，所需编号见 `build.py` |
 
 每次构建都会覆盖 `dist/index.html`。其中包含本次使用的数据和图片。`dist/` 默认由 Git 忽略，请勿公开上传含有未获授权素材的生成文件。
