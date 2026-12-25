@@ -38,6 +38,7 @@ function readRow(r,changed){
  if(out.s!==r.s)changed?.add(u.n)
  const keys=new Set((u.opt||[]).flatMap((g,i)=>g.i.map(x=>gearKey(i,x))))
  for(const [k,v] of Object.entries(r.g||{}))if(keys.has(k)&&v>0)out.g[k]=int(v,1,999);else changed?.add(u.n)
+ if(u.load)readLoad40(u,r,out,changed)
  return out
 }
 // Shared by local storage and imported files. `lost` collects units that the current data no longer has.
@@ -46,7 +47,7 @@ function readArmies(raw,lost,changed){
  const lists=raw.lists.map(a=>{
   const fac=facs.has(a.fac)&&(mode.open?.(facs.get(a.fac))??true)?a.fac:'',rows=a.rows.map(r=>{
    const x=readRow(r,changed);if(!x){lost.add(r.u);return null}
-   return {...x,id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9),...passengers.has(x.u)&&r.ride&&!r.to&&{ride:int(r.ride,0,1e9)}}
+   return {...x,...units.get(x.u).load&&r.character&&{character:true},id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9),...passengers.has(x.u)&&r.ride&&!r.to&&{ride:int(r.ride,0,1e9),...r.split&&{split:int(r.split,-1,1e9)},...r.extraSeats!=null&&{extraSeats:int(r.extraSeats,0,999)}}}
   }).filter(Boolean)
   if(new Set(rows.map(r=>r.id)).size<rows.length)throw Error('duplicate id')
   const size=scored?(a.size==='x'||A.sizes.some(s=>s.k===a.size)?a.size:usualSize):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
@@ -107,65 +108,142 @@ function costOf(a,r){
 }
 const total=(a,rows)=>(rows||a.rows).reduce((s,r)=>s+costOf(a,r),rows?0:mode.extra?.(a)||0)
 const attached=(a,r)=>a.rows.filter(x=>x.to===r.id)
-// A passenger is assigned once for the whole unit. Attached models keep their own seat costs.
+// Attached models follow their host. Split units keep one roster entry and two independent destinations.
 const carrierOf=r=>units.get(r.u).transport
 const vehicleName=(a,v)=>[which(a,v),...(units.get(v.u).fk||[]).map(k=>A.chapters?.[k]||k)].join(' · ')
-const placesOf=(vehicle,r)=>{const cost=carrierOf(vehicle).seats[r.u];return typeof cost==='number'?models(r)*cost:cost?.[r.s]}
+const activeCarrier=v=>{const t=carrierOf(v);return t&&t.capacity&&!v.g[t.disables]?t:null}
 const rideOf=(a,r)=>r.to?a.rows.find(o=>o.id===r.to)?.ride:r.ride
+const vehicleOf=(a,id)=>id&&a.rows.find(v=>v.id===id&&activeCarrier(v))
+const canSplit=(v,r)=>!!v&&carrierOf(v).split?.includes(r.u)
+const mixedLimit=(m,r)=>Math.min(m.max,Math.max(0,models(r)-m.base))
+function autoSeats(m,r){
+ const counts=m.types&&units.get(r.u).load&&counts40(r)
+ if(!counts||!m.types.every(i=>Number.isInteger(counts[i])))return
+ return m.types.reduce((n,i)=>n+counts[i],0)
+}
+function placesOf(vehicle,r,count=models(r)){
+ const t=carrierOf(vehicle),cost=t.seats[r.u],m=t.mixed?.[r.u]
+ if(r.to&&t.escort?.includes(r.u))return count
+ if(typeof cost!=='number')return cost?.[r.s]
+ return count*cost+(m?int(r.extraSeats??autoSeats(m,r),0,mixedLimit(m,r)):0)
+}
 function loadOf(a,vehicle){
- const {capacity,bay}=carrierOf(vehicle),riders=a.rows.filter(r=>rideOf(a,r)===vehicle.id)
- let used=0,special=0
- const denied=[]
- for(const r of riders){
-  const places=placesOf(vehicle,r)
-  if(places==null)denied.push(r)
+ const t=carrierOf(vehicle),cap=t.expands,capacity=cap&&vehicle.g[cap.gear]?cap.capacity:t.capacity
+ const bays=(t.bays||(t.bay?[t.bay]:[])).map(b=>({...b,used:0}))
+ const denied=[],riders=[],groups=new Set()
+ let used=0
+ for(const r of a.rows){
+  const half=r.split&&canSplit(vehicleOf(a,r.ride),r),second=half&&r.split===vehicle.id
+  if(rideOf(a,r)!==vehicle.id&&!second)continue
+  const n=half?(second?Math.floor:Math.ceil)(models(r)/2):models(r),places=placesOf(vehicle,r,n)
+  riders.push(r)
+  if(places==null){denied.push(r);continue}
+  if(t.byUnit)groups.add(r.to||r.id)
   else used+=places
-  if(bay?.units.includes(r.u))special+=models(r)
+  for(const b of bays)if(b.units.includes(r.u))b.used+=n
  }
- const meter=`占位 ${used} / ${capacity}`+(bay?`　${bay.label} ${special} / ${bay.max}`:'')
- return {used,capacity,bay,special,riders,denied,meter}
+ if(t.byUnit)used=groups.size
+ const meter=`${t.byUnit?'单位':'占位'} ${used} / ${capacity}`+bays.map(b=>`　${b.label} ${b.used} / ${b.max}`).join('')
+ return {used,capacity,bays,riders,denied,meter}
 }
 function transportWarnings(a,at){
  for(const r of a.rows){
-  if(r.ride&&(!a.rows.some(x=>x.id===r.ride&&carrierOf(x))||r.id===r.ride))at(r,which(a,r)+' 的搭乘目标不可用，请重新选择。')
-  if(!carrierOf(r))continue
-  const {riders,used,capacity,denied,bay,special}=loadOf(a,r),name=vehicleName(a,r)
+  const v=vehicleOf(a,r.ride)
+  if(r.ride){
+   if(!v||r.id===r.ride)at(r,which(a,r)+' 的搭乘目标不可用，请重新选择。')
+   else if(r.split&&(!canSplit(v,r)||r.split!==-1&&(!vehicleOf(a,r.split)||r.split===r.ride||r.split===r.id)))at(r,which(a,r)+' 的拆分搭乘目标无效，请重新选择。')
+   if(v){
+    const mix=carrierOf(v).mixed?.[r.u],max=mix&&mixedLimit(mix,r)
+    if(mix){
+     const auto=autoSeats(mix,r)
+     if(max&&r.extraSeats==null&&auto==null||r.extraSeats>max)at(r,`请核对${which(a,r)}的${mix.label}人数（0–${max}），每名额外占 1 位。`)
+     else if(r.extraSeats!=null&&auto!=null&&r.extraSeats!==auto)at(r,`${which(a,r)}的${mix.label}按原记录计 ${r.extraSeats} 名，当前模型组成有 ${auto} 名，可在搭乘选项中切换为自动计算。`)
+    }
+   }
+  }
+  const t=carrierOf(r)
+  if(!t)continue
+  const name=vehicleName(a,r)
+  if(t.review){at(r,name+' '+t.review);continue}
+  if(!activeCarrier(r))continue
+  if(t.expands&&!!r.g[t.expands.gear]!==(r.s===t.expands.size))at(r,name+' 的防御平台与模型数不符，请同时核对规格和换装。')
+  const seen=new Set()
+  for(let x=r;x;x=vehicleOf(a,x.ride)){
+   if(seen.has(x.id)){at(r,name+' 的搭乘安排形成循环，请重新选择。');break}
+   seen.add(x.id)
+  }
+  const {riders,used,capacity,denied,bays}=loadOf(a,r)
   if(!riders.length&&has(units.get(r.u),'D'))at(r,name+' 尚未分配乘客，宣告战斗编组结束时空载的专属运输会被摧毁。')
+  if(riders.filter(x=>x.ride===r.id&&x.split&&canSplit(r,x)).length>1)at(r,name+' 最多可拆分 1 个单位。')
   for(const o of denied)at(a.rows.find(x=>x.id===o.to)||o,`${name} 不能搭载${which(a,o)}。${o.to?'请核对附属单位。':''}`)
-  if(used>capacity)at(r,`${name} 占用 ${used} 个模型位，容量 ${capacity}，超出 ${used-capacity} 个。`)
-  if(bay&&special>bay.max)at(r,`${name} 最多搭载 ${bay.max} 个${bay.label}，现有 ${special} 个。`)
+  if(used>capacity)at(r,`${name} 占用 ${used} 个${t.byUnit?'单位名额':'模型位'}，容量 ${capacity}，超出 ${used-capacity} 个。`)
+  for(const b of bays)if(b.used>b.max)at(r,`${name} 最多搭载 ${b.max} 个${b.label}，现有 ${b.used} 个。`)
  }
 }
 function transportInfo(a,r){
- if(carrierOf(r))return loadOf(a,r).meter
- const ride=rideOf(a,r),vehicle=ride&&a.rows.find(x=>x.id===ride)
- return vehicle?(r.to?'随队搭乘 ':'搭乘 ')+vehicleName(a,vehicle):''
+ const t=carrierOf(r),vehicle=vehicleOf(a,rideOf(a,r)),second=vehicleOf(a,r.split)
+ const info=t?[t.review||(activeCarrier(r)?loadOf(a,r).meter:'已卸下运输舱')]:[]
+ if(vehicle){
+  const half=r.split&&canSplit(vehicle,r),mix=carrierOf(vehicle).mixed?.[r.u]
+  info.push((r.to?'随队搭乘 ':half?Math.ceil(models(r)/2)+' 名搭乘 ':'搭乘 ')+vehicleName(a,vehicle))
+  if(half)info.push(Math.floor(models(r)/2)+(second?' 名搭乘 '+vehicleName(a,second):r.split===-1?' 名独立部署':' 名待分配'))
+  if(mix&&mixedLimit(mix,r))info.push(mix.label+' '+(r.extraSeats??autoSeats(mix,r)??'待确认'))
+ }
+ return info.join(' · ')
+}
+function transportMeter(a,r){
+ const t=carrierOf(r)
+ if(!t)return ''
+ let text=t.review
+ if(!text){
+  if(!activeCarrier(r))text='已卸下运输舱'
+  else{
+   const {riders,meter}=loadOf(a,r)
+   const names=riders.map(o=>which(a,o)+(o.split?'（半队）':'')).join('、')
+   text=meter+' · '+(names?'已搭载 '+names:t.note||'在乘客单位的「搭乘」中选择此车，附属模型随队登车。')
+  }
+ }
+ return `<p class="hint6" data-transport>${esc(text)}</p>`
 }
 function transportEditor(a,r){
- if(carrierOf(r)){
-  const {riders,meter}=loadOf(a,r)
-  return `<p class="hint6">${esc(meter)}<br>${riders.length?'已搭载 '+esc(riders.map(o=>which(a,o)).join('、')):'在乘客单位的「搭乘」中选择此车，附属模型随队登车。'}</p>`
+ let html=transportMeter(a,r)
+ if(r.to||!passengers.has(r.u))return html
+ const choices=a.rows.filter(v=>v!==r&&activeCarrier(v))
+ if(!choices.length&&!r.ride)return html
+ if(carrierOf(r)&&!r.ride&&!choices.some(v=>placesOf(v,r)!=null))return html
+ const v=vehicleOf(a,r.ride),t=v&&carrierOf(v)
+ const choice=(v,id,rows)=>opt(v.id,vehicleName(a,v)+' · '+(rows.some(o=>placesOf(v,o)==null)?'不可搭载':loadOf(a,v).meter),id)
+ html+=field('搭乘',`<select data-set="ride">${opt(0,'不搭乘',r.ride)}${r.ride&&!v?opt(r.ride,'原运输单位不可用',r.ride):''}${choices.map(x=>choice(x,r.ride,[r,...attached(a,r)])).join('')}</select>`)
+ if(canSplit(v,r)){
+  html+=field('另一半',`<select data-set="split">${opt(0,'不拆分',r.split)}${opt(-1,'独立部署',r.split)}${choices.filter(x=>x!==v).map(x=>choice(x,r.split,[r])).join('')}</select>`)
+  if(r.split)html+=`<p class="hint6">两队各 ${models(r)/2} 名。附属角色随第一队搭乘，请在备注中写明两队成员。${esc(t.splitNote||'')}</p>`
  }
- if(r.to||!passengers.has(r.u))return ''
- const choices=a.rows.filter(carrierOf)
- if(!choices.length&&!r.ride)return ''
- const lost=r.ride&&!choices.some(v=>v.id===r.ride)
- return field('搭乘',`<select data-set="ride">${opt(0,'不搭乘',r.ride)}${lost?opt(r.ride,'原运输单位不可用',r.ride):''}${choices.map(v=>opt(v.id,vehicleName(a,v)+' · '+([r,...attached(a,r)].some(o=>placesOf(v,o)==null)?'不可搭载':loadOf(a,v).meter),r.ride)).join('')}</select>`)
+ const mix=t?.mixed?.[r.u],max=mix&&mixedLimit(mix,r)
+ if(mix&&(max||r.extraSeats!=null)){
+  const auto=autoSeats(mix,r)
+  if(auto!=null&&r.extraSeats==null)html+=`<p class="hint6">按模型组成计入${esc(mix.label)} ${auto} 名，额外占 ${auto} 位。</p>`
+  else{
+   const options=auto!=null?opt(r.extraSeats,'原记录 '+r.extraSeats+' 名',r.extraSeats):Array.from({length:max+1},(_,i)=>opt(i,i+' 名 · 额外占 '+i+' 位',r.extraSeats)).join('')
+   html+=field(mix.label,`<select data-set="extraSeats">${opt(-1,auto==null?'确认人数':'按模型组成自动计算 · '+auto+' 名',r.extraSeats??-1)}${options}</select>`)
+  }
+ }
+ return html
 }
 function optionMax(g,r){
  if(!g.m)return Infinity
  const [k,a,b]=g.m
- return k==='n'?a:k==='m'?a*models(r):Math.floor(models(r)/a)*b
+ const n=k==='n'?a:k==='m'?a*models(r):Math.floor(models(r)/a)*b
+ return g.fit?max40(g,r,n):n
 }
 // Options without duplicates: one of each item, or one per model when every model chooses for itself.
-const itemMax=(g,r)=>!g.u?optionMax(g,r):g.m?.[0]==='m'?models(r):1
+const itemMax=(g,r)=>each40(g,r,!g.u?optionMax(g,r):g.m?.[0]==='m'?howMany40(r,g.fit?.who):1)
 // Wargear and other choices noted on a unit, one option at a time
 function gearWarnings(a){
  const w=[],once=new Map(),name=r=>units.get(r.u).n
  for(const r of a.rows)(units.get(r.u).opt||[]).forEach((g,i)=>{
-  const ls=gears(r).filter(l=>l.i===i),n=ls.reduce((t,l)=>t+l.n,0),max=optionMax(g,r),what=ls.map(l=>l.x[0]).join('、'),at=t=>w.push(spot('open:'+r.id,t))
+  const ls=gears(r).filter(l=>l.i===i),n=ls.reduce((t,l)=>t+l.n,0),max=optionMax(g,r),what=ls.map(l=>l.x[0]).join('、'),at=t=>w.push(r.id?spot('open:'+r.id,t):t)
   if(n>max)at(g.t?`${name(r)} 的${g.t}选了 ${n} 项，上限 ${max} 项。`:`${name(r)} 的换装「${what}」选了 ${n} 件，现有人数最多 ${max} 件。`)
-  if(g.u)for(const l of ls)if(l.n>itemMax(g,r))at(`${name(r)} 的「${l.x[0]}」不能重复，选了 ${l.n} 件，最多 ${itemMax(g,r)} 件。`)
+  if(g.u||g.fit?.itemCap)for(const l of ls)if(l.n>itemMax(g,r))at(`${name(r)} 的「${l.x[0]}」不能重复，选了 ${l.n} 件，最多 ${itemMax(g,r)} 件。`)
   if(g.r&&!n)at(`${name(r)} 还没有选择${g.t}。`)
   if(g.x)for(const l of ls){const k=g.t+'「'+l.x[0]+'」',o=once.get(k)||{n:0};once.set(k,{n:o.n+l.n,id:r.id})}
  })
@@ -174,7 +252,7 @@ function gearWarnings(a){
 }
 // Most copies of a datasheet in one army
 function mostOf(a,u){
- const s=sizeRule(a),ds=detsOf(a),line=has(u,'B')||has(u,'D')||ds.some(d=>d.m.bl?.includes(u.k))
+ const s=sizeRule(a),ds=detsOf(a),line=has(u,'B')||has(u,'D')||ds.some(d=>d.m.bl?.includes(u.k)||d.m.lineIf?.[1].includes(u.k)&&a.rows.some(r=>r.w&&d.m.lineIf[0].includes(r.u)))
  return has(u,'E')?1:has(u,'U')?(ds.some(d=>d.m.three?.includes(u.k))?3:1):s?s.cap*(line?2:1):Infinity
 }
 // Sub-factions in the list and in its detachments. Units lent by a detachment do not count.
@@ -201,6 +279,7 @@ function warnings(a){
   else if(lord&&rows.some(r=>r.w)&&!got.some(r=>r.w))conf(`分队「${d.n}」要求以${ks.map(k=>units.get(k).n).join('或')}为军阀。`)
   for(const r of rows)if(d.m.ban?.includes(r.u))at(r,`${name(r)}：分队「${d.n}」不能包含该单位。`)
  }
+ army40(a,ds,at,conf)
  // Chapters: one per army, unless a detachment lends a few units of another one
  const lent=rows.filter(r=>isLent(a,units.get(r.u))),chapters=chaptersIn(a)
  if(chapters.length>1){const r=rows.findLast(r=>units.get(r.u).fk.some(c=>chapters.includes(c))),t='一支军队只能属于一个战团，现有：'+chapters.map(c=>A.chapters[c]).join('、')+'。';if(r)at(r,t);else conf(t)}
@@ -231,7 +310,7 @@ function warnings(a){
   if(r.to&&(!to||!leadsOf(a,r).includes(to.u)))at(r,`${name(r)} 不能加入所选的护卫单位。`)
   if(has(units.get(r.u),'S')&&!r.to)at(r,`${name(r)} 是支援单位，必须附属到一支护卫单位。`)
   const sup=with_.filter(x=>has(units.get(x.u),'S')),led=with_.filter(x=>!sup.includes(x))
-  if(sup.length>1||led.length>(with_.some(x=>has(units.get(x.u),'+'))?2:1)&&led.length)at(with_.at(-1),`${name(r)} 附属了过多角色：${with_.map(name).join('、')}。每支护卫单位最多 1 个领袖和 1 个支援单位。`)
+  if(sup.length>1||!pair40(units.get(r.u),led))at(with_.at(-1),`${name(r)} 附属了过多角色或组合不符合条件：${with_.map(name).join('、')}。${units.get(r.u).leadPair?'最多 2 名领袖，其中至多 1 支指挥小队。':'一般限 1 个领袖和 1 个支援单位，第二位领袖须满足特例。'}`)
   if([r,...with_].filter(x=>x.e).length>1)at(r,`${name(r)} 与附属角色合计只能有 1 个强化。`)
  }
  if(passengers.size)transportWarnings(a,at)
@@ -250,7 +329,7 @@ function warnings(a){
   if(cap!=null&&sum>cap)at(`${[...new Set(xs.map(x=>x.j.n))].join('、')}合计 ${sum} 分，上限 ${cap} 分。`)
   if(j.one&&xs.length>1)at(`${j.n}只能带 1 个模型。`)
   if(j.k===1&&(n('T')>1||n('T')&&xs.length>1||!n('T')&&xs.reduce((t,x)=>t+models(x.r),0)>3))at(`${j.n}只能带 1 个泰坦级模型，或最多 3 个较小的骑士。`)
-  if(j.r)['扈从','角色','征用'].forEach((t,k)=>{const c=n('RCQ'[k]);if(c>j.r[i][k])at(`${j.n}的${t}单位有 ${c} 支，上限 ${j.r[i][k]} 支。`)})
+  if(j.r)['扈从','角色','征用'].forEach((t,k)=>{const c=n('RCQ'[k])-(k===0?retinue40(a,xs):0);if(c>j.r[i][k])at(`${j.n}的${t}单位有 ${c} 支，上限 ${j.r[i][k]} 支。`)})
   if(j.bal)['恐虐','奸奇','纳垢','色孽'].forEach((t,k)=>{const g=xs.filter(x=>has(x.u,String(k+1))),b=g.filter(x=>has(x.u,'B')).length;if(g.length-b>b)at(`${j.n}中，${t}的非战线单位（${g.length-b}）不能多于战线单位（${b}）。`)})
  }
  return [...new Set([...w,...gearWarnings(a)])]
@@ -261,7 +340,7 @@ const meter=a=>{
  const sum=total(a),max=limitOf(a),left=max-sum,s=sizeRule(a),dp=detsOf(a).reduce((n,d)=>n+d.m.dp,0)
  return `<div class="meter6"><div><strong>${num(sum)}</strong> / ${num(max)} 分</div><span class="${left<0?'warn6':''}">${a.rows.length} 个单位　·　分队点 ${dp}${s?'/'+s.dp:''}　·　${left<0?'超出 '+num(-left):'剩余 '+num(left)} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/max)}%"></i></div></div>`
 }
-const hint=a=>mode.hint?mode.hint(a):`<p class="hint6">${sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}${A.transportNote?esc(A.transportNote):''}换装之间的互斥和单位卡上的特殊限制请按条文核对。</p>`
+const hint=a=>mode.hint?mode.hint(a):`<p class="hint6">${sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}${A.transportNote?esc(A.transportNote):''}${A.exclusive?'装备会自动分配到模型，也可手动指定。标为待核对的选项请查看单位卡。':'换装之间的互斥和单位卡上的特殊限制请按条文核对。'}</p>`
 // Datasheets that describe the same models, for example a unit listed in two categories, count together.
 const cardOf=k=>mode.card?.(units.get(k))??k,ownedAs=k=>{const c=cardOf(k);return owned.filter(r=>cardOf(r.u)===c)}
 function lack(a){
@@ -302,8 +381,9 @@ function rowEditor(a,r){
  ${mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:enhName(a,r.e))+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
  ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,bodies.length?'不附属':'军中没有可加入的单位',r.to)}${bodies.map(x=>opt(x.id,which(a,x),r.to)).join('')}</select>`):''}
  ${passengers.size?transportEditor(a,r):''}
+ ${u.load&&(r.character||charChoices40(a,r).length)?`<label class="lord6"><input type="checkbox" data-set="character" ${r.character?'checked':''}> 获得角色</label>`:''}
  ${mayRule(a,u)||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`:''}`}</div>
- ${mode.notes?mode.notes(a,r):''} ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${gearEditor(r)}
+ ${mode.notes?mode.notes(a,r):''} ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}
  <div class="tools6">${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装、归属等">`)}</div></div>`
 }
 const price=(a,r)=>scored?costOf(a,r)+' 分':''
@@ -400,7 +480,7 @@ const ownPrice=r=>scored&&!units.get(r.u).buy.own?num(ownSum([r]).pts)+' 分':''
 function ownRow(r,i){
  const u=units.get(r.u)
  return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>${esc(u.r)}</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一个" ${r.n<2?'disabled':''}>−</button><b>${r.n} ${scored?'支':'个'}</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一个">＋</button></div></div><b data-cost>${ownPrice(r)}</b>${act('ownedit:'+i,openOwn===i?'收起':'编辑')}</div>
- ${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${gearEditor(r)}<div class="tools6">${act('deploy:'+i,'加入当前'+W.list,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
+ ${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}<div class="tools6">${act('deploy:'+i,'加入当前'+W.list,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
 }
 const ownList=()=>`<span id="undo6">${undo?.at==='owned'?act('undo','撤销 · '+undo.t,'back'):''}</span>`+(G.fac.filter(f=>owned.some(r=>units.get(r.u).f===f.id)).map(f=>head(f.n,`<span class="hint6" data-group="${f.id}">${ownText(owned.filter(r=>units.get(r.u).f===f.id))}</span>`)+owned.map((r,i)=>units.get(r.u).f===f.id?ownRow(r,i):'').join('')).join('')||`<div class="empty">还没有登记模型。在上方查找${W.unit}，或在单位卡上点「加入收藏」。</div>`)
 function ownedPage(){
@@ -462,7 +542,7 @@ function backupBox(){
  <p class="hint6">备份包含${esc(G.title)}的全部收藏和${W.list}，不含星标。${beforeImport?'撤销会回到导入前的状态，导入后所做的修改也会一并撤销。':'清除浏览器数据或更换设备前，请先导出一份。'}</p>`)+'</section>'
 }
 function applyBackup(merge){
- const sameArmy=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.size,a.limit,a.fac,a.dets,a.rows.map(r=>[r.id,sameRow(r),r.e,r.w,r.to,r.ride||0])])
+ const sameArmy=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.size,a.limit,a.fac,a.dets,a.rows.map(r=>[r.id,sameRow(r),r.e,r.w,r.to,r.ride||0,r.split||0,r.extraSeats??null,r.flight||0,r.tow||0,!!r.character])])
  const next=incoming;beforeImport=structuredClone({owned,armies})
  if(merge){
   for(const r of next.owned){const o=owned.find(x=>sameRow(x)===sameRow(r));if(o)o.n=Math.max(o.n,r.n);else owned.push(r)}
@@ -485,22 +565,26 @@ function exportTeam(a){
 function exportText(){
  const a=army(),f=facs.get(a.fac),w=warnings(a)
  if(!scored)return download(a.name+'.txt','\uFEFF'+exportTeam(a).join('\r\n'),'text/plain')
- const line=r=>`${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n    ${rowInfo(a,r)}`
+ const line=r=>`${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n    ${rowInfo(a,r)}${units.get(r.u).load?'　'+summary40(r):''}`
  download(a.name+'.txt','\uFEFF'+[`${a.name}　|　${total(a)} / ${limitOf(a)} 分`,`${G.title} ${G.edition}　${f.n}　${sizeRule(a)?.n||'自定义分数'}`,...(mode.text?mode.text(a):['分队：'+(detsOf(a).map(d=>`${d.n}（${d.tag}）`).join('；')||'未选择'),'',...a.rows.map(line)]),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','分数数据更新于 '+G.updated].join('\r\n'),'text/plain')
 }
 function redraw(){save();drawNav();inPlace(()=>{$('main').innerHTML=page==='owned'?ownedPage():page==='lists'?listsPage():benchPage()})}
 // Refresh figures in place so that the field being edited keeps its focus.
 function refresh(box,r){
  save()
+ const panel=box.querySelector('[data-load40]')
+ if(panel)panel.innerHTML=assignEditor40(r)
  box.querySelectorAll('[data-tally]').forEach(n=>n.outerHTML=tallyOf(r,+n.dataset.tally))
  if(box.dataset.own){
   const line=box.closest('.line6')
   line.querySelector('[data-info]').textContent=ownInfo(r);line.querySelector('[data-cost]').textContent=ownPrice(r)
-  document.querySelectorAll('[data-group]').forEach(n=>n.textContent=ownText(owned.filter(x=>units.get(x.u).f===n.dataset.group)));$('ownsum').textContent=ownText(owned);return
+  document.querySelectorAll('[data-group]').forEach(n=>n.textContent=ownText(owned.filter(x=>units.get(x.u).f===n.dataset.group)));$('ownsum').textContent=ownText(owned);if(A.cats)mode.refresh?.(box,r);return
  }
+ const meter=box.querySelector('[data-transport]')
+ if(meter)meter.outerHTML=transportMeter(army(),r)
  box.querySelector('[data-cost]').textContent=price(army(),r);drawDesk();mode.refresh?.(box,r)
 }
-function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;delete x.ride;a.rows.push(x);return x}
+function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;delete x.ride;delete x.split;delete x.extraSeats;a.rows.push(x);return x}
 const fresh=(u,a,e)=>mode.fresh?mode.fresh(u,a):({u:u.k,s:scored||!a?u.buy.s[0][0]:e?.[1]?.length===1?e[1][0]:firstLoad(a,u),g:{},note:''})
 // A new list takes the faction of the first unit. Teams already contain their fixed operatives then.
 function enlist(a,u,r){
@@ -514,7 +598,7 @@ function enlist(a,u,r){
  let at='';if(!first||!a.rows.some(x=>x.u===u.k)){const x=addRow(a,r||fresh(u,a));offer.to='';at=mode.place?.(a,x)||''}
  save();notice(`已加入「${a.name}」 · ${u.n}${at?' · '+at:''}`)
 }
-const sameRow=r=>JSON.stringify([r.u,r.s,r.note,Object.entries(r.g).sort()])
+const sameRow=r=>JSON.stringify([r.u,r.s,r.note,Object.entries(r.g).sort(),r.mix||0,Object.entries(r.pins||{}).sort()])
 function addOwn(u){const r=fresh(u),o=owned.find(x=>sameRow(x)===sameRow(r));if(o)o.n++;else owned.push({...r,n:1})}
 const removed=(t)=>{undo={at:page==='owned'?'owned':'army',t,state:structuredClone({owned,armies})}}
 function run(b,ev){
@@ -533,7 +617,7 @@ function run(b,ev){
  case 'own':addOwn(u);save();notice('已加入收藏 · '+u.n);if(page==='owned'){$('ownsum').textContent=ownText(owned);$('ownhit').innerHTML=ownHits();$('ownlist').innerHTML=ownList()}else b.outerHTML=ownBtn(u);return drawNav()
  case 'edit':openRow=openRow===+v&&wide.matches?0:+v;if(!wide.matches)return go(viewOf()==='opts'?'army':'opts');break
  case 'copy':{const i=a.rows.indexOf(row),x=addRow(a,row);if(A.regs)x.to=row.to;a.rows.splice(i+1,0,a.rows.pop());mode.copy?.(a,x,row);if(openRow)openRow=x.id;break}
- case 'remove':removed('移出 '+units.get(row.u).n);a.rows=a.rows.filter(r=>r!==row&&!(mode.whole&&r.to===row.id));a.rows.forEach(r=>{if(r.to===row.id)r.to=0;if(r.ride===row.id)delete r.ride});if(!a.rows.some(r=>r.id===openRow))openRow=0;save();if(viewOf()==='opts'&&!wide.matches)return go('army');break
+ case 'remove':removed('移出 '+units.get(row.u).n);a.rows=a.rows.filter(r=>r!==row&&!(mode.whole&&r.to===row.id));a.rows.forEach(r=>{if(r.to===row.id)r.to=0;if(r.ride===row.id){delete r.ride;delete r.split;delete r.extraSeats}else if(r.split===row.id)r.split=-1});if(!a.rows.some(r=>r.id===openRow))openRow=0;save();if(viewOf()==='opts'&&!wide.matches)return go('army');break
  case 'unpower':row.e=powersOf(a,row).filter(x=>!x.lost).map(x=>x.key).join('|');break
  // A list without a faction is still a blank sheet: use it before adding another.
  case 'new':{let i=armies.lists.findIndex(a=>!a.fac&&!a.rows.length);if(i<0)i=armies.lists.push(blankArmy(armies.lists.length+1))-1;armies.active=i;openRow=0;freshOffer();save();return go('army')}
@@ -589,16 +673,20 @@ function edit(ev){
  if(d.gear){
   if(done){if(el.type==='number')el.value=r.g[d.gear]||0;return}
   const n=el.type==='checkbox'?+el.checked:int(el.value,0,999)
-  if(n&&d.solo)for(const x of box.querySelectorAll(`[data-solo="${d.solo}"]`))if(x!==el){x.checked=false;delete r.g[x.dataset.gear]}
+  if(n&&d.solo)for(const x of box.querySelectorAll(`[data-solo="${d.solo}"]`))if(x!==el){x.checked=false;delete r.g[x.dataset.gear];trimLoad40(r,x.dataset.gear)}
   if(n)r.g[d.gear]=n;else delete r.g[d.gear]
+  if(units.get(r.u).load)trimLoad40(r,d.gear)
   return refresh(box,r)
  }
  if(!done)return
  mode.set?.(a,d,el,r)
+ if(units.get(r.u).load)editLoad40(r,d,el)
  if(d.set==='s')r.s=el.value
  if(d.set==='e')r.e=el.value
- if(d.set==='to'){r.to=+el.value;if(r.to)delete r.ride}
- if(d.set==='ride'){if(+el.value)r.ride=+el.value;else delete r.ride}
+ if(d.set==='to'){r.to=+el.value;if(r.to){delete r.ride;delete r.split;delete r.extraSeats}}
+ if(d.set==='ride'){delete r.split;delete r.extraSeats;if(+el.value)r.ride=+el.value;else delete r.ride}
+ if(d.set==='split'){if(+el.value)r.split=+el.value;else delete r.split}
+ if(d.set==='extraSeats'){if(+el.value>=0)r.extraSeats=+el.value;else delete r.extraSeats}
  if(d.set==='w'){a.rows.forEach(x=>x.w=false);r.w=el.checked}
  redraw()
 }

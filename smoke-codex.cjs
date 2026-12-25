@@ -12,6 +12,36 @@ const edit = (page, name, i=0)=>entry(page, name, i).locator('.entry6main').clic
 const setting = (page, at)=>page.click(`#rows6 [data-run="conf:${at}"]`)
 const parts = page=>page.locator('#rows6 h3').allTextContents()
 
+// Synthetic two-role roster, independent of any licensed unit or language.
+async function modelAssignments(page) {
+  const results = await page.evaluate(() => {
+    const u = {k:'models-test', n:'巡灯班', buy:{s:[['3','3 人',3,[20]],['2','2 人',2,[15]]]},
+      load:{names:['班长','队员'],sizes:{3:[[1,2]],2:[[1,1]]},stock:[['horn'],['lamp']]},
+      opt:[
+        {t:'灯具',i:[['灯塔','beacon']],m:['m',1],fit:{who:[1],take:['lamp'],items:[{give:['beacon']}]}},
+        {t:'防风罩',i:[['灯罩','shade']],m:['n',1],fit:{who:[1],need:['lamp'],items:[{give:['shade']}]}},
+        {t:'灯芯',i:[['芯','wick']],m:['n',1],fit:{who:[1],take:['beacon'],items:[{give:['wick']}]}}
+      ]}
+    units.set(u.k,u)
+    try {
+      const r={u:u.k,s:'3',g:{'0:beacon':1,'1:shade':1},note:''}
+      const answer=[optionMax(u.opt[0],r),plan40(r).issues.length,new Set(plan40(r).jobs.map(j=>j.body?.id)).size]
+      r.pins={'0:beacon':[1001],'1:shade':[1001]}
+      answer.push(plan40(r).issues.length>0)
+      r.pins['1:shade'][0]=1002
+      r.g['2:wick']=1
+      const stored=readRow(JSON.parse(JSON.stringify(r)))
+      answer.push(plan40(stored).issues.length,sameRow(stored)===sameRow(r))
+      stored.s='2'
+      answer.push(plan40(stored).issues.some(t=>t.includes('指定模型')))
+      delete r.g['0:beacon']
+      answer.push(plan40(r).issues.length>0)
+      return answer
+    } finally { units.delete(u.k) }
+  })
+  assert.deepEqual(results,[2,0,2,true,0,true,true,true])
+}
+
 // Passenger links belong to the army. An attached leader contributes its own seat cost.
 async function transport(browser,url) {
   const page=await browser.newPage({viewport:{width:1500,height:920}})
@@ -701,6 +731,7 @@ async function test() {
     await longLists(page)
     await bench(page)
     await transport(browser,page.url().split('#')[0])
+    await modelAssignments(page)
     await muster(page)
     await squad(page)
     await regiment(page)

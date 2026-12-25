@@ -17,7 +17,48 @@ function extras(id){
 }
 const extrasOf=a=>a.dets.map(d=>detOf(a.fac,d)).filter(x=>x.pick==null)
 const teamPicks=f=>(f.team.pick?.t||[]).flatMap((_,i)=>f.team.pick.i.map(([n,en,t])=>({en:i+':'+en,n,t,pick:i})))
-const pickedRules=a=>(teamOf(a).pick?.t||[]).map((t,i)=>({t,x:teamPicks(facs.get(a.fac)).find(x=>x.pick===i&&a.dets.includes(x.en))}))
+// Pregame choices belong to the Select Operatives step. An unfinished choice
+// is shown in the roster and text export without invalidating the composition.
+function pickedRules(a){
+ const p=teamOf(a).pick
+ if(!p||p.need&&!a.rows.some(r=>r.u===p.need))return []
+ return p.t.map((t,i)=>{
+  const xs=teamPicks(facs.get(a.fac)).filter(x=>x.pick===i&&a.dets.includes(x.en))
+  return {t:p.before&&!xs.length?'出战前待选 · '+t:t,x:xs[0],count:xs.length}
+ })
+}
+const hasOperative=(a,k)=>a.rows.some(r=>r.u===k)
+function teamInfo(a,r){
+ const {pick,demote,warrant}=teamOf(a),info=[loadout(r),describe(r)]
+ if(demote?.who===r.u&&demote.if.some(k=>hasOperative(a,k)))info.push('本场失去领袖关键词')
+ if(pick?.need===r.u&&(!pick.weapon||r.s.split('; ').includes(pick.weapon))){
+  const rule=pickedRules(a)[0]?.x
+  if(rule)info.push(pick.t[0]+' · '+rule.n)
+ }
+ if(warrant?.by===r.u){
+  const kit=extrasOf(a).filter(x=>!x.ploy)
+  if(kit.length>warrant.max)info.push('贸易特许状 · 报酬加选「'+kit[warrant.max].n+'」')
+ }
+ const dose=teamOf(a).stim&&gears(r).find(l=>l.g.stim)
+ if(dose)info[1]='战前兴奋剂 · '+dose.x[0]
+ return [...info,r.note]
+}
+function teamHint(a){
+ const {n,pick,stim,demote,warrant}=teamOf(a),lines=[...(n||[])]
+ if(pick?.before)for(const {t,x} of pickedRules(a)){
+  if(!x)lines.push(t+'。')
+  lines.push(pick.hint)
+ }
+ if(stim&&hasOperative(a,stim.by))lines.push('可在另一名特工的配置中选择一种战前兴奋剂。回春只能在战斗中使用。')
+ if(demote&&demote.if.some(k=>hasOperative(a,k)))lines.push('已选巢群密会成员，指挥官本场失去领袖关键词。')
+ if(warrant&&extrasOf(a).filter(x=>!x.ploy).length>warrant.max)lines.push('已将第 5 项装备记为报酬，揭示装备后再加选。')
+ return lines.map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'
+}
+function teamNotes(a,r){
+ const stim=teamOf(a).stim
+ if(!stim||r.u===stim.by)return ''
+ return hasOperative(a,stim.by)?stim.items.map(([n,,t])=>`<p class="hint6"><b>${esc(n)}</b>　${esc(t)}</p>`).join(''):'<p class="hint6">选择战前兴奋剂需要带上叛徒收尸兵。</p>'
+}
 const kitMax=a=>teamOf(a).kit||A.kit.max
 const loadText=(k,s)=>units.get(k).buy.s.find(x=>x[0]===s)?.[1]||''
 // Operatives without a choice show the weapons on their card.
@@ -52,15 +93,31 @@ function teamWarnings(a){
   else if(c.min?tally(a,c)<c.min:c.set&&!c.set.includes(tally(a,c)))w.push(c.t+'。')
  }
  const own=pickedRules(a)
- own.forEach(({t,x},i)=>{if(!x)w.push(spot('conf:slot-'+i,`还没有选择${t}。`));else if(own.slice(0,i).some(y=>y.x?.n===x.n))w.push(spot('conf:slot-'+i,`${own.map(y=>y.t).join('和')}都选了「${x.n}」，效果不叠加。`))})
+ own.forEach(({t,x,count},i)=>{
+  const at=s=>w.push(spot('conf:slot-'+i,s))
+  if(count>1)at(t+'只能选择 1 项。')
+  else if(!x){if(!teamOf(a).pick.before)at(`还没有选择${t}。`)}
+  else if(own.slice(0,i).some(y=>y.x?.n===x.n))at(`${own.map(y=>y.t).join('和')}都选了「${x.n}」，效果不叠加。`)
+ })
+ const stim=teamOf(a).stim
+ if(stim){
+  const rows=a.rows.filter(r=>gears(r).some(l=>l.g.stim))
+  if(rows.length&&!hasOperative(a,stim.by))w.push(spot('open:'+rows[0].id,'选择战前兴奋剂需要叛徒收尸兵。'))
+  if(rows.length>1)w.push(spot('open:'+rows.at(-1).id,`收尸兵的战前兴奋剂只能给另 1 名特工，已选 ${rows.length} 名。`))
+ }
  if(kit>kitMax(a))w.push(spot('conf:kit',`装备选了 ${kit} 项，上限 ${kitMax(a)} 项。`))
  if(ploys>(teamOf(a).ploy?.[1]||0))w.push(spot('conf:ploy',`免费计策选了 ${ploys} 个，上限 ${teamOf(a).ploy[1]} 个。`))
  return w
 }
-// The first listed loadout that breaks the fewest limits.
+// Some operatives have separate fixed slots for different loadouts. When adding
+// one back to the team, prefer an open slot even if neither weapon has a copy cap.
 function firstLoad(a,u){
- const over=s=>overLimits({...a,rows:[...a.rows,{u:u.k,s,g:{}}]}).length
- return slotsOf(a).flatMap(s=>s[2]).filter(e=>e[0]===u.k).flatMap(e=>e[1]||u.buy.s.map(x=>x[0])).map(s=>[over(s),s]).sort((x,y)=>x[0]-y[0])[0]?.[1]??u.buy.s[0][0]
+ const options=slotsOf(a).flatMap(s=>s[2]).filter(e=>e[0]===u.k).flatMap(e=>e[1]||u.buy.s.map(x=>x[0]))
+ const score=s=>{
+  const next={...a,rows:[...a.rows,{u:u.k,s,g:{}}]}, {gs,lost}=seat(next)
+  return lost.length+gs.reduce((n,g)=>n+Math.max(0,g.used-g.n),0)+overLimits(next).length
+ }
+ return [...new Set(options)].map(s=>[score(s),s]).sort((x,y)=>x[0]-y[0])[0]?.[1]??u.buy.s[0][0]
 }
 function pickTeam(a,id){
  Object.assign(a,{fac:id,size:'',dets:[],rows:[]})
@@ -94,4 +151,4 @@ function teamBoard(a){
 const teamSlots=a=>pickedRules(a).map(({t,x},i)=>({q:String(i),t,now:x?.en||'',opts:[['','不选择'],...teamPicks(facs.get(a.fac)).filter(y=>y.pick===i).map(y=>[y.en,y.n])]}))
 const teamSet=(a,d,el)=>{if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]}
 const teams={det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
- hint:a=>(teamOf(a).n||[]).map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'}
+ info:teamInfo,hint:teamHint,notes:teamNotes}
