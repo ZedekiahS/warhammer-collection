@@ -74,6 +74,18 @@ async function rules(browser,url,errors) {
   assert.deepEqual(await give(1,'校镜','双筒镜'),[])
   assert.deepEqual(await page.evaluate(()=>{const r=force().dets[0].rows[1];return [price6(r)-price6({...r,extra:'单筒镜'}),prime6(r)]}),[5,'校镜 · 双筒镜 +5 分'])
   assert.match((await give(2,'校镜','单筒镜')).join(),/「校镜」全军至多 1 次/)
+  // A primarch's rule: four matching troop units make every troop position of the primary detachment a prime one.
+  await army([0,'',1001,1000,1000,1000,1000])
+  const troops = ()=>page.evaluate(()=>[warnings().filter(t=>t.includes('部队 优选位不足')).join(),plan().blocks[0].parts.find(x=>x.id==='Troops').lim])
+  await page.evaluate(()=>force().dets[0].rows.forEach((r,j)=>Object.assign(r,j?{prime:'战斗老兵',extra:''}:{prime:'开路',extra:'Troops'})))
+  assert.deepEqual(await troops(),['先遣队 · 部队 优选位不足。','4 / 4　◆ 4 / 1'])
+  await page.evaluate(()=>{
+    sires.set('Sire of the demo',{t:'军团之父',sire:{fac:'Iron Warriors',gear:'号旗',every:true,say:'每队须有号旗'}})
+    byID[1001].rules.push(['',['Sire of the demo']])
+  })
+  assert.match((await troops())[0],/优选位不足。「军团之父」每队须有号旗/)
+  await page.evaluate(()=>force().dets[0].rows.forEach((r,j)=>{r.note=j?'号旗':''}))
+  assert.deepEqual(await troops(),['','4 / 4　◆ 4 / 4'])
   await page.close()
 }
 

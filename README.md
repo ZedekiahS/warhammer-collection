@@ -51,7 +51,7 @@ python build.py --data ../work
 | --- | --- |
 | `cards6.json`、`factions4.json` | 单位卡、派系名称 |
 | `weapons6.json`、`armoury6.json` | 武器、换装表 |
-| `rules6.json`、`traits3.json`、`labels4.json` | 通用规则、军团能力、中英名称。`cat` 为“专属优选”的规则可带 `prime`，写明谁能领取（`fac`、`side`、`en`、`role`、`type`，不符时显示 `who`）、`once`（每军一次）、`mate`（须另有一支指挥单位）、`add`（增加的位置，`lure` 表示可收其他军团的单位）和换装条件（`pick`、`must`、`have`、`bare`、`took`、`with`、`without`） |
+| `rules6.json`、`traits3.json`、`labels4.json` | 通用规则、军团能力、中英名称。`cat` 为“专属优选”的规则可带 `prime`，写明谁能领取（`fac`、`side`、`en`、`role`、`type`，不符时显示 `who`）、`once`（每军一次）、`mate`（须另有一支指挥单位）、`add`（增加的位置，`lure` 表示可收其他军团的单位）和换装条件（`pick`、`must`、`have`、`bare`、`took`、`with`、`without`）。原体规则可带 `sire`：`fac` 军团的主力分队有 4 个部队位符合条件（`en` 单位，或以 `gear` 识别特规、换装和备注；`every` 每队都须符合；`min` 各单位至少几队）时，部队位全部算作优选位，不符时显示 `say` |
 | `orgplus6.json` | 编制与槽位。`only` 可以限定某个位置只收哪些单位；`by`、`from`、`army`、`rank`、`side` 分别写明分队须由哪名军官、哪支分队、军中哪类单位、哪个家族阶级或哪一阵营解锁；`prime` 是优选位唯一可选的增益。特殊主力分队另有 `also`（只可另选的分队）、`most`（其中的数量上限）、`lords`、`smith`、`still`、`ride`（对全军单位的限制）、`plus` 和 `swap`（增加或互换的位置） |
 | `media/<编号>.webp` | 首页、军团与单位插图，所需编号见 `build.py` |
 
