@@ -64,6 +64,20 @@ def local_data(folder):
     data = {key: json.loads(read(folder / f"{stem}.json"))
             for key, stem in SOURCES.items()}
     attach_roster(data, json.loads(read(folder / "roster6.json")))
+    transport = json.loads(read(folder / "transport6.json"))
+    units = data["units3"]
+    if len(transport["profiles"]) != len(units) or any(
+        (s["key"], s["fac"]) != (u["key"], u["fac"]) or len(s["models"]) != len(u["roster"]["base"])
+        for s, u in zip(transport["profiles"], units)
+    ):
+        raise ValueError("transport6.json 与单位或模型顺序不一致")
+    data["org"]["transport"] = transport
+    missions = json.loads(read(folder / "missions6.json"))
+    data["org"]["missions"] = missions
+    data["org"]["tabs"].extend(missions["tabs"])
+    choices = data["org"]["policy"]["choices"]
+    choices.pop("titanMission", None)
+    choices["mission"] = missions["choice"]
     # The application uses numeric media keys for the cover and legion plates.
     ids = {264, 277, 143, 166, 185, 207, 235, 251, 267, 283, 294, *range(901, 910)}
     for unit in data["units3"]:
@@ -92,7 +106,7 @@ def build(folder=None, portal=None):
         page = page.replace('<body', f'<body data-portal="{html.escape(portal)}"', 1)
     page = page.replace('<link rel="stylesheet" href="style.css">',
                         "<style>" + read(ROOT / "style.css") + "</style>")
-    for script in ("browse.js", "roster.js", "app.js"):
+    for script in ("browse.js", "roster.js", "models6.js", "transport6.js", "missions6.js", "app.js"):
         page = page.replace(f'<script src="{script}"></script>',
                             "<script>" + read(ROOT / script) + "</script>")
     page = page.replace('<script src="demo.js"></script>',

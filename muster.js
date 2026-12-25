@@ -12,6 +12,7 @@ const desk=(k,body)=>crumbs([names[k]])+`<div class="inside catalog desk6"><h1>$
 const num=n=>n.toLocaleString('zh-CN')
 // Games with battle sizes spend points; the others fill the slots of a team.
 const scored=!!A.sizes,mode=A.regs?hosts:A.cats?ranks:scored?{}:teams,W=scored?{army:'军队',unit:'单位',list:'军表',n:'支'}:{army:'小队',unit:'特工',list:'名单',n:'名'}
+const passengers=new Set(G.units.flatMap(u=>u.transport?Object.keys(u.transport.seats):[]))
 const int=(v,min,max)=>Math.min(max,Math.max(min,Math.trunc(+v||0)))
 const has=(u,c)=>(u.fl||'').includes(c)
 const usualSize=A.size||A.sizes?.at(-1).k||''
@@ -45,7 +46,7 @@ function readArmies(raw,lost,changed){
  const lists=raw.lists.map(a=>{
   const fac=facs.has(a.fac)&&(mode.open?.(facs.get(a.fac))??true)?a.fac:'',rows=a.rows.map(r=>{
    const x=readRow(r,changed);if(!x){lost.add(r.u);return null}
-   return {...x,id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9)}
+   return {...x,id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9),...passengers.has(x.u)&&r.ride&&!r.to&&{ride:int(r.ride,0,1e9)}}
   }).filter(Boolean)
   if(new Set(rows.map(r=>r.id)).size<rows.length)throw Error('duplicate id')
   const size=scored?(a.size==='x'||A.sizes.some(s=>s.k===a.size)?a.size:usualSize):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
@@ -106,6 +107,51 @@ function costOf(a,r){
 }
 const total=(a,rows)=>(rows||a.rows).reduce((s,r)=>s+costOf(a,r),rows?0:mode.extra?.(a)||0)
 const attached=(a,r)=>a.rows.filter(x=>x.to===r.id)
+// A passenger is assigned once for the whole unit. Attached models keep their own seat costs.
+const carrierOf=r=>units.get(r.u).transport
+const vehicleName=(a,v)=>[which(a,v),...(units.get(v.u).fk||[]).map(k=>A.chapters?.[k]||k)].join(' · ')
+const placesOf=(vehicle,r)=>{const cost=carrierOf(vehicle).seats[r.u];return typeof cost==='number'?models(r)*cost:cost?.[r.s]}
+const rideOf=(a,r)=>r.to?a.rows.find(o=>o.id===r.to)?.ride:r.ride
+function loadOf(a,vehicle){
+ const {capacity,bay}=carrierOf(vehicle),riders=a.rows.filter(r=>rideOf(a,r)===vehicle.id)
+ let used=0,special=0
+ const denied=[]
+ for(const r of riders){
+  const places=placesOf(vehicle,r)
+  if(places==null)denied.push(r)
+  else used+=places
+  if(bay?.units.includes(r.u))special+=models(r)
+ }
+ const meter=`占位 ${used} / ${capacity}`+(bay?`　${bay.label} ${special} / ${bay.max}`:'')
+ return {used,capacity,bay,special,riders,denied,meter}
+}
+function transportWarnings(a,at){
+ for(const r of a.rows){
+  if(r.ride&&(!a.rows.some(x=>x.id===r.ride&&carrierOf(x))||r.id===r.ride))at(r,which(a,r)+' 的搭乘目标不可用，请重新选择。')
+  if(!carrierOf(r))continue
+  const {riders,used,capacity,denied,bay,special}=loadOf(a,r),name=vehicleName(a,r)
+  if(!riders.length&&has(units.get(r.u),'D'))at(r,name+' 尚未分配乘客，宣告战斗编组结束时空载的专属运输会被摧毁。')
+  for(const o of denied)at(a.rows.find(x=>x.id===o.to)||o,`${name} 不能搭载${which(a,o)}。${o.to?'请核对附属单位。':''}`)
+  if(used>capacity)at(r,`${name} 占用 ${used} 个模型位，容量 ${capacity}，超出 ${used-capacity} 个。`)
+  if(bay&&special>bay.max)at(r,`${name} 最多搭载 ${bay.max} 个${bay.label}，现有 ${special} 个。`)
+ }
+}
+function transportInfo(a,r){
+ if(carrierOf(r))return loadOf(a,r).meter
+ const ride=rideOf(a,r),vehicle=ride&&a.rows.find(x=>x.id===ride)
+ return vehicle?(r.to?'随队搭乘 ':'搭乘 ')+vehicleName(a,vehicle):''
+}
+function transportEditor(a,r){
+ if(carrierOf(r)){
+  const {riders,meter}=loadOf(a,r)
+  return `<p class="hint6">${esc(meter)}<br>${riders.length?'已搭载 '+esc(riders.map(o=>which(a,o)).join('、')):'在乘客单位的「搭乘」中选择此车，附属模型随队登车。'}</p>`
+ }
+ if(r.to||!passengers.has(r.u))return ''
+ const choices=a.rows.filter(carrierOf)
+ if(!choices.length&&!r.ride)return ''
+ const lost=r.ride&&!choices.some(v=>v.id===r.ride)
+ return field('搭乘',`<select data-set="ride">${opt(0,'不搭乘',r.ride)}${lost?opt(r.ride,'原运输单位不可用',r.ride):''}${choices.map(v=>opt(v.id,vehicleName(a,v)+' · '+([r,...attached(a,r)].some(o=>placesOf(v,o)==null)?'不可搭载':loadOf(a,v).meter),r.ride)).join('')}</select>`)
+}
 function optionMax(g,r){
  if(!g.m)return Infinity
  const [k,a,b]=g.m
@@ -188,6 +234,7 @@ function warnings(a){
   if(sup.length>1||led.length>(with_.some(x=>has(units.get(x.u),'+'))?2:1)&&led.length)at(with_.at(-1),`${name(r)} 附属了过多角色：${with_.map(name).join('、')}。每支护卫单位最多 1 个领袖和 1 个支援单位。`)
   if([r,...with_].filter(x=>x.e).length>1)at(r,`${name(r)} 与附属角色合计只能有 1 个强化。`)
  }
+ if(passengers.size)transportWarnings(a,at)
  // Allies
  const groups=new Map()
  for(const r of rows){
@@ -214,7 +261,7 @@ const meter=a=>{
  const sum=total(a),max=limitOf(a),left=max-sum,s=sizeRule(a),dp=detsOf(a).reduce((n,d)=>n+d.m.dp,0)
  return `<div class="meter6"><div><strong>${num(sum)}</strong> / ${num(max)} 分</div><span class="${left<0?'warn6':''}">${a.rows.length} 个单位　·　分队点 ${dp}${s?'/'+s.dp:''}　·　${left<0?'超出 '+num(-left):'剩余 '+num(left)} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/max)}%"></i></div></div>`
 }
-const hint=a=>mode.hint?mode.hint(a):`<p class="hint6">${sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}换装之间的互斥和单位卡上的特殊限制请按条文核对。</p>`
+const hint=a=>mode.hint?mode.hint(a):`<p class="hint6">${sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}${A.transportNote?esc(A.transportNote):''}换装之间的互斥和单位卡上的特殊限制请按条文核对。</p>`
 // Datasheets that describe the same models, for example a unit listed in two categories, count together.
 const cardOf=k=>mode.card?.(units.get(k))??k,ownedAs=k=>{const c=cardOf(k);return owned.filter(r=>cardOf(r.u)===c)}
 function lack(a){
@@ -245,7 +292,7 @@ const which=(a,x)=>{const xs=a.rows.filter(y=>y.u===x.u);return units.get(x.u).n
 function rowInfo(a,r){
  if(mode.info)return mode.info(a,r).filter(Boolean).join('　·　')
  const u=units.get(r.u),to=a.rows.find(x=>x.id===r.to),e=enhOf(a,r.e)
- return [scored?models(r)+' 个模型':loadout(r),r.w?'军阀':'',e?'强化：'+e.e[0]:'',to?'附属于 '+which(a,to):'',attached(a,r).length?'附属角色：'+attached(a,r).map(x=>units.get(x.u).n).join('、'):'',describe(r),r.note].filter(Boolean).join('　·　')||u.r
+ return [scored?models(r)+' 个模型':loadout(r),r.w?'军阀':'',e?'强化：'+e.e[0]:'',to?'附属于 '+which(a,to):'',attached(a,r).length?'附属角色：'+attached(a,r).map(x=>units.get(x.u).n).join('、'):'',passengers.size&&transportInfo(a,r),describe(r),r.note].filter(Boolean).join('　·　')||u.r
 }
 function rowEditor(a,r){
  const u=units.get(r.u),es=mode.fields?[]:enhFor(a,u),bodies=a.rows.filter(x=>x.id!==r.id&&leadsOf(a,r).includes(x.u)),now=enhOf(a,r.e)
@@ -254,6 +301,7 @@ function rowEditor(a,r){
  <div class="tools6">${act('edit:'+r.id,'完成','','solid6')}${act('copy:'+r.id,'复制','copy')}${jump('u/'+u.k,'单位卡','book')}${act('remove:'+r.id,'移出','close')}</div><div class="tools6">${sizeField(r)}
  ${mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:enhName(a,r.e))+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
  ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,bodies.length?'不附属':'军中没有可加入的单位',r.to)}${bodies.map(x=>opt(x.id,which(a,x),r.to)).join('')}</select>`):''}
+ ${passengers.size?transportEditor(a,r):''}
  ${mayRule(a,u)||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`:''}`}</div>
  ${mode.notes?mode.notes(a,r):''} ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${gearEditor(r)}
  <div class="tools6">${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装、归属等">`)}</div></div>`
@@ -414,7 +462,7 @@ function backupBox(){
  <p class="hint6">备份包含${esc(G.title)}的全部收藏和${W.list}，不含星标。${beforeImport?'撤销会回到导入前的状态，导入后所做的修改也会一并撤销。':'清除浏览器数据或更换设备前，请先导出一份。'}</p>`)+'</section>'
 }
 function applyBackup(merge){
- const sameArmy=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.size,a.limit,a.fac,a.dets,a.rows.map(r=>[r.id,sameRow(r),r.e,r.w,r.to])])
+ const sameArmy=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.size,a.limit,a.fac,a.dets,a.rows.map(r=>[r.id,sameRow(r),r.e,r.w,r.to,r.ride||0])])
  const next=incoming;beforeImport=structuredClone({owned,armies})
  if(merge){
   for(const r of next.owned){const o=owned.find(x=>sameRow(x)===sameRow(r));if(o)o.n=Math.max(o.n,r.n);else owned.push(r)}
@@ -452,7 +500,7 @@ function refresh(box,r){
  }
  box.querySelector('[data-cost]').textContent=price(army(),r);drawDesk();mode.refresh?.(box,r)
 }
-function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;a.rows.push(x);return x}
+function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;delete x.ride;a.rows.push(x);return x}
 const fresh=(u,a,e)=>mode.fresh?mode.fresh(u,a):({u:u.k,s:scored||!a?u.buy.s[0][0]:e?.[1]?.length===1?e[1][0]:firstLoad(a,u),g:{},note:''})
 // A new list takes the faction of the first unit. Teams already contain their fixed operatives then.
 function enlist(a,u,r){
@@ -485,7 +533,7 @@ function run(b,ev){
  case 'own':addOwn(u);save();notice('已加入收藏 · '+u.n);if(page==='owned'){$('ownsum').textContent=ownText(owned);$('ownhit').innerHTML=ownHits();$('ownlist').innerHTML=ownList()}else b.outerHTML=ownBtn(u);return drawNav()
  case 'edit':openRow=openRow===+v&&wide.matches?0:+v;if(!wide.matches)return go(viewOf()==='opts'?'army':'opts');break
  case 'copy':{const i=a.rows.indexOf(row),x=addRow(a,row);if(A.regs)x.to=row.to;a.rows.splice(i+1,0,a.rows.pop());mode.copy?.(a,x,row);if(openRow)openRow=x.id;break}
- case 'remove':removed('移出 '+units.get(row.u).n);a.rows=a.rows.filter(r=>r!==row&&!(mode.whole&&r.to===row.id));a.rows.forEach(r=>{if(r.to===row.id)r.to=0});if(!a.rows.some(r=>r.id===openRow))openRow=0;save();if(viewOf()==='opts'&&!wide.matches)return go('army');break
+ case 'remove':removed('移出 '+units.get(row.u).n);a.rows=a.rows.filter(r=>r!==row&&!(mode.whole&&r.to===row.id));a.rows.forEach(r=>{if(r.to===row.id)r.to=0;if(r.ride===row.id)delete r.ride});if(!a.rows.some(r=>r.id===openRow))openRow=0;save();if(viewOf()==='opts'&&!wide.matches)return go('army');break
  case 'unpower':row.e=powersOf(a,row).filter(x=>!x.lost).map(x=>x.key).join('|');break
  // A list without a faction is still a blank sheet: use it before adding another.
  case 'new':{let i=armies.lists.findIndex(a=>!a.fac&&!a.rows.length);if(i<0)i=armies.lists.push(blankArmy(armies.lists.length+1))-1;armies.active=i;openRow=0;freshOffer();save();return go('army')}
@@ -549,7 +597,8 @@ function edit(ev){
  mode.set?.(a,d,el,r)
  if(d.set==='s')r.s=el.value
  if(d.set==='e')r.e=el.value
- if(d.set==='to')r.to=+el.value
+ if(d.set==='to'){r.to=+el.value;if(r.to)delete r.ride}
+ if(d.set==='ride'){if(+el.value)r.ride=+el.value;else delete r.ride}
  if(d.set==='w'){a.rows.forEach(x=>x.w=false);r.w=el.checked}
  redraw()
 }

@@ -105,6 +105,27 @@ async function rules(browser,url,errors) {
   assert.match(checks.over[2],/超过当前人数/)
   assert.match(checks.mixed[2],/全队须选同一项/)
   assert.match(checks.missing[2],/须逐人选武器.*需要设备/)
+  // A replacement consumes the original weapon on the model that took it.
+  const assigned=await page.evaluate(()=>{
+    const groups=choices6.get(1000)
+    groups.push({cap:4,h:'选装信标',fit:{take:[['signal']]},items:[{name:'信标',v:2,note:''}]},
+                {cap:4,h:'备用接收器',fit:{keep:['signal']},items:[{name:'接收器',v:3,note:''}]})
+    const r={id:1000,count:{'3-0':1,'4-0':1},pins:{'3-0:0':'0:0','4-0:0':'0:0'}}
+    const issue=modelPlan6(r).issue
+    delete r.pins['4-0:0']
+    const next=modelPlan6(r)
+    const ids=Object.values(next.placed).map(x=>x.m.key)
+    r.pins['3-0:0']='0:4'
+    const stale=modelPlan6(r).issue
+    r.count['0-0']=1
+    const grown=modelPlan6(r).issue
+    groups.splice(-2)
+    return {issue,ids,stale,grown}
+  })
+  assert.match(assigned.issue,/无法分给/)
+  assert.deepEqual(assigned.ids,['0:0','0:1'])
+  assert.match(assigned.stale,/已不在队内/)
+  assert.equal(assigned.grown,'')
   // A primarch's rule: four matching troop units make every troop position of the primary detachment a prime one.
   await army([0,'',1001,1000,1000,1000,1000])
   const troops = ()=>page.evaluate(()=>[warnings().filter(t=>t.includes('部队 优选位不足')).join(),plan().blocks[0].parts.find(x=>x.id==='Troops').lim])

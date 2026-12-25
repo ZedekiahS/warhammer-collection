@@ -3,6 +3,8 @@
 //  buy.t  first copy of each price tier; buy.s [size key, label, models, prices per tier, prices as an ally]; buy.b default gear [flat, per model, names]
 //  opt    [{l: line in 换装选项 or t: title, i: [[name, English, points]], m: ['n', max] | ['m', per model] | ['p', models, per block],
 //         u:1 no duplicates, r:1 a choice is required, x:1 each item once per list}]
+//  transport  {capacity, seats: {passenger key: spaces per model or {size key: total}}, bay?: {max, units, label}}
+//             The bay has its own limit. A passenger may occupy both a bay and normal seats.
 //  fl     C character, E epic hero, B battleline, D transport, L leader, S support, M must / N cannot be warlord, U one per army, T titanic
 //  m      dp points, tag, e enhancements [name, English, points, 1 = upgrade, unit keys, extra units it may lead], bl units made battleline, n note
 //  army.sizes  points, dp, enhancements, copies per datasheet (doubled for battleline and transports), solo = dp allowed for a single detachment
@@ -22,6 +24,7 @@ const G={id:'demo',title:'演示战棋',edition:'虚构示例',updated:'2026-12-
   {k:'a3',f:'lamp',n:'灯塔车',en:'Beacon Wagon',r:'载具',o:2,leg:0,fl:'',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[90]]]},pts:[['1 个模型','90']],sec:[],li:[],kw:['载具']},
   {k:'b1',f:'tide',n:'领航员',en:'Pilot',r:'角色',o:0,leg:0,fl:'CS',fk:[],buy:{t:[1],s:[['1','1 个模型',1,[30],[45]]]},pts:[['1 个模型','30'],['援军 · 1 个模型','45']],sec:[],li:[],kw:['步兵'],lead:['a2']}],
  rules:[{c:'通用规则',n:'照明',en:'Illuminate',t:'命中后目标点亮至回合结束。'}]}
+if(!location.search)G.units.find(u=>u.k==='a3').transport={capacity:7,seats:{a1:2,a2:1,b1:1}}
 // demo.html?regiment shows them as a game whose heroes lead regiments: `army` has `regs`. See regiment.js.
 if(location.search==='?regiment'){
  Object.assign(G,{id:'demo-regiment',title:'演示军团',detWord:'主题军队',army:{regs:2,aux:10,sizes:[{k:'l',n:'大战',pts:400}],

@@ -12,6 +12,36 @@ const edit = (page, name, i=0)=>entry(page, name, i).locator('.entry6main').clic
 const setting = (page, at)=>page.click(`#rows6 [data-run="conf:${at}"]`)
 const parts = page=>page.locator('#rows6 h3').allTextContents()
 
+// Passenger links belong to the army. An attached leader contributes its own seat cost.
+async function transport(browser,url) {
+  const page=await browser.newPage({viewport:{width:1500,height:920}})
+  page.setDefaultTimeout(5000)
+  try{
+    await page.goto(url+'#u/a1')
+    await page.click('[data-run="take:a1"]')
+    await page.goto(url+'#army')
+    await page.waitForSelector('#rows6 .entry6')
+    for(const k of ['a2','a3'])await page.click('[data-run="add:'+k+'"]')
+    await edit(page,'巡灯小队')
+    await page.selectOption('[data-set="ride"]',{index:1})
+    const meter=()=>entry(page,'灯塔车').innerText()
+    assert.match(await meter(),/占位 5 \/ 7/)
+    await edit(page,'提灯人')
+    await page.selectOption('[data-set="to"]',{index:1})
+    assert.match(await meter(),/占位 7 \/ 7/)
+    assert.match(await entry(page,'提灯人').innerText(),/随队搭乘 灯塔车/)
+    await page.reload()
+    assert.match(await meter(),/占位 7 \/ 7/)
+    await edit(page,'巡灯小队')
+    await page.selectOption('[data-set="s"]','10')
+    assert.match(await page.locator('#check6').textContent(),/占用 12 个模型位，容量 7，超出 5 个/)
+    await entry(page,'灯塔车').locator('[data-run^="remove:"]').click()
+    assert.doesNotMatch(await entry(page,'巡灯小队').innerText(),/搭乘/)
+    await page.click('[data-run="undo"]')
+    assert.match(await meter(),/占位 12 \/ 7/)
+  }finally{await page.close()}
+}
+
 // Lists, checks, collection and backup on the fictional data.
 async function muster(page) {
   const url = page.url().split('#')[0]
@@ -670,6 +700,7 @@ async function test() {
     assert.match(await page.locator('.hitrule').innerText(),/1 CP[\s\S]*移动一处信标/)
     await longLists(page)
     await bench(page)
+    await transport(browser,page.url().split('#')[0])
     await muster(page)
     await squad(page)
     await regiment(page)

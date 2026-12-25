@@ -47,10 +47,10 @@ function squad(cn,en,role,cost,fac='Common'){
  const crew=role==='Troops'
  const composition=crew?'4 队员':'1 队员'
  return {
-  roster:{book:1,base:[crew?4:1],tags:[],stock:[{signal:1}],weapons:{signal:'信号发射器'},groups:[
+  roster:{book:1,base:[crew?4:1],tags:[],names:['队员'],equipment:[{signal:1}],stock:[{signal:1}],weapons:{signal:'信号发射器'},groups:[
    ...(crew?[{h:'最多增编 4 × 队员（每个 +6 分）',grow:true,cap:4,items:[{name:'队员',v:6,note:'',delta:[1]}]}]:[]),
-   {h:'该模型可从「观测装备表」任选 1 项',option:0,cap:1,items:[{name:'测距仪',v:5,note:''},{name:'备用电源',v:0,note:''}]},
-   {h:'可选长距天线 +8 分',option:1,cap:1,items:[{name:'可选长距天线 +8 分',v:8,note:''}]}
+   {h:'该模型可从「观测装备表」任选 1 项',option:0,cap:1,fit:{types:[0]},items:[{name:'测距仪',v:5,note:''},{name:'备用电源',v:0,note:''}]},
+   {h:'可选长距天线 +8 分',option:1,cap:1,fit:{types:[0]},items:[{name:'可选长距天线 +8 分',v:8,note:''}]}
   ]},
   cn,en,role,cost,fac,modelCn:['队员'],cnComp:composition,composition,
   models:[['Operator','6','3','3','3','3','1','3','1','7','7','7','7','4+','-']],
