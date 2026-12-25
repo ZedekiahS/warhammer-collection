@@ -99,6 +99,35 @@ async function rules(browser,url,errors) {
   assert.match((await swapped(['Rhino'],support[0]))[2],/支援 由其他位置换来的只能填入.*现有 1 支不符/)
   await page.evaluate(()=>{force().dets[0].rows[1].note=''})
   assert.match((await swapped([support[1]],support[0]))[2],/支援 超出基础编制 1 位.*「军团之父」每队须有号旗，才可把运输位换成/)
+  // The armoury of a legion: open to its own units, within the models and the weapons they have to exchange.
+  await army([0,'',1001,1000,1002])
+  await page.evaluate(()=>{
+    acards.push({cn:'工兵武备',add:true,fac:'Iron Warriors',items:[{cn:'远讯发射器',cost:'+4',note:'',from:'信号发射器'},{cn:'近讯发射器',cost:'+2',note:'',from:'信号发射器'},{cn:'校准镜',cost:'+3',note:'',sub:'步兵',on:'^Beacon Patrol ',side:'叛乱派'}]},
+      {cn:'领队升级',add:true,cap:1,items:[{cn:'领队',cost:'+7',note:'',on:'Hill Observer '}]})
+    for(const e of cards)choices6.set(e.id,groups6(e))
+    charts[0].seat={Command:'^领队$'}
+    window.arm = (j,want)=>{
+      const r=force().dets[0].rows[j];r.count={}
+      groupsFor(r).forEach((g,a)=>g.items.forEach((x,b)=>{if(want[x.name])r.count[a+'-'+b]=want[x.name]}))
+      return [price6(r)-byID[r.id].pt,warnings().filter(t=>/发射器|校准镜|领队|占用/.test(t)).join()]
+    }
+    window.asked = j=>new DOMParser().parseFromString(editor6(force().dets[0].rows[j],0,j),'text/html').body.textContent
+  })
+  assert.deepEqual(await page.evaluate(()=>arm(1,{远讯发射器:4,校准镜:4})),[28,''])
+  assert.match((await page.evaluate(()=>arm(1,{远讯发射器:5})))[1],/选了 5 件，可换下的信号发射器只有 4 件/)
+  assert.deepEqual(await page.evaluate(()=>arm(1,{队员:1,远讯发射器:5})),[26,''])
+  assert.match((await page.evaluate(()=>arm(1,{远讯发射器:3,近讯发射器:2})))[1],/与近讯发射器共换 5 件，可换下的信号发射器只有 4 件/)
+  assert.match((await page.evaluate(()=>arm(1,{校准镜:5})))[1],/选了 5 份，合适的模型只有 4 个/)
+  assert.match((await page.evaluate(()=>{force().side='忠诚派';return arm(1,{校准镜:1})}))[1],/校准镜 限叛乱派/)
+  assert.equal(await page.evaluate(()=>{arm(1,{});return asked(1).includes('远讯发射器')}),true)
+  assert.equal(await page.evaluate(()=>{force().fac='Imperial Fists';return asked(1).includes('远讯发射器')}),false,'other legions do not see it')
+  assert.match((await page.evaluate(()=>arm(1,{远讯发射器:1})))[1],/远讯发射器 限钢铁勇士/)
+  // A chart may let units with an upgrade take another position.
+  const seats = k=>page.evaluate(k=>{const d=force().dets[0],r=d.rows[2];if(k!=null)sit(r,d,k);const lim=Object.fromEntries(plan().blocks[0].parts.map(x=>[x.id,x.rows.length]));return [lim.Command,lim.Support||0,describe6(r)]},k)
+  assert.deepEqual(await seats(),[1,1,''])
+  assert.deepEqual(await seats('Command'),[2,0,'领队'])
+  assert.match((await page.evaluate(()=>arm(2,{})))[1],/占用指挥位须选择相应的车长升级/)
+  assert.deepEqual(await seats(''),[1,1,''])
   await page.close()
 }
 
