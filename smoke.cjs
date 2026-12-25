@@ -80,11 +80,15 @@ async function rules(browser,url,errors) {
   await page.evaluate(()=>force().dets[0].rows.forEach((r,j)=>Object.assign(r,j?{prime:'战斗老兵',extra:''}:{prime:'开路',extra:'Troops'})))
   assert.deepEqual(await troops(),['先遣队 · 部队 优选位不足。','4 / 4　◆ 4 / 1'])
   await page.evaluate(()=>{
-    sires.set('Sire of the demo',{t:'军团之父',sire:{fac:'Iron Warriors',gear:'号旗',every:true,say:'每队须有号旗'}})
+    sires.set('Sire of the demo',{t:'军团之父',sire:{fac:'Iron Warriors',gear:{tag:'signal-flag'},every:true,say:'每队须有号旗'}})
+    byID[1000].optionTags={0:'signal-flag'}
+    choices6.set(1000,groups6(byID[1000]))
     byID[1001].rules.push(['',['Sire of the demo']])
   })
   assert.match((await troops())[0],/优选位不足。「军团之父」每队须有号旗/)
   await page.evaluate(()=>force().dets[0].rows.forEach((r,j)=>{r.note=j?'号旗':''}))
+  assert.match((await troops())[0],/优选位不足。「军团之父」每队须有号旗/)
+  await page.evaluate(()=>force().dets[0].rows.forEach((r,j)=>{if(j)r.count['1-0']=1}))
   assert.deepEqual(await troops(),['','4 / 4　◆ 4 / 4'])
   // Another one lets transport positions become support positions, for the units it names.
   const swapped = (ens,id,n=1)=>page.evaluate(([ens,id,n])=>{
@@ -98,14 +102,16 @@ async function rules(browser,url,errors) {
   assert.match((await swapped([support[1]],support[0],3))[2],/支援 超出基础编制 1 位/)
   assert.match((await swapped(['Rhino'],support[0]))[2],/支援 由其他位置换来的只能填入.*现有 1 支不符/)
   await page.evaluate(()=>{force().dets[0].rows[1].note=''})
+  assert.deepEqual(await swapped([support[1]],support[0]),['0 / 1','1 / 2',''])
+  await page.evaluate(()=>{delete force().dets[0].rows[1].count['1-0']})
   assert.match((await swapped([support[1]],support[0]))[2],/支援 超出基础编制 1 位.*「军团之父」每队须有号旗，才可把运输位换成/)
   // The armoury of a legion: open to its own units, within the models and the weapons they have to exchange.
   await army([0,'',1001,1000,1002])
   await page.evaluate(()=>{
     acards.push({cn:'工兵武备',add:true,fac:'Iron Warriors',items:[{cn:'远讯发射器',cost:'+4',note:'',from:'信号发射器'},{cn:'近讯发射器',cost:'+2',note:'',from:'信号发射器'},{cn:'校准镜',cost:'+3',note:'',sub:'步兵',on:'^Beacon Patrol ',side:'叛乱派'}]},
-      {cn:'领队升级',add:true,cap:1,items:[{cn:'领队',cost:'+7',note:'',on:'Hill Observer '}]})
+      {cn:'领队升级',add:true,cap:1,items:[{cn:'领队',en:'Patrol officer',cost:'+7',note:'',on:'Hill Observer '}]})
     for(const e of cards)choices6.set(e.id,groups6(e))
-    charts[0].seat={Command:'^领队$'}
+    charts[0].seat={Command:['Patrol officer']}
     window.arm = (j,want)=>{
       const r=force().dets[0].rows[j];r.count={}
       groupsFor(r).forEach((g,a)=>g.items.forEach((x,b)=>{if(want[x.name])r.count[a+'-'+b]=want[x.name]}))
@@ -128,6 +134,31 @@ async function rules(browser,url,errors) {
   assert.deepEqual(await seats('Command'),[2,0,'领队'])
   assert.match((await page.evaluate(()=>arm(2,{})))[1],/占用指挥位须选择相应的车长升级/)
   assert.deepEqual(await seats(''),[1,1,''])
+  // Both the plus and the card's add button must honour the slot that quoted the price.
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:900})
+    const offer=page.locator('[data-part="0|Command"] .take6').filter({hasText:'Hill Observer'})
+    for(const preview of [false,true]){
+      await army([0,''])
+      await page.evaluate(()=>{opened='';freshOffer();go6('build')})
+      await offer.waitFor()
+      assert.match(await offer.innerText(),/42 分/)
+      if(preview){
+        await offer.locator('a').click()
+        await page.click(width===1440?'.peek6 [data-run^="add:"]':'.bar6 [data-run^="add:"]')
+      }else await offer.locator('button').click()
+      await page.waitForFunction(()=>allRows().length===1)
+      assert.deepEqual(await page.evaluate(()=>{const r=allRows()[0];return [roleOf(r,det()),price6(r),describe6(r)]}),['Command',42,'领队'])
+    }
+  }
+  await page.setViewportSize({width:1440,height:900})
+  const exported = async()=>{
+    const [f]=await Promise.all([page.waitForEvent('download'),page.click('[data-run="export"]')])
+    return readFileSync(await f.path(),'utf8')
+  }
+  assert.match(await exported(),/指挥　高地观测员/)
+  await page.evaluate(()=>{sit(allRows()[0],det(),'');redraw6()})
+  assert.match(await exported(),/支援　高地观测员/)
   await page.close()
 }
 

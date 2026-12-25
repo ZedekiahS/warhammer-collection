@@ -483,7 +483,7 @@ function groups6(e){
   else if(h.includes('驯兽师可带'))out.push({h,items:['獒犬','猫科兽','凯门鳄','猛禽'].map((n,j)=>item(n,['10','10','15','8'][j]))})
   else if(/免费|[+]?\d+ 分/.test(h))out.push({h,cap:/\/ 模型/.test(h)?0:1,items:[item(h,h.match(/\+?(\d+) 分/)?.[1]||'免费')]})
  }
- e.opts.forEach(o=>{
+ e.opts.forEach((o,oi)=>{
   const h=o[0][0]
   if(h==='无')return
   const items=o.slice(1).flatMap(([n,c])=>{
@@ -511,10 +511,10 @@ function groups6(e){
   if(/^至多 \d+ 名/.test(h))cap=+h.match(/\d+/)[0]
   if(h.includes('任意数量'))cap=0
   if(/任选一项|选一项/.test(h)&&!h.includes('任意模型'))cap=1
-  out.push({h,items,cap,paired:h.includes('套成对武器'),must:h.includes('须')&&!/若|如果/.test(h)})
+  out.push({h,items,cap,tag:e.optionTags?.[oi],paired:h.includes('套成对武器'),must:h.includes('须')&&!/若|如果/.test(h)})
  })
  if(!isDemo&&(e.fac==='Thousand Sons'||e.fac==='Common')&&!/独一无二|载具|自动机/.test(e.cnType.join(' '))){
-  out.push({h:'千子专用 · 普罗斯佩罗秘法（已有者不能再选）',ts:true,leg:'Thousand Sons',cap:1,items:psyMap.theprosperinearcana.split('|').map(x=>item(findRule(x).cn,'10'))})
+  out.push({h:'千子专用 · 普罗斯佩罗秘法（已有者不能再选）',ts:true,tag:'prosperine-arcana',leg:'Thousand Sons',cap:1,items:psyMap.theprosperinearcana.split('|').map(x=>item(findRule(x).cn,'10'))})
  }
  // Legion armouries and upgrades (`add` tables: see README). They come last, so that the choices of saved lists keep their places.
  if(!e.cnType.join().includes('独一无二'))for(const a of acards.filter(a=>a.add)){
@@ -605,10 +605,11 @@ const chartIndex=d=>charts[d.k]
 // The legion whose trait a unit has. Rows of the collection have no detachment and name it themselves.
 const legOf=(r,d)=>{const e=byID[r.id];return e.fac!=='Common'&&!(d&&lures(d,e.role)>0&&lured(e,d))?e.fac:d?factionOf(d):r.fac||''}
 // Charts with `seat` let tank commanders take other positions: the row's own `seat`, as long as a fitting upgrade is chosen
-const seated=(r,d)=>{const x=d&&r.seat&&chartIndex(d).seat?.[r.seat];return x&&lines6(r).some(l=>new RegExp(x).test(l.v.name))?r.seat:''}
+const fitsSeat=(v,ids)=>!!v.arm&&ids.includes(v.arm.en)
+const seated=(r,d)=>{const ids=d&&r.seat&&chartIndex(d).seat?.[r.seat];return ids&&lines6(r).some(l=>fitsSeat(l.v,ids))?r.seat:''}
 // The upgrade a unit would take for such a position, first one that asks for nothing else: [group, item]
 function seatFor(e,d,k){
- const x=chartIndex(d).seat?.[k],all=x?choices6.get(e.id).flatMap((g,i)=>g.items.map((v,j)=>({i,j,v}))).filter(({v})=>v.arm&&new RegExp(x).test(v.name)&&(!v.leg||v.leg===factionOf(d))):[]
+ const ids=chartIndex(d).seat?.[k],all=ids?choices6.get(e.id).flatMap((g,i)=>g.items.map((v,j)=>({i,j,v}))).filter(({v})=>fitsSeat(v,ids)&&(!v.leg||v.leg===factionOf(d))):[]
  return all.find(({v})=>!v.arm.with)||all[0]
 }
 function sit(r,d,k){
@@ -627,7 +628,14 @@ const sireOf=d=>chartIndex(d).typ==='主力'?allRows().flatMap(rulesOf).map(n=>s
 function sired(d){
  const s=sireOf(d)?.sire,rows=d.rows.filter(r=>roleOf(r,d)==='Troops'),count=en=>rows.filter(r=>byID[r.id].en===en).length
  if(!s)return null
- const fits=r=>s.en?s.en.includes(byID[r.id].en):!s.gear||new RegExp(s.gear).test([...rulesOf(r),...lines6(r).flatMap(l=>[l.g.h,l.v.name]),r.note].join()),n=rows.filter(fits).length
+ // Only an equipped option or an intrinsic rule counts. Notes never grant an upgrade.
+ const fits=r=>{
+  if(s.en)return s.en.includes(byID[r.id].en)
+  if(!s.gear)return true
+  const {tag,rules}=s.gear
+  return rulesOf(r).some(id=>rules?.includes(id))||!!tag&&lines6(r).some(l=>l.g.tag===tag||l.v.arm?.tag===tag)
+ }
+ const n=rows.filter(fits).length
  return n>=4&&(!s.every||n===rows.length)&&Object.entries(s.min||{}).every(([en,m])=>count(en)>=m)?s:null
 }
 // What the rule still asks for: where prime positions are short, or (`over`) the role it may change others into
@@ -1112,7 +1120,7 @@ function download6(){
   parts.push('','【'+chartIndex(d).typ+' · '+tag6(d)+'】 '+sum6(d.rows)+' 分')
   for(const r of d.rows){
    const e=byID[r.id]
-   parts.push(e.g+'　'+e.t+'（'+e.en+'）　'+price6(r)+' 分','  '+e.cnComp+'　基础 '+e.pt+' 分')
+   parts.push(roles[roleOf(r,d)]+'　'+e.t+'（'+e.en+'）　'+price6(r)+' 分','  '+e.cnComp+'　基础 '+e.pt+' 分')
    for(const l of lines6(r))parts.push('  '+l.v.name+' ×'+l.n+'　'+(l.v.unknown?'待核价':sign6(l.sub)))
    if(r.prime)parts.push('  优选　'+prime6(r))
    if(r.adj||r.note)parts.push('  '+(r.adj?'手调 '+sign6(r.adj)+'　':'')+r.note)
@@ -1236,12 +1244,19 @@ function backupAction(act){
  if(act==='importundo'){({owned,armies}=beforeImport);beforeImport=null;return afterImport('已恢复到导入前')}
  applyBackup(act==='importadd')
 }
+// A card opened from the shop may quote a different price for each position.
+// Remember the actual detachment for both the side preview and the narrow screen card.
+let previewOffer=null
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-run]')
  if(!b)return
  const k=b.dataset.run,c=k.indexOf(':'),act=c<0?k:k.slice(0,c),v=c<0?'':k.slice(c+1),[i,j]=v.split(':').map(Number),a=force(),d=a.dets[i]
  if(act.startsWith('own'))return ownAction(act,i,b)
  if(act==='backup'||act==='restore'||act.startsWith('import'))return backupAction(act)
+ if(act==='peek'){
+  const [at,part]=b.closest('[data-part]').dataset.part.split('|')
+  previewOffer={id:i,det:a.dets[at],part}
+ }
  if(deskRun(act,v,ev))return
  if(act==='export')return download6()
  if(act==='detset'||act==='adddet'){select(act==='adddet'?'+':'d'+i);return showIn('opts',{})}
@@ -1249,8 +1264,10 @@ document.addEventListener('click',ev=>{
  const gone=t=>{recentRemove={t,armies:structuredClone(armies)}}
  recentRemove=null
  if(act==='add'||act==='deploy'){
-  const src=act==='deploy'?owned[i]:null,e=byID[src?src.id:i],fac=src?.fac||e.fac,to=b.closest('[data-to]')?.dataset.to,part=b.closest('[data-part]')?.dataset.part.split('|')[1]
-  if(to)a.at=+to
+  const src=act==='deploy'?owned[i]:null,e=byID[src?src.id:i],fac=src?.fac||e.fac
+  const preview=!src&&previewOffer?.id===i&&(b.closest('.peek6')||entry?.id===i)?previewOffer:null
+  const to=preview?a.dets.indexOf(preview.det):b.closest('[data-to]')?.dataset.to,part=preview?.part||b.closest('[data-part]')?.dataset.part.split('|')[1]
+  if(to!=null&&a.dets[to])a.at=+to
   if((a.fac||fac)==='Questoris Familia'&&a.at===0&&!a.dets[0].rows.length&&a.dets[0].k===0)a.dets[0].k=charts.findIndex(t=>t.i===5&&t.typ==='主力')
   if(!a.fac&&fac!=='Common'&&!a.dets[0].rows.length&&a.at===0&&![10,11].includes(group6(e)))a.fac=fac
   det().rows.push({id:e.id,adj:0,count:{...src?.count},note:src?.note||'',prime:'',extra:''})
@@ -1381,6 +1398,7 @@ function render(){
  // #army/2 opens the third list, from the overview or the personal page. The number is dropped, so that a reload keeps what is chosen later.
  if(a==='army'&&b!==undefined){if(armies.lists[b]){armies.active=+b;opened='';freshOffer();keep()}history.replaceState(null,'','#army')}
  entry=a==='e'?byID[Number(b)]:null
+ if(!entry||entry.id!==previewOffer?.id)previewOffer=null
  current=entry?entry.c:Object.hasOwn(cats,a)?a:'home'
  group=groups(current)[Number(b)]||''
  if(entry){

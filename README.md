@@ -51,9 +51,11 @@ python build.py --data ../work
 | --- | --- |
 | `cards6.json`、`factions4.json` | 单位卡、派系名称 |
 | `weapons6.json`、`armoury6.json` | 武器、换装表。带 `add` 的表是军团专属武备和升级，军表据此给合适的单位追加选项：`fac` 限某军团，`cap` 为每队至多几项。表内各项可写明谁能选（`sub` 亚型、`body` 模型、`on` 单位、`role` 战场位置）、换下什么（`from`，`uses` 为件数）、另外的条件（`side`、`main` 限主力分队、`army` 军中须有的单位、`with` 和 `without` 须先选或不能同时选的换装，不符时显示 `say`）和个别单位的价格（`price`）。这类表只能加在最后，否则已存军表的选项会错位 |
-| `rules6.json`、`traits3.json`、`labels4.json` | 通用规则、军团能力、中英名称。`cat` 为“专属优选”的规则可带 `prime`，写明谁能领取（`fac`、`side`、`en`、`role`、`type`，不符时显示 `who`）、`once`（每军一次）、`mate`（须另有一支指挥单位）、`add`（增加的位置，`lure` 表示可收其他军团的单位）和换装条件（`pick`、`must`、`have`、`bare`、`took`、`with`、`without`）。原体规则可带 `sire`：`fac` 军团的主力分队有 4 个部队位符合条件（`en` 单位，或以 `gear` 识别特规、换装和备注；`every` 每队都须符合；`min` 各单位至少几队）时，部队位全部算作优选位，不符时显示 `say`；带 `swap`（原位置、换成的位置、只收的单位）的改为可换位置 |
-| `orgplus6.json` | 编制与槽位。`only` 可以限定某个位置只收哪些单位；`by`、`from`、`army`、`rank`、`side` 分别写明分队须由哪名军官、哪支分队、军中哪类单位、哪个家族阶级或哪一阵营解锁；`prime` 是优选位唯一可选的增益。特殊主力分队另有 `also`（只可另选的分队）、`most`（其中的数量上限）、`lords`、`smith`、`still`、`ride`（对全军单位的限制）、`plus` 和 `swap`（增加或互换的位置）、`seat`（选了哪种升级的单位可改占哪个位置） |
+| `rules6.json`、`traits3.json`、`labels4.json` | 通用规则、军团能力、中英名称。`cat` 为“专属优选”的规则可带 `prime`，写明谁能领取（`fac`、`side`、`en`、`role`、`type`，不符时显示 `who`）、`once`（每军一次）、`mate`（须另有一支指挥单位）、`add`（增加的位置，`lure` 表示可收其他军团的单位）和换装条件（`pick`、`must`、`have`、`bare`、`took`、`with`、`without`）。原体规则可带 `sire`：`fac` 军团的主力分队有 4 个部队位符合条件（`en` 单位，或以 `gear.tag` 核对已选装备、`gear.rules` 核对固有特规，两者满足其一即可；`every` 每队都须符合；`min` 各单位至少几队）时，部队位全部算作优选位，不符时显示 `say`；带 `swap`（原位置、换成的位置、只收的单位）的改为可换位置 |
+| `orgplus6.json` | 编制与槽位。`only` 可以限定某个位置只收哪些单位；`by`、`from`、`army`、`rank`、`side` 分别写明分队须由哪名军官、哪支分队、军中哪类单位、哪个家族阶级或哪一阵营解锁；`prime` 是优选位唯一可选的增益。特殊主力分队另有 `also`（只可另选的分队）、`most`（其中的数量上限）、`lords`、`smith`、`still`、`ride`（对全军单位的限制）、`plus` 和 `swap`（增加或互换的位置）、`seat`（位置名映射到允许的升级 `en` 标识数组） |
 | `media/<编号>.webp` | 首页、军团与单位插图，所需编号见 `build.py` |
+
+装备资格以武备条目的 `tag` 或单位卡 `optionTags` 指定的标签为准。后者按 `opts` 从 0 开始的下标标记整项换装。备注和中文名称不参与原体的装备检查。原先使用正则字符串的资料包需要将 `sire.gear` 和 `seat` 更新为以上结构。导入旧军表时，原来只写在备注里的装备需在换装选项中勾选。文本军表按实际占位导出。
 
 每次构建都会覆盖 `dist/index.html`。其中包含本次使用的数据和图片。`dist/` 默认由 Git 忽略，请勿公开上传含有未获授权素材的生成文件。
 
@@ -88,6 +90,8 @@ python build.py --data ../work --portal index.html
 ### 徽记与横幅
 
 `art/` 中的派系徽记和游戏横幅是本项目的原创图案，用通用的纹章元素表示各派系，不是官方标志。`art/emblems.js` 和 `art/banners.js` 是绘制代码，`art/looks.json` 指定每个派系使用的徽记和颜色。修改后运行 `node art/render.cjs emblems` 或 `node art/render.cjs banners` 重新生成图片，需要 Playwright 和 Chromium。
+
+首页五联战旗使用内置 ImageGen 生成的 [原创插画](art/standards.webp)。[生成提示词](art/standards-prompt.md) 记录了构图和顺序。桌面和手机共用一张图，构建时自动嵌入离线网页。
 
 如有自己有权使用的图片，可以放进数据目录的 `art` 文件夹，构建时会优先使用，支持 WebP、JPG 和 PNG：
 

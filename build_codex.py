@@ -38,6 +38,18 @@ def drawn(name):
     return picture(ROOT / "art", name)
 
 
+def portraits(folder, game=None):
+    """One atlas, five equal panels. Keep custom banners supplied by the user."""
+    styles = []
+    for i, (key, *_) in enumerate(GAMES):
+        if (game is None or game == key) and not picture(folder, key):
+            selector = f".g-{key}" if game is None else ".codexbanner"
+            styles.append(f"{selector}{{--portrait:var(--standards);--crop:{.15 + i * 24.925:.3f}%}}")
+    if not styles:
+        return ""
+    return f":root{{--standards:url({drawn('standards')})}}\n" + "\n".join(styles)
+
+
 def look(key, data, folder):
     """Banner, emblems and colours of one game as (css, script). LOOK: faction -> [class, colour, 1 for an own picture]."""
     banner = picture(folder, key) or drawn(f"banner-{key}") or drawn("banner-tow")
@@ -55,7 +67,7 @@ def look(key, data, folder):
 def page(data, label, accent, script=None, key="demo", folder=None):
     shell = read("codex.html").replace("GAME_LABEL", html.escape(label))
     art, looks = look(key, data, folder)
-    css = read("style.css") + "\n" + read("codex.css") + f"\n:root{{--accent:{accent}}}\n" + art
+    css = read("style.css") + "\n" + read("codex.css") + f"\n:root{{--accent:{accent}}}\n" + art + portraits(folder, key)
     shell = shell.replace('<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="codex.css">',
                           f"<style>{css}</style>")
     if script is None:
@@ -97,12 +109,13 @@ def portal(stats, art):
     cards = []
     for key, title, edition, accent in GAMES:
         info = stats.get(key)
-        inner = (f'<i class="mark"></i><h2>{title}</h2><p>{edition}</p>'
-                 + (f"<b>{info['count']:,}</b><small>{info['unit']}</small>" if info else "<small>收录中</small>"))
+        inner = ('<span class="portrait" aria-hidden="true"></span>'
+                 f'<div class="standard-title"><span class="heraldry"><i class="mark"></i></span><h2>{title}</h2><p>{edition}</p>'
+                 + (f"<b>{info['count']:,}</b> <small>{info['unit']}</small>" if info else "<small>收录中</small>") + "</div>")
         style = f'style="--accent:{accent}"'
         cards.append(f'<a class="game g-{key}" {style} href="{html.escape(info["href"])}"><div>{inner}</div></a>' if info
                      else f'<div class="game wait g-{key}" {style}><div>{inner}</div></div>')
-    return shell("战锤档案馆", f"""<header><h1>战锤档案馆</h1><a class="mycard" href="me.html"><h2>我的</h2><div id="mycount"></div></a></header>
+    return shell("战锤档案馆", f"""<header class="mast"><h1>战锤档案馆</h1><a class="mycard" href="me.html"><h2>我的</h2><div id="mycount"></div></a></header>
 <nav class="games" aria-label="游戏">{''.join(cards)}</nav>""", stats, art)
 
 
@@ -128,8 +141,9 @@ def main():
     else:
         (args.out / "demo.html").write_text(page(None, "演示", "#40602c", read("codex-demo.js")), encoding="utf-8")
         stats["tow"] = {"href": "demo.html", "count": 4, "unit": "张演示卡", "store": store("demo")}
-    art = game_art(args.data / "art" if args.data else None)
-    (args.out / "index.html").write_text(portal(stats, art), encoding="utf-8")
+    folder = args.data / "art" if args.data else None
+    art = game_art(folder)
+    (args.out / "index.html").write_text(portal(stats, art + portraits(folder)), encoding="utf-8")
     (args.out / "me.html").write_text(shell("我的 · 战锤档案馆", '<div id="me" role="main"></div>', stats, art), encoding="utf-8")
     print(args.out, {key: (info["href"], info["count"]) for key, info in stats.items()})
 
