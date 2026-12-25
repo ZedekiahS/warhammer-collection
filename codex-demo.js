@@ -38,6 +38,29 @@ if(location.search==='?regiment'){
    e:[{t:'特质',h:'灯塔特质',k:'Traits/Lamp',a:0,n:1,u:2,i:[['长明','Everburning',15,'det/0/0-0'],['备用灯油','Spare oil',5,'det/0/0-1']]}]},
   {k:'Lamp patrol',n:'巡灯队',d:0,no:'RTM',u:4,ch:[],e:[],must:[3],gen:3,per:[[0,1,1,'每支巡灯小队可带 1 辆灯塔车']]}]
 }
+// demo.html?ranks shows them as a rank-and-file game: `army` has `cats`, units have a price per model and a `kit`. See ranks.js.
+if(location.search==='?ranks'){
+ Object.assign(G,{id:'demo-ranks',title:'演示战列',detWord:'主题军表',army:{cats:['角色','核心','特殊','稀有','佣兵','盟军'],size:'l',sizes:[{k:'s',n:'小战',pts:200},{k:'l',n:'大战',pts:400}],
+  modes:[{k:'open',n:'常规赛',en:'Open'},{k:'small',n:'小型赛',en:'Small',pts:[100,200],one:[50,60,50,50,50],named:1,few:1,once:1}],
+  types:{lamp:['灯具',0],flag:['旗帜',0],mark:['刻纹',1]},sets:[['a3'],['b1']],
+  pool:{all:[['长明灯','Ever lamp','lamp',20,{o:1}],['灯油','Lamp oil','lamp',5,{s:1,z:3}],['守夜旗','Night banner','flag',15,{o:1}],['潮纹','Tide mark','mark',10,{}],['岸纹','Shore mark','mark',5,{}]]}}})
+ const [a1,a2,a3,b1]=G.units,lead=[{n:'主将',k:'General',x:'x'},{n:'军旗手',k:'Battle Standard Bearer',p:10,x:'x',mg:{t:['flag']}}]
+ for(const u of G.units)Object.assign(u,{opt:undefined,lead:undefined,pts:[]})
+ Object.assign(a1,{fl:'C',buy:{p:40,a:1,z:1,ld:8},kit:[{q:'c',t:'指挥',i:lead},
+  {q:'o',t:'可选项',i:[{n:'学徒',k:'Apprentice',on:1,fx:1,sub:[{n:'初级学徒',k:'Junior',on:1,x:'x'},{n:'高级学徒',k:'Senior',p:10,x:'x'}]}]},
+  {q:'m',t:'坐骑',i:[{n:'步行',k:'On foot',on:1,x:'_'},{n:'小艇',k:'Skiff',p:15,x:'_',sub:[{n:'船灯',k:'Bow lamp',p:5}]}]},
+  {q:'i',t:'魔法物品',i:[{n:'随身灯具',k:'Lamps',fx:1,on:1,mg:{t:['lamp'],max:25}},{n:'刻纹',k:'Marks',fx:1,on:1,mg:{t:['mark'],per:2}}]}]})
+ Object.assign(a2,{r:'核心',fl:'R',buy:{p:6,a:5,z:20,ld:6},kit:[{q:'c',t:'指挥组',i:[{n:'队长',k:'Sergeant',p:5},{n:'旗手',k:'Standard bearer',p:5,mg:{t:['flag'],max:15}}]},
+  {q:'e',t:'武器',i:[{n:'灯杆',k:'Lamp poles',on:1,x:'_',m:1},{n:'长杆',k:'Long poles',p:1,m:1,x:'_'}]},
+  {q:'o',t:'可选项',i:[{n:'防风罩',k:'Wind shields',p:1,m:1},{n:'训练有素',k:'Drilled',p:.5,m:1,cap:[1,400]}]}]})
+ Object.assign(a3,{r:'特殊',buy:{p:90,a:1,z:1}});Object.assign(b1,{fl:'C',buy:{p:30,a:1,z:1,ld:9},kit:[{q:'c',t:'指挥',i:lead}]})
+ G.units.push({k:'a4',f:'lamp',n:'守灯人',en:'Wardens',r:'核心',o:1,leg:0,fl:'',fk:[],buy:{p:5,a:5,z:0,dc:[]},pts:[],sec:[],li:[],kw:['步兵']},
+  {k:'b2',f:'tide',n:'水手',en:'Sailors',r:'核心',o:1,leg:0,fl:'',fk:[],buy:{p:4,a:5,z:0},pts:[],sec:[],li:[],kw:['步兵']})
+ const pc=[[50,0],[0,25],[50,0],[25,0],[25,0],[25,0]],[lamp,tide]=G.fac;lamp.pool=tide.pool=['all']
+ lamp.host=[{k:'',c:'lamp',n:'常规军表',d:-1,pc,u:{a1:0,a2:1,a4:1,a3:2},no:{a3:['每 400 分 0-1 辆']},me:1,al:['tide|'],r:[{q:2,u:0,hi:1,per:400}]},
+  {k:'patrol',c:'patrol',n:'巡灯队',d:0,pc:[...pc.slice(0,4),0,0],u:{a1:0,a2:1,a4:2},no:{},r:[]}]
+ tide.host=[{k:'',c:'tide',n:'常规军表',d:-1,pc,u:{b1:0,b2:1},no:{},r:[]}]
+}
 // demo.html?squad shows the same units as a skirmish game: without `sizes`, lists fill the slots of faction.team. See squad.js.
 if(location.search==='?squad'){
  Object.assign(G,{id:'demo-squad',title:'演示小队',facWord:'队伍',army:{kit:{max:2,uni:'通用装备',own:'派系装备',ploys:['战略计策']}}})

@@ -285,6 +285,111 @@ async function regiment(page) {
   await page.goto(url)
 }
 
+async function ranks(page) {
+  // Rank-and-file games: categories with shares of the points, model counts, options, detachments and allies.
+  const url = page.url().split(/[?#]/)[0]+'?ranks', text = s=>page.locator(s).innerText(), sum = ()=>text('#meter6 strong')
+  const checks = async want=>assert.deepEqual((await page.locator('#check6 details:first-child p').allTextContents()).sort(), [...want].sort())
+  const row = async (n, i=0)=>{const x = page.locator('#rows6 .line6').filter({has:page.locator('a', {hasText:n})}).nth(i); await x.locator('[data-run^="edit:"]').first().click()}
+  await page.goto(url+'#army')
+  await page.selectOption('[data-army="fac"]', 'lamp')
+  assert.equal(await page.locator('[data-army="size"]').inputValue(), 'l')
+  await page.click('a.solid6[href="#build"]')
+  await page.waitForSelector('#hit6 .ownhit6')
+  for (const k of ['a1', 'a2', 'a2', 'a3']) await page.click(`#hit6 [data-run="add:${k}"]`)
+  await page.click('a.solid6[href="#army"]')
+  await page.waitForSelector('#rows6 .line6')
+  assert.deepEqual(await page.locator('#rows6 .shead h2').allTextContents(), ['角色', '核心', '特殊'])
+  // 40 + 2 × 5 × 6 + 90; the first character is the general
+  assert.equal(await sum(), '190')
+  assert.match(await text('#rows6'), /主将/)
+  await checks(['核心 60 分，至少需要 100 分（25%）。'])
+  // Model count and options priced per model; half points are rounded up for the unit.
+  await row('巡灯小队')
+  await page.fill('.edit6 [data-gear="#"]', '13')
+  await page.check('.edit6 [data-key="o:Wind shields"]')
+  assert.equal(await sum(), '251') // 40 + 13 × 7 + 30 + 90
+  await checks([])
+  await page.check('.edit6 [data-key="o:Drilled"]')
+  assert.equal(await sum(), '258')
+  await page.uncheck('.edit6 [data-key="o:Drilled"]')
+  // A detachment has at most half as many models, and no command group.
+  await page.selectOption('.edit6 [data-set="attach"]', 'a4')
+  assert.equal(await page.locator('.joined6').count(), 1)
+  assert.equal(await sum(), '276')
+  await row('守灯人')
+  await page.fill('.edit6 [data-gear="#"]', '7')
+  await checks(['巡灯小队的分遣队守灯人 有 7 个模型，应为 5 至 6 个。'])
+  await page.fill('.edit6 [data-gear="#"]', '6')
+  await checks([])
+  // Copying and removing a unit takes its detachment along.
+  await row('巡灯小队')
+  await page.click('.edit6 [data-run^="copy:"]')
+  assert.equal(await page.locator('.joined6').count(), 2)
+  await page.click('.edit6 [data-run^="remove:"]')
+  assert.equal(await page.locator('.joined6').count(), 1)
+  // Mounts with options of their own, a menu of a fixed option, and magic items within an allowance
+  await row('提灯人')
+  await page.selectOption('.edit6 select:has(option[value="m:Skiff"])', 'm:Skiff')
+  await page.check('.edit6 [data-key="m:Skiff/Bow lamp"]')
+  await page.selectOption('.edit6 select:has(option[value="o:Apprentice/Senior"])', 'o:Apprentice/Senior')
+  assert.equal(await sum(), '311') // 251 + 30 for the detachment; 15 + 5 + 10
+  await page.selectOption('.edit6 select:has(option[value="m:Skiff"])', 'm:On foot')
+  assert.equal(await sum(), '291')
+  await page.selectOption('.edit6 [data-type="lamp"]', 'Ever lamp')
+  await page.click('.edit6 [data-shelf$="|lamp"] summary')
+  await page.fill('.edit6 [data-gear="i:Lamps~Lamp oil"]', '1')
+  await checks([])
+  await page.fill('.edit6 [data-gear="i:Lamps~Lamp oil"]', '2')
+  assert.match(await text('.edit6'), /30 \/ 25 分/)
+  assert.ok((await page.locator('#check6 details:first-child p').allTextContents()).some(t=>/随身灯具用了 30 分魔法物品，上限 25 分/.test(t)))
+  await page.fill('.edit6 [data-gear="i:Lamps~Lamp oil"]', '')
+  // Another army list: the wagon has no place there, and comes back with the usual list.
+  await page.selectOption('[data-slot="A"]', 'A:patrol')
+  await checks(['灯塔车 不能编入「巡灯队」。'])
+  assert.match(await text('#rows6'), /不在当前军表/)
+  await page.selectOption('[data-slot="A"]', '')
+  await checks([])
+  // Mercenaries and allies
+  await page.selectOption('[data-slot="Y"]', 'Y:tide|')
+  await page.click('a.solid6[href="#build"]')
+  await page.selectOption('[data-find="to"]', 'A')
+  await page.click('#hit6 [data-run="add:b1"]')
+  await page.click('a.solid6[href="#army"]')
+  await page.waitForSelector('#rows6 .line6')
+  assert.ok((await page.locator('#check6 details:first-child p').allTextContents()).includes('盟军至少需要 1 支非角色单位。'))
+  await page.click('a.solid6[href="#build"]')
+  await page.selectOption('[data-find="to"]', 'A')
+  await page.click('#hit6 [data-run="add:b2"]')
+  await page.click('a.solid6[href="#army"]')
+  await page.waitForSelector('#rows6 .line6')
+  await checks([])
+  assert.equal(await sum(), '361') // 291 + 20 + 30 + 20
+  // A small game switches to its own format.
+  await page.selectOption('[data-army="size"]', 's')
+  assert.match(await text('main'), /自动（小型赛）|小型赛：使用 100 至 200 分/)
+  assert.match(await text('#check6'), /全军超出 161 分/)
+  await page.selectOption('[data-army="size"]', 'l')
+  let [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="text"]')])
+  assert.match(require('fs').readFileSync(await file.path(), 'utf8'), /赛制：常规赛[\s\S]*盟军：潮汐盟[\s\S]*分遣队/)
+  // The collection counts models and leaves out what is chosen per army.
+  await page.goto(url+'#u/a2')
+  await page.click('[data-run="own:a2"]')
+  await page.goto(url+'#owned')
+  await page.click('[data-run="ownedit:0"]')
+  assert.equal(await page.locator('.edit6 .shelf6').count(), 0)
+  await page.fill('.edit6 [data-gear="#"]', '10')
+  assert.match(await text('#own-0 [data-cost]'), /60/)
+  const state = ()=>page.evaluate(()=>[armyKey, ownKey].map(k=>localStorage.getItem(k)))
+  const before = await state()
+  ;[file] = await Promise.all([page.waitForEvent('download'), page.click('[data-run="backup"]')])
+  await page.evaluate(()=>localStorage.clear())
+  await page.reload()
+  await page.setInputFiles('#backupFile', await file.path())
+  await page.click('[data-run="importall"]')
+  assert.deepEqual(await state(), before)
+  await page.goto(url)
+}
+
 async function test() {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
   try {
@@ -332,11 +437,12 @@ async function test() {
     await muster(page)
     await squad(page)
     await regiment(page)
+    await ranks(page)
     await page.click('#nav a[href="index.html"]')
     await page.waitForSelector('.game')
     for (const width of [1280, 390]) {
       await page.setViewportSize({width, height:800})
-      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about', '#army', '#build', '#owned', '?squad#army', '?squad#build', '?regiment#army', '?regiment#build']) {
+      for (const hash of ['', '#f/lamp', '#u/a1', '#w/0', '#rules', '#about', '#army', '#build', '#owned', '?squad#army', '?squad#build', '?regiment#army', '?regiment#build', '?ranks#army', '?ranks#build']) {
         await page.goto(pathToFileURL(resolve(process.argv[2] || 'dist/codex', 'demo.html')).href+hash)
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${width} ${hash} overflows`)
       }
