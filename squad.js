@@ -142,6 +142,72 @@ function deploymentPlan(a){
  }
  return {w,lines}
 }
+// Approved Ops step 3 uses actual models, including expendable models,
+// regardless of the slots they occupy or their contribution to the Kill Op.
+function setupItems(a){
+ const {stock,markers}=teamOf(a),items=[]
+ for(const k of a.dets){
+  const item=A.ops?.setup?.[k]
+  if(!item)continue
+  const [label,n]=item
+  items.push({label,n:n+(stock?.item===k&&hasOperative(a,stock.by)?1:0)})
+ }
+ if(markers&&hasOperative(a,markers.by))items.push(markers)
+ return items
+}
+function wavePlan(a){
+ if(!A.ops?.setup||!a.rows.length)return null
+ const {gs,lost}=seat(a)
+ if(lost.length||gs.some(g=>Math.ceil(g.used)!==g.n))return null
+ const n=a.rows.length,third=Math.ceil(n/3),d=teamOf(a).deploy
+ const groups=[third,Math.min(third,n-third),Math.max(0,n-2*third)].map((cap,i)=>({no:i+1,cap,rows:[]}))
+ const airborne=d?.kind==='drop'?d.options.map(([k])=>a.rows.some(r=>r.e===k)):[]
+ function allowed(r){
+  if(d?.kind==='mounted')return d.mounted.includes(r.u)?[2,3]:[1]
+  if(d?.kind==='burrow'&&r.e==='burrow')return [2,3]
+  if(d?.kind==='drop'){
+   const i=d.options.findIndex(([k])=>r.e===k)
+   return i>=0?[i+2]:[1,2,3].filter(j=>!airborne[j-2])
+  }
+  return [1,2,3]
+ }
+ // Allocate fixed and restricted models first. A conflicting manual choice
+ // stays visible, so changing another model never silently moves it.
+ const byRow=new Map(),issues=[]
+ const picks=a.rows.map(r=>({r,choices:allowed(r)})).sort((x,y)=>Number(!!y.r.wave)-Number(!!x.r.wave)||x.choices.length-y.choices.length)
+ for(const {r,choices} of picks){
+  const g=r.wave?groups[r.wave-1]:groups.find(g=>choices.includes(g.no)&&g.rows.length<g.cap)
+  if(!g){
+   if(r.wave||a.rows.some(x=>x.wave))issues.push([r,'无法排入部署组，请调整已指定的批次。'])
+   continue
+  }
+  if(r.wave&&!choices.includes(r.wave))issues.push([r,d.t+'与指定的第 '+r.wave+' 组冲突。'])
+  g.rows.push(r)
+  byRow.set(r,g.no)
+  if(g.rows.length>g.cap)issues.push([r,'部署第 '+g.no+' 组最多 '+g.cap+' 名。'])
+ }
+ return {groups,byRow,issues}
+}
+function waveBoard(a){
+ if(!A.ops?.setup)return ''
+ const plan=wavePlan(a),items=setupItems(a)
+ if(!plan&&!items.length)return ''
+ const count=items.reduce((n,x)=>n+x.n,0)
+ const lines=['双方均由先攻方开始。先轮流放置单件装备，再轮流部署一组特工。']
+ if(count)lines.push('战前可放置至多 '+count+' 件 · '+items.map(x=>x.label+' × '+x.n).join('、')+'。')
+ if(plan){
+  lines.push('默认完全在己方部署区内，以隐蔽命令入场。特殊部署按小队规则处理。可在特工配置中指定批次。')
+  for(const g of plan.groups)if(g.cap)lines.push('第 '+g.no+' 组 · '+g.rows.length+' / '+g.cap+' 名　'+g.rows.map(r=>{
+   const note=deployment(a,r)
+   return which(a,r)+(note?'（'+note+'）':'')
+  }).join('、'))
+  const missing=a.rows.filter(r=>!plan.byRow.has(r))
+  if(missing.length)lines.push('待调整 · '+missing.map(r=>which(a,r)).join('、'))
+ }else lines.push('编制名额填满后自动分组。')
+ const title=plan?'部署分组 '+plan.groups.map(g=>g.cap).join(' / '):'战前布置'
+ return '<details class="note6" data-waves><summary>核准任务 2026 · '+title+(count?' · 装备至多 '+count+' 件':'')+'</summary>'+
+  lines.map(t=>'<p class="hint6">'+esc(t)+'</p>').join('')+(a.rows.some(r=>r.wave)?act('resetwaves','恢复自动分组'):'')+'</details>'
+}
 function teamFields(a,r){
  const {deploy:d,astral}=teamOf(a),targets=astral?.targets[r.u]
  const select=(t,choices,placeholder)=>field(t,`<select data-set="e">${opt('',placeholder,r.e)}${r.e&&!choices.some(([k])=>r.e===k)?opt(r.e,'原选择不可用',r.e):''}${choices.map(([k,n])=>opt(k,n,r.e)).join('')}</select>`)
@@ -190,6 +256,8 @@ function teamInfo(a,r){
  }
  const dose=teamOf(a).stim&&gears(r).find(l=>l.g.stim)
  if(dose)info[1]='战前兴奋剂 · '+dose.x[0]
+ const wave=wavePlan(a)?.byRow.get(r)
+ if(wave)info.push('部署第 '+wave+' 组'+(r.wave?'（指定）':''))
  return [...info,r.note]
 }
 function teamHint(a){
@@ -221,7 +289,9 @@ function teamHint(a){
 }
 function teamNotes(a,r){
  const grenades=grenadeInfo(a,r)
- return (grenades?'<p class="hint6">'+esc(grenades)+'</p>':'')+operativeNotes(a,r)
+ const wave=wavePlan(a)?.byRow.get(r)
+ const order=wave||r.wave?field('核准任务 · 部署批次','<select data-set="wave">'+opt(0,'自动分组'+(!r.wave&&wave?' · 第 '+wave+' 组':''),r.wave||0)+[1,2,3].map(j=>opt(j,'第 '+j+' 组',r.wave)).join('')+'</select>'):''
+ return order+(grenades?'<p class="hint6">'+esc(grenades)+'</p>':'')+operativeNotes(a,r)
 }
 function operativeNotes(a,r){
  const {stim,omen,deploy}=teamOf(a),weapon=issuedWeapon(a,r)
@@ -285,6 +355,7 @@ function teamWarnings(a){
  }
  const plan=deploymentPlan(a)
  if(plan)w.push(...plan.w)
+ for(const [r,t] of wavePlan(a)?.issues||[])w.push(spot('open:'+r.id,which(a,r)+' · '+t))
  const omen=teamOf(a).omen
  if(omen)for(const r of a.rows)if(r.u===omen.by&&r.e&&r.e!=='enemy'&&!omenOf(a,r))w.push(spot('open:'+r.id,'凶兆必须指定敌方特工或另一名仍在队中的友方特工。'))
  const stim=teamOf(a).stim
@@ -388,6 +459,7 @@ function draftTeam(a){
  return warnings(next).length?null:next
 }
 function teamRun(action,v,a){
+ if(action==='resetwaves'){for(const r of a.rows)delete r.wave;return}
  if(action!=='completeteam')return
  const next=draftTeam(a)
  if(!next)return notice('保留已选配置时无法补齐，请检查名额、武器和装备限制。')
@@ -400,7 +472,7 @@ function teamRun(action,v,a){
 function teamBoard(a){
  const {gs,lost}=seat(a),parts=new Map()
  for(const g of gs){const p=parts.get(heading(g))||{n:0,used:0,rows:[],es:[]};p.n+=g.n;p.used+=g.used;p.rows.push(...g.rows);p.es.push(...g.es);parts.set(heading(g),p)}
- const tools=`<div class="tools6">${act('completeteam','保留已选并补齐','plus','solid6')}</div><p class="hint6">按当前编制另建名单。补入剩余特工和必选配置，保留已选武器与装备。战前决定和掷骰由你完成。</p>`
+ const tools=`<div class="tools6">${act('completeteam','保留已选并补齐','plus','solid6')}</div><p class="hint6">按当前编制另建名单。补入剩余特工和必选配置，保留已选武器与装备。战前决定和掷骰由你完成。</p>`+waveBoard(a)
  return [{id:'',t:'编制',place:1,tools,parts:[...[...parts].map(([h,p])=>({id:h,t:h,lim:`${Math.ceil(p.used)} / ${p.n}`,bad:Math.ceil(p.used)!==p.n,rows:p.rows.map(r=>armyRow(a,r)),
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]
@@ -409,6 +481,9 @@ const teamSlots=a=>pickedRules(a,true).map(({q,t,x,roll,opts,forced,count})=>{
  const choices=forced?[...(count>1?[['','清除重复配置']]:[]),...(x===forced?[]:[[x.en,'原选择不符 · '+x.n]]),[forced.en,forced.n+'（限定）']]:[['',roll?'尚未掷骰':'不选择'],...opts.map(y=>[y.en,y.n])]
  return {q,t,now:x?.en||'',opts:choices}
 })
-const teamSet=(a,d,el)=>{if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]}
+const teamSet=(a,d,el,r)=>{
+ if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]
+ if(d.set==='wave'){if(+el.value)r.wave=+el.value;else delete r.wave}
+}
 const teams={det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
  fields:teamFields,info:teamInfo,hint:teamHint,notes:teamNotes,run:teamRun}

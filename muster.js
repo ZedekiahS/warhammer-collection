@@ -48,7 +48,7 @@ function readArmies(raw,lost,changed){
  const lists=raw.lists.map(a=>{
   const fac=facs.has(a.fac)&&(mode.open?.(facs.get(a.fac))??true)?a.fac:'',rows=a.rows.map(r=>{
    const x=readRow(r,changed,a);if(!x){lost.add(r.u);return null}
-   return {...x,...patrol(a)&&patrolRead(r),...units.get(x.u).load&&r.character&&{character:true},id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9),...passengers.has(x.u)&&r.ride&&!r.to&&{ride:int(r.ride,0,1e9),...r.split&&{split:int(r.split,-1,1e9)},...r.extraSeats!=null&&{extraSeats:int(r.extraSeats,0,999)}}}
+   return {...x,...patrol(a)&&patrolRead(r),...!scored&&[1,2,3].includes(r.wave)&&{wave:r.wave},...units.get(x.u).load&&r.character&&{character:true},id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9),...passengers.has(x.u)&&r.ride&&!r.to&&{ride:int(r.ride,0,1e9),...r.split&&{split:int(r.split,-1,1e9)},...r.extraSeats!=null&&{extraSeats:int(r.extraSeats,0,999)}}}
   }).filter(Boolean)
   if(new Set(rows.map(r=>r.id)).size<rows.length)throw Error('duplicate id')
   const size=scored?(a.size==='x'||musterSizes().some(s=>s.k===a.size)?a.size:usualSize):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
@@ -620,6 +620,7 @@ function run(b,ev){
  case 'patrol':case 'draft':return startPatrol(a,v,act_==='draft')
  case 'completepatrol':return startPatrol(a,v,true,true)
  case 'draft40':return startStandard40(a)
+ case 'draftowned40':return startStandard40(a,owned)
  case 'remedy40':return remedy40(a,v)
  case 'resetentries':for(const r of a.rows)delete r.entry;break
  case 'resplit':delete row.first;break
