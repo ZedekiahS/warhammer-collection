@@ -39,8 +39,13 @@ function prune(a){const h=hostOf(a),ok=new Set(choices(a.fac,h).flatMap(c=>c.i.m
 
 const terrain=u=>has(u,'T')
 const mayLead=(a,u)=>{const h=hostOf(a);return has(u,'C')||h.lead!=null&&within(h.lead,u.k)&&!(h.unless!=null&&a.rows.some(r=>within(h.unless,r.u)))}
-const leadRows=a=>a.rows.filter(r=>!r.to&&mayLead(a,units.get(r.u)))
-const auxRows=a=>a.rows.filter(r=>{const u=units.get(r.u);return !terrain(u)&&(mayLead(a,u)?r.to<0:r.to<1)})
+// In the Magnate's Crew, only the Ironclad actually appointed general
+// becomes a hero. Other Ironclads remain ordinary units.
+const generalShip=(a,k)=>hostOf(a).generalOnly&&within(hostOf(a).lead,k)
+const leadsRegiment=(a,r)=>!r.to&&mayLead(a,units.get(r.u))&&(!generalShip(a,r.u)||r.w)
+const leadRows=a=>a.rows.filter(r=>leadsRegiment(a,r))
+const auxRows=a=>a.rows.filter(r=>r.to<1&&!terrain(units.get(r.u))&&!leadsRegiment(a,r))
+const mayEnhance=(a,r,t)=>within(t.u,r.u)||generalShip(a,r.u)&&leadsRegiment(a,r)
 const strays=a=>{const ids=new Set(leadRows(a).map(r=>r.id));return a.rows.filter(r=>r.to>0&&!ids.has(r.to))}
 const freeRide=r=>!!units.get(r.u).by?.free
 const roomOf=r=>r.w?4:3
@@ -67,9 +72,10 @@ const fitsIn=(a,lead,r)=>{const rows=[...attached(a,lead).filter(x=>x.id!==r.id)
 function place(a,x){
  const u=units.get(x.u),leads=leadRows(a).filter(r=>r!==x),want=offer.to==='aux'?null:leads.find(r=>r.id===+offer.to)
  if(terrain(u))return '派系地形'
- const host=want&&accepts(a,want,u)?want:offer.to==='aux'?null:u.by?.with!=null||!mayLead(a,u)||leads.length>=A.regs?leads.find(r=>fitsIn(a,r,x)):null
+ const canStart=mayLead(a,u)&&(!generalShip(a,u.k)||!a.rows.some(r=>r.w))
+ const host=want&&accepts(a,want,u)?want:offer.to==='aux'?null:u.by?.with!=null||!canStart||leads.length>=A.regs?leads.find(r=>fitsIn(a,r,x)):null
  if(host){x.to=host.id;return `第 ${leads.indexOf(host)+1} 团`}
- if(mayLead(a,u)&&offer.to!=='aux'&&(leads.length<A.regs||has(u,'L'))){if(!a.rows.some(r=>r.w))x.w=true;offer.to=String(x.id);return `第 ${leads.length+1} 团`}
+ if(canStart&&offer.to!=='aux'&&(leads.length<A.regs||has(u,'L'))){if(!a.rows.some(r=>r.w))x.w=true;offer.to=String(x.id);return `第 ${leads.length+1} 团`}
  x.to=mayLead(a,u)?-1:0;return '辅助单位'
 }
 
@@ -258,6 +264,18 @@ function hostWarnings(a){
  for(const r of aux)if(has(units.get(r.u),'L'))at(r,`${name(r)} 有必选的军团成员，不能作为辅助单位。`)
  if(lands.length>1)block('land',`派系地形有 ${lands.length} 处，上限 1 处。`)
  // Unique units and limits printed on the units
+ // Named alternatives use the same unit throughout the army. A RoR's
+ // model-kit aliases do not establish its printed warscroll identity.
+ const versions=new Map()
+ for(const r of rows){
+  const u=units.get(r.u),key=u.printed||u.k
+  if(!versions.has(key))versions.set(key,new Map())
+  versions.get(key).set(u.k,r)
+ }
+ for(const set of versions.values())if(set.size>1){
+  const rs=[...set.values()]
+  at(rs.at(-1),`${rs.map(name).join('、')} 是同一单位的不同战卷，全军必须统一使用一个版本。`)
+ }
  const all=[...rows.map(r=>r.u),...renownUnits(a).map(u=>u[0])].map(k=>units.get(k)).filter(Boolean)
  for(const en of new Set(all.filter(u=>has(u,'U')).map(u=>u.en))){const c=all.filter(u=>u.en===en);if(c.length>1)w.push(spot(rows.some(r=>units.get(r.u).en===en)?'open:'+rows.findLast(r=>units.get(r.u).en===en).id:'conf:slot-R',`${c[0].n} 是唯一单位，只能带 1 支。`))}
  for(const k of new Set(rows.map(r=>r.u))){
@@ -274,7 +292,7 @@ function hostWarnings(a){
  if(h.apart!=null)for(const lead of leads)if([lead,...attached(a,lead)].filter(r=>within(h.apart,r.u)).length>1)block(lead.id,`${names(h.apart)}必须分在不同的军团。`)
  // Enhancements
  const got=rows.flatMap(r=>powersOf(a,r).map(x=>({r,x})))
- for(const {r,x} of got)if(x.lost)at(r,`${name(r)} 的强化「${x.n}」不在当前军队的可选范围内。`);else if(!within(x.t.u,r.u))at(r,`${name(r)} 不能使用强化「${x.n}」。`)
+ for(const {r,x} of got)if(x.lost)at(r,`${name(r)} 的强化「${x.n}」不在当前军队的可选范围内。`);else if(!mayEnhance(a,r,x.t))at(r,`${name(r)} 不能使用强化「${x.n}」。`)
  const real=got.filter(g=>!g.x.lost)
  for(const r of rows)for(const t of new Set(powersOf(a,r).filter(x=>!x.lost).map(x=>x.t.t)))if(powersOf(a,r).filter(x=>x.t?.t===t).length>1)at(r,`${name(r)} 只能有 1 项${t}。`)
  for(const en of new Set(real.map(g=>g.x.en))){const c=real.filter(g=>g.x.en===en);if(c.length>1)at(c.at(-1).r,`强化「${c[0].x.n}」只能选 1 次，现有 ${c.length} 次。`)}
@@ -333,16 +351,17 @@ function hostBoard(a){
 const rowPlace=(a,r)=>{const u=units.get(r.u);return terrain(u)?'':auxRows(a).includes(r)?'辅助单位'+(auxCost(a,r)?`（加收 ${auxCost(a,r)} 分）`:''):r.w?'将军':''}
 const hostInfo=(a,r)=>[models(r)+' 个模型'+(sizeOf(r)[0]==='2'?'（增编）':''),rowPlace(a,r),...powersOf(a,r).map(x=>x.t?x.t.t+'：'+x.n:'强化：'+x.n),describe(r),liftInfo(a,r),r.note]
 function hostFields(a,r){
- const u=units.get(r.u),lead=mayLead(a,u),mine=powerKeys(r),types=[...new Set(hostOf(a).e.filter(t=>within(t.u,r.u)||powersOf(a,r).some(x=>x.t===t)).map(t=>t.t))],lost=powersOf(a,r).filter(x=>x.lost)
+ const u=units.get(r.u),lead=mayLead(a,u),mine=powerKeys(r),types=[...new Set(hostOf(a).e.filter(t=>mayEnhance(a,r,t)||powersOf(a,r).some(x=>x.t===t)).map(t=>t.t))],lost=powersOf(a,r).filter(x=>x.lost)
  const where=leadRows(a).filter(x=>x!==r).map((x,i,xs)=>[x.id,`第 ${leadRows(a).indexOf(x)+1} 团 · ${units.get(x.u).n}${accepts(a,x,u)?'':'（不符合）'}`])
- return (terrain(u)?'':field('所属军团',`<select data-set="to">${r.to>0&&!where.some(x=>x[0]===r.to)?opt(r.to,'原军团已移除',r.to):''}${lead?opt(0,'自领一团',r.to):''}${where.map(([id,n])=>opt(id,n,r.to)).join('')}${opt(lead?-1:0,'辅助单位',r.to)}</select>`))
+ return (terrain(u)?'':field('所属军团',`<select data-set="to">${r.to>0&&!where.some(x=>x[0]===r.to)?opt(r.to,'原军团已移除',r.to):''}${lead?opt(0,generalShip(a,r.u)?r.w?'将军自领一团':'候选将军（勾选将军后领团）':'自领一团',r.to):''}${where.map(([id,n])=>opt(id,n,r.to)).join('')}${opt(lead?-1:0,'辅助单位',r.to)}</select>`))
  +types.map(t=>{const ts=hostOf(a).e.filter(x=>x.t===t),now=powers(a).find(x=>x.t.t===t&&mine.includes(x.key))?.key||'';return field(t,`<select data-set="power" data-type="${esc(t)}">${opt('','不使用',now)}${ts.map(x=>`<optgroup label="${esc(x.h)}">${powers(a).filter(p=>p.t===x).map(p=>opt(p.key,p.n+(p.p?` · ${p.p} 分`:''),now)).join('')}</optgroup>`).join('')}</select>`)}).join('')
  +liftField(a,r)
  +(lost.length?act('unpower:'+r.id,'移除不可用的强化','close'):'')
  +(lead&&!r.to||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 将军</label>`:'')
 }
 const hostNotes=(a,r)=>powersOf(a,r).filter(x=>x.at).map(x=>`<div class="ruletext note6"><b>${esc(x.n)}</b>${text(clause(a,x.at))}</div>`).join('')
- +(!r.to&&mayLead(a,units.get(r.u))?`<p class="hint6">可带成员：${esc(optionsOf(a,r.u).map(o=>o[2]).join('；')||'无')}</p>`:'')
+ +(generalShip(a,r.u)?'<p class="hint6">军中没有布洛克时，只有担任将军的铁甲舰才获得英雄身份、率领军团并选用英雄强化。</p>':'')
+ +(leadsRegiment(a,r)?`<p class="hint6">可带成员：${esc(optionsOf(a,r.u).map(o=>o[2]).join('；')||'无')}</p>`:'')
 const hostText=a=>{
  const h=hostOf(a),line=(r,t='')=>`${t}${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n${t}    ${rowInfo(a,r)}`,x=renown(a),block=(t,rs)=>rs.length?['',t,...rs.map(r=>line(r))]:[]
  return ['类型：'+h.n,...(A.tac?[A.tac.t+'：'+(picked(a,'B').map(x=>x.n).join('、')||'未选择')]:[]),...choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)).map(i=>`${c.t}：${i.n}（${i.en}）${i.p?' '+i.p+' 分':''}`)),...(x?['兵团组成：'+renownUnits(a).map(u=>`${u[2]} ×${u[1]}`).join('、')]:[]),

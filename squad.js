@@ -16,20 +16,44 @@ function extras(id){
  return [...G.rules.filter(r=>r.c===k.uni).map(r=>({n:r.n,en:r.en,t:r.t,g:k.uni})),...own(k.own).map(x=>({...x,g:k.own})),...(f.team.ploy?k.ploys.flatMap(h=>own(h).map(x=>({...x,g:h,ploy:true}))):[])]
 }
 const extrasOf=a=>a.dets.map(d=>detOf(a.fac,d)).filter(x=>x.pick==null)
-const teamPicks=f=>(f.team.pick?.t||[]).flatMap((_,i)=>f.team.pick.i.map(([n,en,t])=>({en:i+':'+en,n,t,pick:i})))
+const teamChoices=f=>[...(f.team.pick?.t||[]).map((t,j)=>({...f.team.pick,t,q:String(j),team:true})),...(A.kit.steps||[]),...(f.team.steps||[])]
+const choicesFor=p=>p.i.map(([n,en,t])=>({en:p.q+':'+en,n,t,pick:p.q,value:en}))
+const teamPicks=f=>teamChoices(f).flatMap(choicesFor)
 // Pregame choices belong to the Select Operatives step. An unfinished choice
 // is shown in the roster and text export without invalidating the composition.
 function pickedRules(a){
- const p=teamOf(a).pick
- if(!p||p.need&&!a.rows.some(r=>r.u===p.need))return []
- return p.t.map((t,i)=>{
-  const xs=teamPicks(facs.get(a.fac)).filter(x=>x.pick===i&&a.dets.includes(x.en))
-  return {t:p.before&&!xs.length?'出战前待选 · '+t:t,x:xs[0],count:xs.length}
+ return teamChoices(facs.get(a.fac)).filter(p=>(!p.need||hasOperative(a,p.need))&&(!p.item||a.dets.includes(p.item))).map(p=>{
+  const opts=choicesFor(p),xs=opts.filter(x=>a.dets.includes(x.en))
+  const before=!p.team||p.before,missing=before&&!xs.length
+  return {...p,t:(missing?p.roll?'待记录 · ':'出战前待选 · ':'')+p.t,x:xs[0],count:xs.length,opts,before}
  })
 }
 const hasOperative=(a,k)=>a.rows.some(r=>r.u===k)
+// Omen belongs to the assassin's roster row, not to another operative's
+// equipment. The target stores an id so two identical agents are distinct.
+const omenTargets=(a,r)=>a.rows.filter(x=>x.id!==r.id&&units.get(x.u).f===a.fac)
+const omenOf=(a,r)=>omenTargets(a,r).find(x=>r.e==='ally:'+x.id)
+function teamFields(a,r){
+ if(teamOf(a).omen?.by!==r.u)return ''
+ const lost=r.e&&r.e!=='enemy'&&!omenOf(a,r)
+ return field('凶兆目标（可选）',`<select data-set="e">${opt('','不指定',r.e)}${lost?opt(r.e,'原目标已不可用',r.e):''}${opt('enemy','敌方特工（名称填入备注）',r.e)}${omenTargets(a,r).map(x=>opt('ally:'+x.id,'友方 · '+which(a,x),r.e)).join('')}</select>`)
+}
+function runeResult(a){
+ const dice=pickedRules(a).filter(p=>p.rune&&p.x).map(p=>+p.x.value)
+ if(dice.length!==3)return '待记录三枚符文骰'
+ return [dice.some(d=>d>=5)?'+1CP':'',...[1,2,3,4].map(j=>{
+  const n=dice.filter(d=>d===j).length
+  return n?`第 ${j} 转折点免费指挥重掷 ${n} 次`:''
+ })].filter(Boolean).join('、')
+}
 function teamInfo(a,r){
- const {pick,demote,warrant}=teamOf(a),info=[loadout(r),describe(r)]
+ const {pick,demote,warrant,omen,steps}=teamOf(a),info=[loadout(r),describe(r)]
+ if(omen?.by===r.u&&r.e){
+  const target=omenOf(a,r)
+  info.push('凶兆 · '+(r.e==='enemy'?'敌方特工':target?'友方 '+which(a,target):'原目标不可用'))
+ }
+ if(omen&&a.rows.some(x=>x.u===omen.by&&x.e==='ally:'+r.id))info.push('凶兆 · 攻防骰可重掷 1')
+ if(steps?.some(p=>p.rune&&p.need===r.u))info.push(runeResult(a))
  if(demote?.who===r.u&&demote.if.some(k=>hasOperative(a,k)))info.push('本场失去领袖关键词')
  if(pick?.need===r.u&&(!pick.weapon||r.s.split('; ').includes(pick.weapon))){
   const rule=pickedRules(a)[0]?.x
@@ -45,17 +69,21 @@ function teamInfo(a,r){
 }
 function teamHint(a){
  const {n,pick,stim,demote,warrant}=teamOf(a),lines=[...(n||[])]
- if(pick?.before)for(const {t,x} of pickedRules(a)){
-  if(!x)lines.push(t+'。')
-  lines.push(pick.hint)
+ const selected=pickedRules(a)
+ for(const p of selected){
+  if(p.before&&!p.x&&!p.roll)lines.push(p.t+'。')
+  if(p.hint)lines.push(p.hint)
  }
+ if(selected.some(p=>p.roll))lines.push('战前骰请按实际掷骰结果登记。')
+ if(teamOf(a).omen&&hasOperative(a,teamOf(a).omen.by))lines.push('可在裂天刺客的配置中指定凶兆目标，揭示装备时一并公开。')
  if(stim&&hasOperative(a,stim.by))lines.push('可在另一名特工的配置中选择一种战前兴奋剂。回春只能在战斗中使用。')
  if(demote&&demote.if.some(k=>hasOperative(a,k)))lines.push('已选巢群密会成员，指挥官本场失去领袖关键词。')
  if(warrant&&extrasOf(a).filter(x=>!x.ploy).length>warrant.max)lines.push('已将第 5 项装备记为报酬，揭示装备后再加选。')
  return lines.map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'
 }
 function teamNotes(a,r){
- const stim=teamOf(a).stim
+ const {stim,omen}=teamOf(a)
+ if(omen?.by===r.u)return `<div class="ruletext note6"><b>凶兆</b>${text(omen.t)}</div>`
  if(!stim||r.u===stim.by)return ''
  return hasOperative(a,stim.by)?stim.items.map(([n,,t])=>`<p class="hint6"><b>${esc(n)}</b>　${esc(t)}</p>`).join(''):'<p class="hint6">选择战前兴奋剂需要带上叛徒收尸兵。</p>'
 }
@@ -93,12 +121,14 @@ function teamWarnings(a){
   else if(c.min?tally(a,c)<c.min:c.set&&!c.set.includes(tally(a,c)))w.push(c.t+'。')
  }
  const own=pickedRules(a)
- own.forEach(({t,x,count},i)=>{
-  const at=s=>w.push(spot('conf:slot-'+i,s))
+ own.forEach(({t,x,q,before,count},i)=>{
+  const at=s=>w.push(spot('conf:slot-'+q,s))
   if(count>1)at(t+'只能选择 1 项。')
-  else if(!x){if(!teamOf(a).pick.before)at(`还没有选择${t}。`)}
-  else if(own.slice(0,i).some(y=>y.x?.n===x.n))at(`${own.map(y=>y.t).join('和')}都选了「${x.n}」，效果不叠加。`)
+  else if(!x){if(!before)at(`还没有选择${t}。`)}
+  else if(!before&&own.slice(0,i).some(y=>!y.before&&y.x?.n===x.n))at(`${own.filter(y=>!y.before).map(y=>y.t).join('和')}都选了「${x.n}」，效果不叠加。`)
  })
+ const omen=teamOf(a).omen
+ if(omen)for(const r of a.rows)if(r.u===omen.by&&r.e&&r.e!=='enemy'&&!omenOf(a,r))w.push(spot('open:'+r.id,'凶兆必须指定敌方特工或另一名仍在队中的友方特工。'))
  const stim=teamOf(a).stim
  if(stim){
   const rows=a.rows.filter(r=>gears(r).some(l=>l.g.stim))
@@ -148,7 +178,7 @@ function teamBoard(a){
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]
 }
-const teamSlots=a=>pickedRules(a).map(({t,x},i)=>({q:String(i),t,now:x?.en||'',opts:[['','不选择'],...teamPicks(facs.get(a.fac)).filter(y=>y.pick===i).map(y=>[y.en,y.n])]}))
+const teamSlots=a=>pickedRules(a).map(({q,t,x,roll,opts})=>({q,t,now:x?.en||'',opts:[['',roll?'尚未掷骰':'不选择'],...opts.map(y=>[y.en,y.n])]}))
 const teamSet=(a,d,el)=>{if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]}
 const teams={det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
- info:teamInfo,hint:teamHint,notes:teamNotes}
+ fields:teamFields,info:teamInfo,hint:teamHint,notes:teamNotes}

@@ -22,7 +22,7 @@ let ownFind={q:'',fac:''}
 
 // Wargear is stored as "<option index>:<English item>", sizes by model count, so a list survives small data updates.
 const gearKey=(i,x)=>i+':'+x[1]
-const sizeOf=r=>{if(mode.size)return mode.size(r);const s=units.get(r.u).buy.s;return s.find(x=>x[0]===r.s)||s[0]}
+const sizeOf=r=>{if(mode.size)return mode.size(r);const s=rosterSizes(units.get(r.u));return s.find(x=>x[0]===r.s)||s[0]}
 const models=r=>sizeOf(r)[2]
 const gears=r=>(units.get(r.u).opt||[]).flatMap((g,i)=>g.i.map(x=>({g,i,x,n:r.g[gearKey(i,x)]||0}))).filter(l=>l.n)
 function gearCost(r){
@@ -31,10 +31,11 @@ function gearCost(r){
  return flat+each*models(r)+gears(r).reduce((s,l)=>s+l.n*(l.x[2]||0),0)
 }
 const describe=r=>mode.describe?mode.describe(r):gears(r).map(l=>l.x[0]+(l.n>1?' ×'+l.n:'')).join('、')
-function readRow(r,changed){
+function readRow(r,changed,a){
  const u=units.get(String(r?.u));if(!u?.buy)return null
  if(mode.read)return mode.read(u,r,changed)
  const out={u:u.k,s:sizeOf({u:u.k,s:r.s})[0],g:{},note:String(r.note||'').slice(0,420)}
+ if(!patrol(a)&&u.boardingSizes?.some(s=>s[0]===out.s))out.s=u.buy.s[0][0]
  if(out.s!==r.s)changed?.add(u.n)
  const keys=new Set((u.opt||[]).flatMap((g,i)=>g.i.map(x=>gearKey(i,x))))
  for(const [k,v] of Object.entries(r.g||{}))if(keys.has(k)&&v>0)out.g[k]=int(v,1,999);else changed?.add(u.n)
@@ -46,12 +47,12 @@ function readArmies(raw,lost,changed){
  if(!Array.isArray(raw?.lists)||!raw.lists.length)throw Error('no army')
  const lists=raw.lists.map(a=>{
   const fac=facs.has(a.fac)&&(mode.open?.(facs.get(a.fac))??true)?a.fac:'',rows=a.rows.map(r=>{
-   const x=readRow(r,changed);if(!x){lost.add(r.u);return null}
-   return {...x,...units.get(x.u).load&&r.character&&{character:true},id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9),...passengers.has(x.u)&&r.ride&&!r.to&&{ride:int(r.ride,0,1e9),...r.split&&{split:int(r.split,-1,1e9)},...r.extraSeats!=null&&{extraSeats:int(r.extraSeats,0,999)}}}
+   const x=readRow(r,changed,a);if(!x){lost.add(r.u);return null}
+   return {...x,...patrol(a)&&patrolRead(r),...units.get(x.u).load&&r.character&&{character:true},id:int(r.id,1,1e9),e:String(r.e||''),w:!!r.w,to:int(r.to,A.regs?-1:0,1e9),...passengers.has(x.u)&&r.ride&&!r.to&&{ride:int(r.ride,0,1e9),...r.split&&{split:int(r.split,-1,1e9)},...r.extraSeats!=null&&{extraSeats:int(r.extraSeats,0,999)}}}
   }).filter(Boolean)
   if(new Set(rows.map(r=>r.id)).size<rows.length)throw Error('duplicate id')
-  const size=scored?(a.size==='x'||A.sizes.some(s=>s.k===a.size)?a.size:usualSize):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
-  const out={name:String(a.name||'未命名'+W.army).slice(0,54),size,limit:int(a.limit,1,999999),fac,dets:[...new Set(a.dets)].filter(d=>detOf(fac,d)),rows,next:Math.max(int(a.next,1,1e9),1,...rows.map(r=>r.id+1))}
+  const size=scored?(a.size==='x'||musterSizes().some(s=>s.k===a.size)?a.size:usualSize):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
+  const out={name:String(a.name||'未命名'+W.army).slice(0,54),size,limit:int(a.limit,1,999999),fac,dets:[...new Set(a.dets)].filter(d=>patrol(a)?patrolDets(facs.get(fac)).some(t=>patrolKey(t)===d):detOf(fac,d)),rows,next:Math.max(int(a.next,1,1e9),1,...rows.map(r=>r.id+1))}
   if(fac)mode.tidy?.(out)
   return out
  })
@@ -73,14 +74,16 @@ function save(){
 }
 
 const army=()=>armies.lists[armies.active]
-const sizeRule=a=>A.sizes?.find(s=>s.k===a.size)
+const sizeRule=a=>patrol(a)?A.patrol:A.sizes?.find(s=>s.k===a.size)
 const limitOf=a=>sizeRule(a)?.pts||a.limit
 // Ally allowances are listed per battle size; a custom total uses the nearest row, and the last row above 2,000 points.
 const scale=a=>{const i=A.sizes.findIndex(s=>limitOf(a)<=s.pts);return i<0?A.sizes.length:i}
-const detsOf=a=>mode.det?[]:a.dets.map(d=>detOf(a.fac,d))
+const detsOf=a=>mode.det||patrol(a)?[]:a.dets.map(d=>detOf(a.fac,d))
 const anyDet=(a,names)=>names.some(n=>a.dets.includes(n))
 // How a unit may join an army: {} for its own units, a rule for allies, null when it cannot be taken.
 function joins(a,u){
+ if(patrol(a))return patrolAllowed(a,u).length?{}:null
+ if(u.boardingOnly)return null
  if(mode.joins)return mode.joins(a,u)
  const inside=u.fk.length&&A.in.find(x=>x.f===u.f&&u.fk.includes(x.k))
  if(u.f===a.fac)return inside||{}
@@ -88,14 +91,14 @@ function joins(a,u){
  return A.out.find(x=>x.s===u.f&&(Array.isArray(x.to)?x.to.includes(a.fac):x.to===A.group[a.fac]))||null
 }
 const native=(a,u)=>{const j=joins(a,u);return !!j&&(!j.n||!!j.own)}
-const enhOf=(a,en)=>detsOf(a).flatMap(d=>(d.m.e||[]).map(e=>({e,d}))).find(x=>x.e[1]===en)
+const enhOf=(a,en)=>patrol(a)?patrolEnh(a).find(t=>t.e[1]===en):detsOf(a).flatMap(d=>(d.m.e||[]).map(e=>({e,d}))).find(x=>x.e[1]===en)
 const enhName=(a,en)=>facs.get(a.fac).dets?.flatMap(d=>d.m?.e||[]).find(e=>e[1]===en)?.[0]||en
-const enhFor=(a,u)=>joins(a,u)?.ne?[]:detsOf(a).flatMap(d=>(d.m.e||[]).filter(e=>e[4].includes(u.k)).map(e=>({e,d})))
+const enhFor=(a,u)=>u.noEnhancement||joins(a,u)?.ne?[]:detsOf(a).flatMap(d=>(d.m.e||[]).filter(e=>e[4].includes(u.k)).map(e=>({e,d})))
 const leadsOf=(a,r)=>[...units.get(r.u).lead||[],...(enhOf(a,r.e)?.e[5]||[])]
 const canLead=(a,r)=>leadsOf(a,r).length>0
 function mayRule(a,u){
  const j=joins(a,u),ds=detsOf(a)
- if(!scored||!j||has(u,'N'))return false
+ if(!scored||!j||has(u,'N')||u.noWarlord)return false
  if(j.nw&&!ds.some(d=>d.m.wl&&u.fk.includes(d.m.wl)))return false
  return has(u,'C')||!facs.get(a.fac).dets?.some(d=>d.m)||ds.some(d=>d.m.char?.[1].includes(u.k))
 }
@@ -264,6 +267,7 @@ const allyCap=(a,j)=>(j.c2&&anyDet(a,[j.c2[0]])?j.c2[1]:j.c)?.[scale(a)]
 function warnings(a){
  const w=[],s=sizeRule(a),ds=detsOf(a),name=r=>units.get(r.u).n,rows=a.rows,of=c=>rows.filter(r=>has(units.get(r.u),c))
  if(!a.fac)return ['先选择军队派系。']
+ if(patrol(a))return patrolChecks(a)
  if(mode.warn)return [...new Set([...mode.warn(a),...gearWarnings(a)])]
  const pts=total(a),count=f=>{const m=new Map();for(const x of f)m.set(x,(m.get(x)||0)+1);return m}
  const conf=t=>w.push(spot('conf:det',t)),at=(r,t)=>w.push(spot('open:'+r.id,t))
@@ -336,11 +340,12 @@ function warnings(a){
 }
 
 const meter=a=>{
+ if(patrol(a))return patrolMeter(a)
  if(mode.meter)return mode.meter(a)
  const sum=total(a),max=limitOf(a),left=max-sum,s=sizeRule(a),dp=detsOf(a).reduce((n,d)=>n+d.m.dp,0)
  return `<div class="meter6"><div><strong>${num(sum)}</strong> / ${num(max)} 分</div><span class="${left<0?'warn6':''}">${a.rows.length} 个单位　·　分队点 ${dp}${s?'/'+s.dp:''}　·　${left<0?'超出 '+num(-left):'剩余 '+num(left)} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/max)}%"></i></div></div>`
 }
-const hint=a=>mode.hint?mode.hint(a):`<p class="hint6">${sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}${A.transportNote?esc(A.transportNote):''}${A.exclusive?'装备会自动分配到模型，也可手动指定。标为待核对的选项请查看单位卡。':'换装之间的互斥和单位卡上的特殊限制请按条文核对。'}</p>`
+const hint=a=>patrol(a)?`<p class="hint6">跳帮行动 · 选择一个分队，按征召表编入单位。无需角色，有角色时由角色担任军阀。领袖独立行动。分组只影响部署，整队计分。<a href="${esc(A.patrol.url)}" target="_blank" rel="noopener">征召总则 ↗</a></p>`:mode.hint?mode.hint(a):`<p class="hint6">${sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}${A.transportNote?esc(A.transportNote):''}${A.exclusive?'装备会自动分配到模型，也可手动指定。标为待核对的选项请查看单位卡。':'换装之间的互斥和单位卡上的特殊限制请按条文核对。'}</p>`
 // Datasheets that describe the same models, for example a unit listed in two categories, count together.
 const cardOf=k=>mode.card?.(units.get(k))??k,ownedAs=k=>{const c=cardOf(k);return owned.filter(r=>cardOf(r.u)===c)}
 function lack(a){
@@ -363,7 +368,7 @@ function gearEditor(r){
   return lone?list:`<details class="bundle6" ${g.r||g.i.length<8||g.i.some(x=>r.g[gearKey(i,x)])?'open':''}><summary>${esc(h)} ${tallyOf(r,i)}${g.u&&each>1?`<small>每种最多 ${each} 件</small>`:''}</summary>${list}</details>`
  }).join('')
 }
-const sizeField=r=>{if(mode.count)return mode.count(r);const s=units.get(r.u).buy.s;return s.length>1?field(scored?'人数':'装备',`<select data-set="s">${s.map(x=>opt(x[0],x[1]+(scored?' · '+x[3][0]+' 分':''),r.s)).join('')}</select>`):''}
+const sizeField=(r,a)=>{if(mode.count)return mode.count(r);const u=units.get(r.u),s=patrol(a)?patrolSizes(a,u):u.buy.s,stale=patrol(a)&&!s.some(x=>x[0]===r.s);if(stale)s.unshift([r.s,'原档不可用 · '+models(r)+' 人',models(r),sizeOf(r)[3]]);return s.length>1?field(scored?'人数':'装备',`<select data-set="s">${s.map(x=>opt(x[0],x[1]+(scored?' · '+x[3][0]+' 分':''),r.s)).join('')}</select>`):''}
 const baseGear=u=>u.buy.b?`<p class="hint6">初始装备另计：${esc(u.buy.b[2])}${u.buy.b[1]?'，每个模型 '+u.buy.b[1]+' 分':'，共 '+u.buy.b[0]+' 分'}。换掉时会扣回。</p>`:''
 const notes=u=>(u.mn||[]).map(t=>`<div class="ruletext note6">${text(t)}</div>`).join('')
 // Squads of the same kind are told apart by their order in the list.
@@ -371,19 +376,19 @@ const which=(a,x)=>{const xs=a.rows.filter(y=>y.u===x.u);return units.get(x.u).n
 function rowInfo(a,r){
  if(mode.info)return mode.info(a,r).filter(Boolean).join('　·　')
  const u=units.get(r.u),to=a.rows.find(x=>x.id===r.to),e=enhOf(a,r.e)
- return [scored?models(r)+' 个模型':loadout(r),r.w?'军阀':'',e?'强化：'+e.e[0]:'',to?'附属于 '+which(a,to):'',attached(a,r).length?'附属角色：'+attached(a,r).map(x=>units.get(x.u).n).join('、'):'',passengers.size&&transportInfo(a,r),describe(r),r.note].filter(Boolean).join('　·　')||u.r
+ return [scored?models(r)+' 个模型':loadout(r),r.w?'军阀':'',e?'强化：'+e.e[0]:'',to?'附属于 '+which(a,to):'',attached(a,r).length?'附属角色：'+attached(a,r).map(x=>units.get(x.u).n).join('、'):'',patrol(a)?patrolInfo(a,r):passengers.size&&transportInfo(a,r),describe(r),r.note].filter(Boolean).join('　·　')||u.r
 }
 function rowEditor(a,r){
  const u=units.get(r.u),es=mode.fields?[]:enhFor(a,u),bodies=a.rows.filter(x=>x.id!==r.id&&leadsOf(a,r).includes(x.u)),now=enhOf(a,r.e)
 
  return `<div class="edit6" data-row="${r.id}"><div class="opthead6"><div><small>${esc(u.r)}${u.f!==a.fac?'　/　'+esc(facs.get(u.f).n):''}</small><h2>${esc(u.n)}</h2></div><b data-cost>${price(a,r)}</b></div>${mini(u)}
- <div class="tools6">${act('edit:'+r.id,'完成','','solid6')}${act('copy:'+r.id,'复制','copy')}${jump('u/'+u.k,'单位卡','book')}${act('remove:'+r.id,'移出','close')}</div><div class="tools6">${sizeField(r)}
- ${mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:enhName(a,r.e))+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
+ <div class="tools6">${act('edit:'+r.id,'完成','','solid6')}${act('copy:'+r.id,'复制','copy')}${jump('u/'+u.k,'单位卡','book')}${act('remove:'+r.id,'移出','close')}</div><div class="tools6">${sizeField(r,a)}
+ ${patrol(a)?patrolFields(a,r):mode.fields?mode.fields(a,r):`${es.length||r.e?field('强化',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!es.some(x=>x.e[1]===r.e)?opt(r.e,(now?now.e[0]:enhName(a,r.e))+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],`${e[0]} · ${e[2]} 分${e[3]?' · 升级':''}`,r.e)).join('')}</select>`):''}
  ${canLead(a,r)?field('附属到',`<select data-set="to">${opt(0,bodies.length?'不附属':'军中没有可加入的单位',r.to)}${bodies.map(x=>opt(x.id,which(a,x),r.to)).join('')}</select>`):''}
  ${passengers.size?transportEditor(a,r):''}
  ${u.load&&(r.character||charChoices40(a,r).length)?`<label class="lord6"><input type="checkbox" data-set="character" ${r.character?'checked':''}> 获得角色</label>`:''}
  ${mayRule(a,u)||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`:''}`}</div>
- ${mode.notes?mode.notes(a,r):''} ${now?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}
+ ${mode.notes?mode.notes(a,r):''} ${now&&!patrol(a)?`<div class="ruletext note6">${text(facs.get(a.fac).dets.find(d=>d===now.d).sec.flatMap(s=>s.items).find(x=>x[1]===now.e[1])?.[2]||'')}</div>`:''}${notes(u)}${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}
  <div class="tools6">${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装、归属等">`)}</div></div>`
 }
 const price=(a,r)=>scored?costOf(a,r)+' 分':''
@@ -395,6 +400,7 @@ function offered(a,u,x){
 }
 // The whole army as one block: its categories, then every group of allies that may join.
 function board(a){
+ if(patrol(a))return patrolBoard(a)
  const ds=detsOf(a),parts=new Map(),chapters=chaptersIn(a),only=chapters.length===1&&chapters[0],banned=(A.ban||[]).filter(([c])=>chapters.includes(c)).flatMap(b=>b[1])
  const part=(u,j)=>{
   const own=j&&native(a,u),id=!j?'?':own?u.r:'+'+(j.g||j.n)
@@ -420,6 +426,7 @@ function board(a){
 const slotsNow=a=>mode.slots?.(a)||[]
 const teamKinds=a=>scored?[]:teamOf(a).v
 function detConf(a){
+ if(patrol(a))return [{at:'det',t:'跳帮分队',v:patrolDet(a)?.n||'请选择'}]
  const s=sizeRule(a),ds=detsOf(a);if(!facs.get(a.fac).dets?.some(d=>d.m))return []
  return [{at:'det',t:`${G.detWord} ${ds.reduce((n,d)=>n+d.m.dp,0)}${s?' / '+s.dp:''} 点`,v:ds.map(d=>d.n).join('、')||'未选择'}]
 }
@@ -430,17 +437,18 @@ const spotted=(at,x)=>`<div data-at="${at}">${x}</div>`
 // Any number of choices, ticked: detachments, equipment, ploys
 const tickList=(a,t,taken,xs)=>`<h3>${esc(t)} <small>${taken}</small></h3>${xs.map(x=>`<div class="opt6"><input type="checkbox" data-army="det" value="${esc(x.k)}" ${a.dets.includes(x.k)?'checked':''} aria-label="${esc(x.n)}"><div>${x.body||esc(x.n)}</div><b>${esc(x.right||'')}</b></div>`).join('')}`
 function detPicker(a){
+ if(patrol(a))return patrolPicker(a)
  const f=facs.get(a.fac),s=sizeRule(a),ds=(f.dets||[]).filter(d=>d.m);if(!ds.length)return ''
  return spotted('det',tickList(a,G.detWord,detsOf(a).reduce((n,d)=>n+d.m.dp,0)+(s?' / '+s.dp:'')+' 点',ds.map(d=>({k:d.en,n:d.n,right:d.m.dp+' 点',body:`<a href="#f/${f.id}/det/${f.dets.indexOf(d)}">${esc(d.n)}</a><small>${esc([d.m.ch&&A.chapters[d.m.ch],d.m.tag&&'标签 '+d.m.tag,d.m.n].filter(Boolean).join('　·　'))}</small>`}))))
 }
 const facOptions=(now,list=G.fac)=>{const gs=[...new Set(list.map(f=>f.group))],of=g=>list.filter(f=>f.group===g).map(f=>opt(f.id,f.n,now)).join('');return opt('','选择'+(G.facWord||'派系'),now)+(gs[0]?gs.map(g=>`<optgroup label="${esc(g)}">${of(g)}</optgroup>`).join(''):of(gs[0]))}
-const openFacs=()=>G.fac.filter(mode.open||(()=>true))
+const openFacs=(a)=>G.fac.filter(patrol(a)?f=>patrolDets(f).length:mode.open||(()=>true))
 const nameField=a=>field(W.list+'名称',`<input data-army="name" value="${esc(a.name)}" maxlength="54">`)
 const limitField=a=>a.size==='x'?field('分数上限',`<input type="number" min="1" max="999999" data-army="limit" value="${a.limit}">`):''
 function confPanel(a){
  return `<div class="opthead6"><h2>${W.list}设置</h2></div><div class="sets6">${nameField(a)}
- ${spotted('fac',field(G.facWord||'派系',`<select data-army="fac" ${scored&&a.rows.length?'disabled title="已有单位时不能更换，请新建军表"':''}>${facOptions(a.fac,openFacs())}</select>`))}
- ${scored?spotted('size',field('对战规模',`<select data-army="size">${A.sizes.map(s=>opt(s.k,`${s.n} · ${num(s.pts)} 分`,a.size)).join('')+opt('x','自定义分数',a.size)}</select>`)+limitField(a)):teamKinds(a).length>1?spotted('size',field('编制方式',`<select data-army="size">${teamKinds(a).map(v=>opt(v[0],v[1],planOf(a)[0])).join('')}</select>`)):''}
+ ${spotted('fac',field(G.facWord||'派系',`<select data-army="fac" ${scored&&a.rows.length?'disabled title="已有单位时不能更换，请新建军表"':''}>${facOptions(a.fac,openFacs(a))}</select>`))}
+ ${scored?spotted('size',field('对战规模',`<select data-army="size">${musterSizes().filter(s=>s!==A.patrol||patrolDets(facs.get(a.fac)).length).map(s=>opt(s.k,`${s.n} · ${num(s.pts)} 分`,a.size)).join('')+opt('x','自定义分数',a.size)}</select>`)+limitField(a)):teamKinds(a).length>1?spotted('size',field('编制方式',`<select data-army="size">${teamKinds(a).map(v=>opt(v[0],v[1],planOf(a)[0])).join('')}</select>`)):''}
  ${slotsNow(a).map(x=>spotted('slot-'+x.q,field(x.t,`<select data-army="slot" data-slot="${x.q}">${x.opts.map(([v,n])=>opt(v,n,x.now)).join('')}</select>`))).join('')}</div>${(mode.picker||detPicker)(a)}`
 }
 // What roster.js shows
@@ -456,9 +464,9 @@ const listPath=()=>[names.lists,'lists']
 function benchPage(){const a=army();return a.fac?crumbs(listPath(),[a.name])+deskPage():startPage(a)}
 // A new list: name, size and faction, as in BattleScribe's dialog. The faction opens it.
 function startPage(a){
- const open=openFacs(),gs=[...new Set(open.map(f=>f.group||''))]
+ const open=openFacs(a),gs=[...new Set(open.map(f=>f.group||''))]
  return crumbs(listPath(),['新建'+W.list])+`<div class="inside catalog desk6 start6"><h1>新建${W.list}</h1>${unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':''}<span id="undo6">${undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):''}</span>
- <div class="settings6">${nameField(a)}${limitField(a)}</div>${scored?`<div class="sizes6" role="radiogroup" aria-label="对战规模">${[...A.sizes.map(s=>[s.k,s.n,num(s.pts)+' 分']),['x','自定义','任意分数']].map(([k,n,t])=>`<label><input type="radio" name="size" data-army="size" value="${k}" ${a.size===k?'checked':''}><b>${esc(n)}</b><small>${t}</small></label>`).join('')}</div>`:''}
+ <div class="settings6">${nameField(a)}${limitField(a)}</div>${scored?`<div class="sizes6" role="radiogroup" aria-label="对战规模">${[...musterSizes().map(s=>[s.k,s.n,num(s.pts)+' 分']),['x','自定义','任意分数']].map(([k,n,t])=>`<label><input type="radio" name="size" data-army="size" value="${k}" ${a.size===k?'checked':''}><b>${esc(n)}</b><small>${t}</small></label>`).join('')}</div>`:''}
  <div class="startfac6"><h2>选择${G.facWord||'派系'}</h2><input type="search" data-start placeholder="查找${G.facWord||'派系'}" aria-label="查找${G.facWord||'派系'}"></div>${gs.map(g=>`<section>${g?head(g):''}<div class="armies dense">${open.filter(f=>(f.group||'')===g).map(f=>plate(f,'button',f.n,f.en)).join('')}</div></section>`).join('')}${page==='lists'?backupBox():''}</div>`
 }
 function listsPage(){
@@ -542,7 +550,7 @@ function backupBox(){
  <p class="hint6">备份包含${esc(G.title)}的全部收藏和${W.list}，不含星标。${beforeImport?'撤销会回到导入前的状态，导入后所做的修改也会一并撤销。':'清除浏览器数据或更换设备前，请先导出一份。'}</p>`)+'</section>'
 }
 function applyBackup(merge){
- const sameArmy=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.size,a.limit,a.fac,a.dets,a.rows.map(r=>[r.id,sameRow(r),r.e,r.w,r.to,r.ride||0,r.split||0,r.extraSeats??null,r.flight||0,r.tow||0,!!r.character])])
+ const sameArmy=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.size,a.limit,a.fac,a.dets,a.rows.map(r=>[r.id,sameRow(r),r.e,r.w,r.to,r.ride||0,r.split||0,r.extraSeats??null,r.flight||0,r.tow||0,!!r.character,patrol(a)&&patrolRead(r)])])
  const next=incoming;beforeImport=structuredClone({owned,armies})
  if(merge){
   for(const r of next.owned){const o=owned.find(x=>sameRow(x)===sameRow(r));if(o)o.n=Math.max(o.n,r.n);else owned.push(r)}
@@ -565,8 +573,8 @@ function exportTeam(a){
 function exportText(){
  const a=army(),f=facs.get(a.fac),w=warnings(a)
  if(!scored)return download(a.name+'.txt','\uFEFF'+exportTeam(a).join('\r\n'),'text/plain')
- const line=r=>`${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n    ${rowInfo(a,r)}${units.get(r.u).load?'　'+summary40(r):''}`
- download(a.name+'.txt','\uFEFF'+[`${a.name}　|　${total(a)} / ${limitOf(a)} 分`,`${G.title} ${G.edition}　${f.n}　${sizeRule(a)?.n||'自定义分数'}`,...(mode.text?mode.text(a):['分队：'+(detsOf(a).map(d=>`${d.n}（${d.tag}）`).join('；')||'未选择'),'',...a.rows.map(line)]),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','分数数据更新于 '+G.updated].join('\r\n'),'text/plain')
+ const line=r=>`${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n    ${rowInfo(a,r)}${units.get(r.u).load?'　'+summary40(r):''}${patrol(a)&&patrolSplit(a,r)?'\r\n    '+patrolInfo(a,r,true):''}`
+ download(a.name+'.txt','\uFEFF'+[`${a.name}　|　${total(a)} / ${limitOf(a)} 分`,`${G.title} ${G.edition}　${f.n}　${sizeRule(a)?.n||'自定义分数'}`,...(mode.text?mode.text(a):['分队：'+(patrolDet(a)?.n||detsOf(a).map(d=>`${d.n}（${d.tag}）`).join('；')||'未选择'),'',...a.rows.map(line)]),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','分数数据更新于 '+G.updated].join('\r\n'),'text/plain')
 }
 function redraw(){save();drawNav();inPlace(()=>{$('main').innerHTML=page==='owned'?ownedPage():page==='lists'?listsPage():benchPage()})}
 // Refresh figures in place so that the field being edited keeps its focus.
@@ -580,18 +588,20 @@ function refresh(box,r){
   line.querySelector('[data-info]').textContent=ownInfo(r);line.querySelector('[data-cost]').textContent=ownPrice(r)
   document.querySelectorAll('[data-group]').forEach(n=>n.textContent=ownText(owned.filter(x=>units.get(x.u).f===n.dataset.group)));$('ownsum').textContent=ownText(owned);if(A.cats)mode.refresh?.(box,r);return
  }
+ const weapon=box.querySelector('[data-set="gun"]')
+ if(weapon)weapon.innerHTML=patrolGunOptions(r)
  const meter=box.querySelector('[data-transport]')
  if(meter)meter.outerHTML=transportMeter(army(),r)
  box.querySelector('[data-cost]').textContent=price(army(),r);drawDesk();mode.refresh?.(box,r)
 }
 function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;delete x.ride;delete x.split;delete x.extraSeats;a.rows.push(x);return x}
-const fresh=(u,a,e)=>mode.fresh?mode.fresh(u,a):({u:u.k,s:scored||!a?u.buy.s[0][0]:e?.[1]?.length===1?e[1][0]:firstLoad(a,u),g:{},note:''})
+const fresh=(u,a,e)=>mode.fresh?mode.fresh(u,a):({u:u.k,s:patrol(a)?patrolAllowed(a,u)[0]||u.buy.s[0][0]:scored||!a?u.buy.s[0][0]:e?.[1]?.length===1?e[1][0]:firstLoad(a,u),g:{},note:''})
 // A new list takes the faction of the first unit. Teams already contain their fixed operatives then.
 function enlist(a,u,r){
  const first=!a.fac,set=id=>scored?a.fac=id:pickTeam(a,id)
  if(first){set(u.f);mode.start?.(a,u)}
  if(!joins(a,u)){
-  notice(u.f===a.fac?mode.why?.(u)||`${u.n} 不能在组队时选择`:`${u.n} 不能加入当前的${facs.get(a.fac).n}${W.list}，请先新建${W.list}`)
+  notice(u.boardingOnly?'这张传奇卡仅用于对应跳帮分队。':u.f===a.fac?mode.why?.(u)||`${u.n} 不能在组队时选择`:`${u.n} 不能加入当前的${facs.get(a.fac).n}${W.list}，请先新建${W.list}`)
   if(first)set('')
   return
  }
@@ -606,6 +616,9 @@ function run(b,ev){
  if(deskRun(act_,v,ev))return
  if(!['edit','ownedit','undo','backup','restore','text'].includes(act_))undo=null
  switch(act_){
+ case 'patrol':case 'draft':return startPatrol(a,v,act_==='draft')
+ case 'resplit':delete row.first;break
+ case 'clearstandard':row.to=0;delete row.ride;delete row.split;delete row.extraSeats;delete row.character;break
  case 'fac':chooseFac(a,v);freshOffer();save();return page==='army'?redraw():go('army')
  case 'add':{
   // On a wide page the new unit is chosen at once and its options open; on narrow ones the units stay, so that several can be added.
@@ -658,7 +671,18 @@ function edit(ev){
   if(!done)return
   dropUndo()
   if(d.army==='name'){a.name=el.value.trim().slice(0,54)||'未命名'+W.army;save();if($('rows6'))drawDesk();return}
-  if(d.army==='size')a.size=el.value
+  if(d.army==='size'){
+   const was=patrol(a);a.size=el.value
+   if(patrol(a)!==was){
+    a.dets=[];openRow=0;freshOffer()
+    if(!patrol(a))for(const r of a.rows)if(units.get(r.u).boardingSizes?.some(x=>x[0]===r.s)){
+     const fallback=units.get(r.u).buy.s.find(x=>x[2]>=models(r))||units.get(r.u).buy.s[0]
+     r.s=fallback[0];delete r.mix
+     notice('跳帮专用人数已调整为常规计分档，请核对装备和人数。')
+    }
+   }
+  }
+  if(d.army==='patrol'){a.dets=el.value?[el.value]:[];freshOffer()}
   if(d.army==='limit'){a.limit=int(el.value,1,999999);save();if($('rows6'))drawDesk();return}
   if(d.army==='fac'){chooseFac(a,el.value);freshOffer()}
   if(d.army==='det')a.dets=el.checked?[...a.dets,el.value]:a.dets.filter(x=>x!==el.value)
@@ -680,6 +704,7 @@ function edit(ev){
  }
  if(!done)return
  mode.set?.(a,d,el,r)
+ if(patrol(a)&&!box.dataset.own)patrolEdit(a,r,d,el)
  if(units.get(r.u).load)editLoad40(r,d,el)
  if(d.set==='s')r.s=el.value
  if(d.set==='e')r.e=el.value

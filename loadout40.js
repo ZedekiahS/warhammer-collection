@@ -61,6 +61,7 @@ function equipped40(b,q,spend){
   if(!spend())return false
   if(!todo.length){
    if(q.ranged&&b.jobs.reduce((n,j)=>n+(j.f.ranged||0),stock.filter(x=>x===q.ranged[1]).length)>q.ranged[0])return false
+   b.equipped=stock
    return b.jobs.every(({f,i})=>(!f.need||f.need.every(t=>stock.includes(t)))&&(!f.perGun||stock.filter(t=>t===f.perGun).length>=b.jobs.filter(j=>j.i===i).length))
   }
   for(const job of todo){
@@ -79,7 +80,7 @@ function equipped40(b,q,spend){
 }
 function plan40(r){
  const u=units.get(r.u),q=u.load,bodies=bodies40(r),jobs=[],issues=[],lines=gears(r)
- if(!bodies.length)return {bodies,jobs,issues:['当前点数档和卡面人数不符，模型组成与装备归属需人工核对。']}
+ if(!bodies.length)return {bodies,jobs,issues:[q.check?.size===r.s?q.check.note:'当前点数档和卡面人数不符，模型组成与装备归属需人工核对。']}
  for(const [i,g] of (u.opt||[]).entries()){
   if(!g.fit)continue
   const rows=lines.filter(l=>l.i===i),n=rows.reduce((s,l)=>s+l.n,0),f=g.fit
@@ -90,7 +91,11 @@ function plan40(r){
   let first=true
   for(const {x,n:qty} of rows){
    const key=gearKey(i,x),fit={...f,...f.items[g.i.indexOf(x)]}
-   if(fit.review){issues.push('「'+x[0]+'」的替换目标与初始装备不一致，需人工核对。');continue}
+   if(fit.review){
+    const msg=q.check?.kind==='equipment'?q.check.note:'「'+x[0]+'」的替换目标与初始装备不一致，需人工核对。'
+    if(!issues.includes(msg))issues.push(msg)
+    continue
+   }
    // Keep stale assignments editable, even if the roster has since shrunk.
    for(let j=0;j<Math.min(qty,Math.max(1,bodies.length*(f.max||1)));j++){
     const pin=r.pins?.[key]?.[j]||0,job={key,i,j,pin,label:x[0]+(qty>1?' #'+(j+1):''),f:fit}
@@ -147,7 +152,12 @@ function mixEditor40(r){
 function assignEditor40(r){
  const {bodies,jobs,issues}=plan40(r)
  if(!r.id)issues.push(...gearWarnings({rows:[r]}))
- const notes=issues.map(t=>`<p class="warn6">${esc(t)}</p>`).join('')
+ const u=units.get(r.u),check=u.load.check
+ let notes=issues.map(t=>`<p class="warn6">${esc(t)}</p>`).join('')
+ if(check){
+  if(!issues.includes(check.note)&&check.kind!=='transport')notes+=`<p class="hint6">${esc(check.note)}</p>`
+  notes+=`<p class="hint6">${link(u.url,'Wahapedia 单位卡')}　${link(check.pack,'官方分册 · 第 '+esc(check.page)+' 页')}　${link(check.points,'官方分表')}</p>`
+ }
  if(!jobs.length||bodies.length<2)return notes
  return notes+`<details class="bundle6" open><summary>装备分配 · ${jobs.length} 项</summary><p class="hint6">默认自动分配。手动指定后，其他装备会按剩余名额重新分配。</p><div class="tools6">${jobs.filter(j=>!j.partner).map(j=>{
   const v=j.pin

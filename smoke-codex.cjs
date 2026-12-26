@@ -43,6 +43,37 @@ async function modelAssignments(page) {
 }
 
 // Passenger links belong to the army. An attached leader contributes its own seat cost.
+// Two patrols are built from a fictional mustering table, without any private data.
+async function boarding(page) {
+  const result=await page.evaluate(()=>{
+    const f=facs.get('lamp')
+    const u={k:'patrol-test',f:f.id,n:'巡灯队',en:'Lamp Patrol',r:'守卫',fk:[],fl:'B',buy:{t:[1],s:[['6','6 人',6,[251]]]},
+      boardingSizes:[['ba-3','3 人',3,[126]]],load:{names:['队员'],sizes:{'6':[[6]],'ba-3':[[3]]},stock:[['lamp']]}}
+    const d={en:'Night Watch',n:'夜巡',ba:{groups:[{keys:[u.k],max:2}],sizes:{[u.k]:['6','ba-3']},split:{[u.k]:{6:{first:3}}},e:[],limits:[],bearers:[]}}
+    units.set(u.k,u)
+    A.patrol={k:'ba',pts:500,enh:2,common:[]}
+    f.dets.push(d)
+    try {
+      const a={...blankArmy(1),size:'ba',fac:f.id,dets:[patrolKey(d)]}
+      const draft=patrolDraft(a),back=readArmies({active:0,lists:[draft]},new Set(),new Set()).lists[0]
+      const full=back.rows.find(r=>r.s==='6'),short=back.rows.find(r=>r.s==='ba-3')
+      const out=[a.rows.length,total(back),warnings(back).length,back.rows.filter(r=>r.w).length,patrolFirst(full,patrolSplit(back,full)).length,readRow(short).s]
+      full.first=[1,2]
+      out.push(warnings(back).some(t=>t.includes('第一队')))
+      delete full.first
+      addRow(back,fresh(u,back))
+      const w=warnings(back)
+      out.push(w.some(t=>t.includes('上限 2 支')),w.some(t=>t.includes('超出')))
+      return out
+    } finally {
+      f.dets.pop()
+      delete A.patrol
+      units.delete(u.k)
+    }
+  })
+  assert.deepEqual(result,[0,377,0,1,3,'6',true,true,true])
+}
+
 async function transport(browser,url) {
   const page=await browser.newPage({viewport:{width:1500,height:920}})
   page.setDefaultTimeout(5000)
@@ -732,6 +763,7 @@ async function test() {
     await bench(page)
     await transport(browser,page.url().split('#')[0])
     await modelAssignments(page)
+    await boarding(page)
     await muster(page)
     await squad(page)
     await regiment(page)

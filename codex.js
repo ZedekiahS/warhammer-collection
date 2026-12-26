@@ -10,7 +10,7 @@ const paths={
 }
 const icon=(n,w=20)=>`<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s’'‘"“”·・\-–—,，.。:：!！()（）「」]/g,'')
-const facs=new Map(G.fac.map(f=>[f.id,f])),units=new Map(G.units.map(u=>[u.k,u]))
+const facs=new Map(G.fac.map(f=>[f.id,f])),units=new Map([...G.units,...G.army?.patrolUnits||[]].map(u=>[u.k,u]))
 const store='codex.'+G.id+'.v1'
 let prefs={stars:[],history:[],light:false}
 try{prefs={...prefs,...JSON.parse(localStorage.getItem(store)||'{}')}}catch{}
@@ -18,7 +18,7 @@ function persist(){try{localStorage.setItem(store,JSON.stringify(prefs))}catch{n
 function notice(t){$('notice').textContent=t;$('notice').classList.add('show');clearTimeout(notice.t);notice.t=setTimeout(()=>$('notice').classList.remove('show'),2600)}
 // Weapon index: one entry per name, with every distinct profile and the units that carry it.
 const weapons=new Map()
-for(const u of G.units)for(const t of u.wp||[])for(const r of t.r){
+for(const u of units.values())for(const t of u.wp||[])for(const r of t.r){
  const key=r[1]||r[0]
  if(!weapons.has(key))weapons.set(key,{n:r[0],en:r[1],p:new Map(),u:new Set()})
  const w=weapons.get(key);w.p.set(t.h+JSON.stringify(r.slice(2)),{h:t.h,c:t.c,r});w.u.add(u.k)
@@ -27,7 +27,7 @@ const wlist=[...weapons.values()],wid=new Map([...weapons.keys()].map((k,i)=>[k,
 const leaders=new Map()
 for(const u of G.units)for(const k of u.lead||[])leaders.set(k,[...(leaders.get(k)||[]),u.k])
 const index=[
- ...G.units.map(u=>({h:'u/'+u.k,t:u.n,e:u.en,s:facs.get(u.f).n+' · '+u.r,k:'单位'})),
+ ...[...units.values()].map(u=>({h:'u/'+u.k,t:u.n,e:u.en,s:facs.get(u.f).n+' · '+u.r,k:'单位'})),
  ...G.fac.flatMap(f=>[{h:'f/'+f.id,t:f.n,e:f.en,s:G.facWord||'派系',k:'派系'},...(f.sec||[]).flatMap((s,i)=>s.items.map((x,j)=>({h:`f/${f.id}/rules/${i}-${j}`,t:x[0],e:x[1],s:f.n+' · '+s.h,k:'规则'}))),
   ...(f.dets||[]).flatMap((d,n)=>[{h:`f/${f.id}/det/${n}`,t:d.n,e:d.en,s:f.n+' · '+G.detWord,k:'规则'},...d.sec.flatMap((s,i)=>s.items.map((x,j)=>({h:`f/${f.id}/det/${n}/${i}-${j}`,t:x[0],e:x[1],s:f.n+' · '+d.n+' · '+s.h,k:'规则'})))])]),
  ...G.rules.map((r,i)=>({h:'r/'+i,t:r.n,e:r.en,s:r.c,k:'规则'})),
@@ -85,7 +85,7 @@ function faction(f,tab='units',a,b){
  const title=`<div class="readtools"><a href="#${tab==='det'?`f/${f.id}/dets`:'home'}">${icon('back',15)}${tab==='det'?esc(f.n)+' · '+G.detWord:'全部'+(G.facWord||'派系')}</a>${link(f.url,'原文')}</div>`
  if(tab==='det'&&f.dets[a]){
   const d=f.dets[a]
-  return top+`<div class="inside paper">${title}<p class="kicker">${esc(f.n)}　/　${esc(d.tag||G.detWord)}</p><div class="utitle"><h1>${esc(d.n)}</h1>${star(`f/${f.id}/det/${a}`,true)}</div><div class="enname">${esc(d.en)}</div>${items(d.sec,`f/${f.id}/det/${a}`)}</div>`
+  return top+`<div class="inside paper">${title}<p class="kicker">${esc(f.n)}　/　${esc(d.tag||G.detWord)}</p><div class="utitle"><h1>${esc(d.n)}</h1>${star(`f/${f.id}/det/${a}`,true)}</div><div class="enname">${esc(d.en)}</div>${d.ba?`<div class="tools6">${act("patrol:"+f.id+"/"+a,"以此分队新建跳帮军表","plus","solid6")}</div>${patrolTable(d)}`:""}${items(d.sec,`f/${f.id}/det/${a}`)}</div>`
  }
  let body=''
  if(tab==='rules')body=factionRules(f,a)

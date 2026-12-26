@@ -86,7 +86,9 @@ a.game:focus-visible>div:after{border:3px solid #fff3b6;mask:none}
 .ruletext li.sub{margin-left:calc(var(--deep)*1.4em);list-style-type:circle}
 @media(max-width:480px){.codexstats table{width:100%}.codexstats th,.codexstats td{padding-inline:1px;font-size:13px}.codexstats th:first-child,.codexstats td:first-child{min-width:70px;max-width:96px;padding-left:7px}.codexstats th:not(:first-child),.codexstats td:not(:first-child){min-width:0}}
 .linehead6.bare6{grid-template-columns:minmax(0,1fr) auto auto}.bare6>div{grid-row:auto!important}.joined6{margin-left:22px;border-left:2px solid var(--brass)}
-.desk6 .settings6{margin:14px 0}.lord6{align-self:center}.desk6 .head6{justify-content:space-between}
+.desk6 .settings6{margin:14px 0}.lord6{align-self:center}
+.split40{flex-basis:100%}.split40 .lord6{display:flex;align-items:center;gap:8px;min-height:36px}.split40 input{accent-color:var(--gold)}
+.desk6 .head6{justify-content:space-between}
 .ownhit6 .points,.linehead6 [data-cost]{white-space:nowrap}.ownhit6 .points small{display:inline}
 .sub6{margin:2px 0 10px 14px;padding-left:14px;border-left:2px solid var(--hair)}.shelf6{margin:16px 0;padding-top:12px;border-top:1px solid var(--hair)}.shelf6 h4{margin:0 0 8px;font-size:15px}.shelf6 h4 small{color:var(--muted);font-weight:400;margin-left:8px}.shelf6 .field6{flex:1 1 200px}
 .opt6 div small{display:block;color:var(--muted);line-height:1.5}.only6{display:flex;align-items:center;min-height:41px;color:var(--word)}.full6{flex-basis:100%;margin:0}
