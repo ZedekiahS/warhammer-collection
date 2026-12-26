@@ -140,6 +140,7 @@ function regroupStock40(a,u,rows){
 function draftStock40(a,inventory,regroup){
  const stock=new Map(),split=new Map()
  for(const r of inventory){
+  if(r.loose)continue
   const u=units.get(r.u)
   if(regroup&&u.load&&(u.buy.s.length>1||patrol(a)&&u.boardingSizes?.length)){
    if(!split.has(r.u))split.set(r.u,[])

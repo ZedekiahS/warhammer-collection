@@ -1,0 +1,21 @@
+.battlelog .ops40-setup[hidden],.battlelog .bl-deckedit[hidden],.battlelog .ops40-setup [hidden]{display:none}
+.battlelog .ops40-setup label{margin:0 0 10px}
+.battlelog .ops40-select{display:flex;gap:8px;min-width:0}
+.battlelog .ops40-select button{flex:none}
+.battlelog .ops40-plan{display:grid;grid-template-columns:minmax(190px,265px) minmax(0,1fr);align-items:center;gap:18px;margin:14px 0}
+.battlelog .ops40-plan svg{display:block;width:100%;max-height:360px}
+.battlelog .ops40-plan b{color:var(--gold)}
+.battlelog .ops40-plan table{font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums;width:100%;min-width:0;border-collapse:collapse;margin:10px 0}
+.battlelog .ops40-plan :is(th,td){padding:5px 0;background:none;text-align:right;border-bottom:1px solid var(--line)}
+.battlelog .ops40-plan tr>:first-child{text-align:left}
+.battlelog .ops40-plan tbody th{color:var(--gold);font-weight:500}
+@media(max-width:680px){.battlelog .ops40-plan{grid-template-columns:minmax(0,1fr);gap:12px}}
+.battlelog .ops40-setup{padding:14px;background:var(--soft);border-left:2px solid var(--brass)}
+.battlelog .ops40-guide,.battlelog .ops40-primary{padding:10px 0}
+.battlelog .ops40-primary{margin-top:12px;padding:10px 12px;border-top:1px solid var(--brass);background:var(--panel)}
+.battlelog :is(.ops40-guide,.ops40-primary,.ops40 .bl-card) p{font-size:14px;margin:6px 0;color:var(--word)}
+.battlelog .ops40 .bl-card .ops40-vp{color:var(--gold);font-size:13px}
+.battlelog .ops40 .bl-card .act6{font-size:13px;min-height:38px}
+.battlelog .ops40 .bl-hand{min-width:0}
+.battlelog .ops40 .bl-card b{color:var(--fg);font:600 19px/1.5 var(--serif)}
+@media(max-width:680px){.battlelog .ops40 .bl-pair,.battlelog .ops40-setup .bl-pair{grid-template-columns:minmax(0,1fr);gap:10px}}

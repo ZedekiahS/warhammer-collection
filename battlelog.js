@@ -11,7 +11,7 @@ function validBattle(b){
  const round=n=>Number.isInteger(n)&&n>=1&&n<=b.rounds.length
  return pair(b.decks,cards=>Array.isArray(cards)&&cards.every(c=>typeof c?.title==='string'&&c.title.trim()&&!/[\r\n]/.test(c.title)
   &&(c.draw===undefined||round(c.draw))&&(c.result===undefined?c.at===undefined:['done','drop'].includes(c.result)&&round(c.draw)&&round(c.at)&&c.draw<=c.at))
-  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)
+  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)
 }
 
 function showBattles(root,logs,save,teams,link={}){
@@ -39,7 +39,7 @@ function showBattles(root,logs,save,teams,link={}){
   const stat=(v,t)=>`<div><strong>${v}</strong><small>${t}</small></div>`
   const cards=xs=>xs.map(({b,i})=>`<button type="button" class="bl-log g-${b.game}" data-battle="open/${i}">
    <i class="mark" aria-hidden="true"></i><span><small>${gameLabel(b)}</small><b>${esc(b.name)} <em>对阵</em> ${esc(b.opponent)}</b>
-   <small>${esc(b.mission||'未填写任务')} · 第 ${b.rounds.length} 回合</small></span><span class="bl-result"><strong>${totals(b)}</strong>
+   <small>${esc(b.mission||livePack40(b)?.title||'未填写任务')} · 第 ${b.rounds.length} 回合</small></span><span class="bl-result"><strong>${totals(b)}</strong>
    ${b.done?'<span class="bl-'+result(b)+'">'+(b.override?'手动判定 · ':'')+results[result(b)]+'</span>':'继续计分 ›'}</span></button>`).join('')
   root.innerHTML=heading('对战记录',`<select data-bl-filter aria-label="按游戏筛选">${opt('','全部游戏',!filter)}${options(filter)}</select>`+btn('new','新建对战','solid6'))
    +`<div class="bl-stats">${stat(finished.length,'已结束')}${stat(n('win'),'胜')}${stat(n('draw'),'平')}${stat(n('loss'),'负')}${stat(rate,'胜率')}</div>
@@ -97,7 +97,7 @@ function showBattles(root,logs,save,teams,link={}){
   // Reuse titles only. Draws, discards and awards are local to a single battle.
   function deckTools(){
    if(current)return
-   const last=logs.findLast(b=>b.game===e.game.value&&b.decks.some(cards=>cards.length))
+   const last=logs.findLast(b=>b.game===e.game.value&&!b.ops40&&b.decks.some(cards=>cards.length))
    const previous=form.querySelector('[data-prev-deck]'),copy=form.querySelector('[data-copy-deck]')
    previous.hidden=!last
    previous.disabled=!!(e.deck0.value||e.deck1.value)
@@ -110,16 +110,19 @@ function showBattles(root,logs,save,teams,link={}){
    copy.onclick=()=>{e.deck1.value=e.deck0.value;deckTools()}
   }
   listTeams(preset.i)
+  const missions=setupMission40(form,current)
   deckTools()
   e.deck0.oninput=e.deck1.oninput=deckTools
-  e.game.onchange=()=>{e.name.value='';error('');listTeams();deckTools()}
+  e.game.onchange=()=>{e.name.value='';error('');listTeams();missions.sync();deckTools()}
   form.onsubmit=ev=>{
    ev.preventDefault()
    const team=chosen()
    const b={...old,game:e.game.value,date:e.date.value,name:e.name.value.trim(),opponent:e.opponent.value.trim(),mission:e.mission.value.trim(),
     fac:team?.fac||'',points:team?.points||'',text:team?.text||'',decks:[]}
    if(!b.name||!b.opponent)return error('请填写双方名称。')
-   for(let i=0;i<2;i++){
+   const issue=missions.apply(b)
+   if(issue)return error(issue)
+   if(!b.ops40)for(let i=0;i<2;i++){
     const titles=e['deck'+i].value.split('\n').map(s=>s.trim()).filter(Boolean)
     if(new Set(titles).size!==titles.length)return error(sides[i]+'牌堆有重复牌名，请保留一张。')
     const prior=new Map(old.decks[i].map(c=>[c.title,c]))
@@ -151,16 +154,16 @@ function showBattles(root,logs,save,teams,link={}){
   const panel=i=>`<section class="bl-side"><h3>${sides[i]}</h3>${['score','cp'].map(k=>b.done?`<div class="bl-final"><span>${k==='score'?'本回合得分':'回合末 CP'}</span><b>${r[k][i]??'—'}</b></div>`:counter(r,i,k)).join('')}</section>`
   const summary=b.done?`<span class="bl-${result(b)}">我方${{win:'获胜',draw:'平局',loss:'落败'}[result(b)]}</span> · ${b.override?'手动判定':'按总分判定'}`:'进行中 · 第 '+b.rounds.length+' 回合'
   root.innerHTML=heading(b.done?'对战战报':'战场计分',bar)
-   +`<div class="bl-banner strip g-${b.game}"><div class="bl-caption"><i class="mark" aria-hidden="true"></i><div>${gameLabel(b)}<h3>${esc(b.mission||'未填写任务')}</h3></div></div>
+   +`<div class="bl-banner strip g-${b.game}"><div class="bl-caption"><i class="mark" aria-hidden="true"></i><div>${gameLabel(b)}<h3>${esc(b.mission||livePack40(b)?.title||'未填写任务')}</h3></div></div>
     <div class="bl-score"><b>${esc(b.name)}</b><strong data-total>${totals(b)}</strong><b>${esc(b.opponent)}</b></div>
     <div class="bl-verdict">${summary}</div></div>
     ${snapshot(b)}
     <div class="bl-rounds" aria-label="计分回合">${b.rounds.map((x,j)=>btn('round/'+j,`第 ${j+1} 回合 <span data-round="${j}">${x.score.join(' − ')}</span>`,j===turn?'bl-active':'',`aria-pressed="${j===turn}"`)).join('')}
-    ${b.done?'':btn('next','＋ 新回合')}</div>
+    ${b.done||b.ops40&&b.rounds.length>=5?'':btn('next',b.ops40?'＋ 新战斗轮':'＋ 新回合')}</div>
     <div class="bl-pair">${panel(0)}${panel(1)}</div>
     ${b.done?'':`<p class="bl-tip">得分按回合累加。CP 只记录余额，可留空。新回合沿用上回合余额，不自动增减。<span role="status"></span></p>`}
     ${b.done?(r.note?'<p class="bl-notes">'+esc(r.note)+'</p>':''):field('第 '+(turn+1)+' 回合笔记',`<textarea rows="2" placeholder="目标、判定或关键行动" data-value="note">${esc(r.note)}</textarea>`)}
-    ${hasCards?'<h3>自定义任务牌</h3><p class="bl-tip">'+(!b.done&&!latest?'牌堆显示整场当前状态。切到最新回合可抽牌和处理手牌。':'完成和弃置只作记录，分数由双方填写。')+'</p><div class="bl-pair">'+hand(b,0)+hand(b,1)+'</div>':''}
+    ${b.ops40?missionBoard40(b,turn,btn):hasCards?'<h3>自定义任务牌</h3><p class="bl-tip">'+(!b.done&&!latest?'牌堆显示整场当前状态。切到最新回合可抽牌和处理手牌。':'完成和弃置只作记录，分数由双方填写。')+'</p><div class="bl-pair">'+hand(b,0)+hand(b,1)+'</div>':''}
     <div class="bl-bottom"><span class="bl-tip">${b.done?'恢复编辑后可修正分数及判定。':'记录保存在当前浏览器。'}</span>${btn('delete','删除记录','bl-danger')}</div>
     <dialog data-bl-dialog></dialog>`
  }
@@ -219,6 +222,8 @@ function showBattles(root,logs,save,teams,link={}){
   else if(action==='resume')b.done=false
   else if(action==='next'){
    const r=round();r.cp=b.rounds.at(-1).cp.slice();b.rounds.push(r)
+  }else if(action==='deal40'||action==='pay40'||action==='swap40'){
+   if(turn!==b.rounds.length-1||!playMission40(b,i,action,j))return
   }else if(action==='draw'){
    const deck=b.decks[i],pool=deck.filter(c=>!c.draw)
    if(!pool.length)return

@@ -82,7 +82,70 @@ def page(data, label, accent, script=None, key="demo", folder=None):
     return shell
 
 
-def shell(title, body, stats, art):
+def journals40(folder, data):
+    """Optional local catalog. Resolve cards against this exact release before shipping it."""
+    extra = {}
+    for name in ("boxes40", "missions40"):
+        source = folder / (name + ".json")
+        if source.is_file():
+            extra[name] = json.loads(source.read_text(encoding="utf-8-sig"))
+    if "boxes40" in extra:
+        factions = {f["id"]: f["n"] for f in data["fac"]}
+        # The personal page needs costs and counts for the inventory summary, never a copy of the rulebook.
+        cards = {}
+        for u in data["units"]:
+            if not u.get("buy"):
+                continue
+            buy = u["buy"]
+            fees = {f"{i}:{x[1]}": x[2] for i, g in enumerate(u.get("opt", []))
+                    for x in g["i"] if len(x) > 2 and x[2]}
+            cards[u["k"]] = dict(n=u["n"], en=u["en"], f=factions[u["f"]],
+                                 sizes=[[s[0], s[2], s[3][0]] for s in buy["s"]])
+            sub = " · ".join((["旧版"] if u.get("leg") else []) + u.get("fk", []))
+            if sub:
+                cards[u["k"]]["sub"] = sub
+            if fees:
+                cards[u["k"]]["fees"] = fees
+            if buy.get("b"):
+                cards[u["k"]]["base"] = buy["b"][:2]
+        catalog = extra["boxes40"]
+        seen, codes = {"custom"}, set()
+        for b in catalog["boxes"]:
+            if (not isinstance(b["id"], str) or not b["id"] or b["id"] in seen or not b["slots"]
+                    or not b["url"].startswith("https://") or codes.intersection(b.get("codes", []))
+                    or ("mapping" in b and not b["mapping"].startswith("https://"))
+                    or not b["n"].strip() or len(b["n"]) > 140):
+                raise ValueError(f"盒装编号、名称或来源有误: {b['id']}")
+            seen.add(b["id"])
+            codes.update(b.get("codes", []))
+            for s in b["slots"]:
+                if (not s["units"] or type(s["models"]) is not int or not 1 <= s["models"] <= 9999
+                        or any(k not in cards for k in s["units"])):
+                    raise ValueError(f"盒装内容与本版单位不匹配: {b['id']} {s}")
+        catalog["cards"] = cards
+    if "missions40" in extra:
+        m = extra["missions40"]
+        n = len(m["dispositions"])
+        cards = {c["en"] for c in m["cards"]}
+        if (len(cards) != len(m["cards"]) or len(cards) < 3 or sum(bool(c.get("fixed")) for c in m["cards"]) < 2
+                or not n or len(m["primary"]) != n or any(len(row) != n for row in m["primary"])
+                or not m["id"] or any(c.get("swap") not in (None, "pair", "redeal", "r1", "mandatory") for c in m["cards"])
+                or any(c.get("swap") == "pair" and c["pair"] not in cards for c in m["cards"])
+                or any(t.get("effect") not in (None, "mirror", "exchange") for t in m.get("twists", []))
+                or any(not url.startswith("https://") for _, url in m["sources"])):
+            raise ValueError("任务牌重复、互斥条件或主任务对照表有误")
+        for d in m.get("deployments", []):
+            if not d["url"].startswith("https://"):
+                raise ValueError(f"部署图链接有误: {d['en']}")
+            if "zone" in d:
+                coords = [*d["zone"], d["line"], d["home"], d["side"]]
+                if (d["edge"] not in ("左", "上") or d["line"] == [22, 30] or not 0 <= d.get("radius", 0) <= 22
+                        or any(not (0 <= x <= 44 and 0 <= y <= 60) for x, y in coords)):
+                    raise ValueError(f"部署图坐标有误: {d['en']}")
+    return extra
+
+
+def shell(title, body, stats, art, journals=None):
     """Page around the game pages: the portal, or the personal page when it has an element with id "me"."""
     games = [{"k": key, "n": name, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
              for key, name, edition, accent in GAMES if key in stats]
@@ -90,7 +153,9 @@ def shell(title, body, stats, art):
     css = read("style.css") + "\n" + read("codex.css") + "\n" + art
     scripts = ""
     if 'id="me"' in body:
-        for name in ("purchases", "battlelog"):
+        local = json.dumps(journals or {}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+        scripts = f"<script>const JOURNALS={local}</script>"
+        for name in ("boxes40", "purchases", "missions40", "battlelog"):
             css += "\n" + read(name + ".css")
             scripts += "<script>" + read(name + ".js") + "</script>"
     return f"""<!doctype html>
@@ -135,6 +200,7 @@ def main():
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     stats = {}
+    journals = {}
     if args.hh:
         stats["hh"] = {"href": args.hh, "count": args.hh_count, "unit": "张单位卡", "store": HH_STORE}
     if args.data:
@@ -142,6 +208,10 @@ def main():
             source = args.data / f"{key}.json"
             if source.exists():
                 data = json.loads(source.read_text(encoding="utf-8"))
+                if key == "40k":
+                    journals = journals40(args.data, data)
+                    if journals.get("boxes40", {}).get("boxes"):
+                        data["boxCatalog"] = True
                 (args.out / f"{key}.html").write_text(page(data, title, accent, None, key, args.data / "art"), encoding="utf-8")
                 stats[key] = {"href": f"{key}.html", "count": len(data["units"]), "unit": data.get("unitWord", "张单位卡"),
                               "store": store(data["id"])}
@@ -151,7 +221,7 @@ def main():
     folder = args.data / "art" if args.data else None
     art = game_art(folder)
     (args.out / "index.html").write_text(portal(stats, art + portraits(folder)), encoding="utf-8")
-    (args.out / "me.html").write_text(shell("我的 · 战锤档案馆", '<div id="me" role="main"></div>', stats, art), encoding="utf-8")
+    (args.out / "me.html").write_text(shell("我的 · 战锤档案馆", '<div id="me" role="main"></div>', stats, art, journals), encoding="utf-8")
     print(args.out, {key: (info["href"], info["count"]) for key, info in stats.items()})
 
 

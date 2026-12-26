@@ -68,8 +68,10 @@ function journalPage(me,all,page,game,ref){
  const status=document.createElement('p'),root=document.createElement('div')
  status.className='warn6';status.setAttribute('role','alert')
  me.append(status,root)
- let saved,data
+ let saved,data,owned40
  try{
+  const game40=GAMES.find(g=>g.k==='40k')
+  if(page==='purchases'&&catalog40&&game40)owned40=localStorage.getItem(game40.own)
   saved=localStorage.getItem(archiveKey)
   data=saved===null?{version:1,purchases:[],battles:[]}:JSON.parse(saved)
   if(!validArchive(data))throw Error('invalid journal')
@@ -77,14 +79,32 @@ function journalPage(me,all,page,game,ref){
   status.textContent='无法读取购买或对战记录，未覆盖原数据。请检查浏览器的存储权限或备份。'
   return
  }
- function save(next=data){
+ function save(next=data,receipt){
   status.textContent=''
   try{
    if(localStorage.getItem(archiveKey)!==saved)status.textContent='另一个页面已更新记录，本次修改未保存。请刷新后重试。'
    else if(!validArchive(next))status.textContent='记录格式有误，修改未保存。请核对输入。'
    else{
     const text=JSON.stringify(next)
-    localStorage.setItem(archiveKey,text)
+    let writes=[]
+    if(receipt){
+     try{writes=changeKit40(owned40,receipt.old,receipt.next)}
+     catch(error){status.textContent=error.message;status.scrollIntoView({block:'nearest'});return false}
+    }
+    // Browser storage can run out of space between writes. Restore the previous stock and summary
+    // if any part of this purchase failed. The journal is always committed last.
+    const done=[]
+    try{
+     for(const [key,value] of writes){
+      const before=localStorage.getItem(key)
+      localStorage.setItem(key,value)
+      done.unshift([key,before])
+     }
+     localStorage.setItem(archiveKey,text)
+    }catch(error){
+     for(const [key,value] of done)if(value==null)localStorage.removeItem(key);else localStorage.setItem(key,value)
+     throw error
+    }
     saved=text
     return true
    }
@@ -110,14 +130,15 @@ function journalPage(me,all,page,game,ref){
  }
  if(old.length)status.innerHTML='部分旧记录暂时无法关联。请打开对应游戏更新摘要，再回到这里。 '+old.join(' ')
  let link={}
- if(game&&ref!=null){
+ if(!isBattle&&game==='40k'&&ref==='new-box'&&catalog40?.boxes.length)link={kit:true}
+ else if(game&&ref!=null){
   const picked=isBattle?teams.find(t=>t.game===game&&String(t.i)===ref):[...stock.values()].find(s=>s.game===game&&encodeURIComponent(s.card)===ref)
   if(picked)link=isBattle?{game,i:picked.i}:{game,key:picked.key}
   else status.textContent='这条记录暂时无法关联。请回到对应游戏确认军表或收藏已保存。'
  }
  if(game)history.replaceState(null,'','#'+page)
  if(isBattle)showBattles(root,data.battles,()=>save(),teams,link)
- else showPurchases(root,data.purchases,()=>save(),[...stock.values()],link)
+ else showPurchases(root,data.purchases,receipt=>save(data,receipt),[...stock.values()],link)
 }
 
 function journalBackup(root,data,save){
