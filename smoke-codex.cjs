@@ -42,7 +42,6 @@ async function modelAssignments(page) {
   assert.deepEqual(results,[2,0,2,true,0,true,true,true])
 }
 
-// Passenger links belong to the army. An attached leader contributes its own seat cost.
 // Two patrols are built from a fictional mustering table, without any private data.
 async function boarding(page) {
   const result=await page.evaluate(()=>{
@@ -74,6 +73,36 @@ async function boarding(page) {
   assert.deepEqual(result,[0,377,0,1,3,'6',true,true,true])
 }
 
+// A legacy equipment preset uses the current card and does not grant another slot.
+async function boardingPresets(page) {
+  const result=await page.evaluate(()=>{
+    const f=facs.get('lamp')
+    const u={k:'lamp-post',f:f.id,n:'巡灯哨',en:'Beacon Watch',r:'守卫',fk:[],fl:'B',
+      buy:{t:[1],s:[['3','3 人',3,[100]]]},
+      load:{names:['守卫'],sizes:{3:[[3]]},stock:[['lamp']]},
+      opt:[{t:'灯具',i:[['火炬','torch']],m:['m',1],fit:{take:['lamp'],items:[{give:['torch']}]}}]}
+    const old={old:'Torch Watch',unit:u.k,options:[{s:'3',g:{'0:torch':3}}],shared:true,note:'每名守卫换火炬。'}
+    const d={en:'Beacon Patrol',n:'灯塔巡逻队',ba:{groups:[{keys:[u.k],max:1}],sizes:{[u.k]:['3']},split:{},e:[],limits:[],bearers:[],review:[old]}}
+    units.set(u.k,u)
+    A.patrol={k:'ba',pts:500,enh:2,common:[]}
+    f.dets.push(d)
+    try {
+      const a={...blankArmy(1),size:'ba',fac:f.id,dets:[patrolKey(d)]}
+      const z=patrolDraft(a,{u:old.unit,...old.options[0]})
+      const restored=readArmies({active:0,lists:[z]},new Set(),new Set()).lists[0]
+      const items=plan40(restored.rows[0]).bodies.filter(b=>b.equipped?.includes('torch')).length
+      return [a.rows.length,restored.rows.length,items,total(restored),warnings(restored).length,
+        patrolDraft(a,{u:old.unit,s:'6'})===null,patrolDraft(a,{u:old.unit,s:'3',g:{'0:torch':4}})===null]
+    } finally {
+      f.dets.pop()
+      delete A.patrol
+      units.delete(u.k)
+    }
+  })
+  assert.deepEqual(result,[0,1,3,100,0,true,true])
+}
+
+// Passenger links belong to the army. An attached leader contributes its own seat cost.
 async function transport(browser,url) {
   const page=await browser.newPage({viewport:{width:1500,height:920}})
   page.setDefaultTimeout(5000)
@@ -764,6 +793,7 @@ async function test() {
     await transport(browser,page.url().split('#')[0])
     await modelAssignments(page)
     await boarding(page)
+    await boardingPresets(page)
     await muster(page)
     await squad(page)
     await regiment(page)

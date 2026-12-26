@@ -5,7 +5,9 @@
 //  limits             {t: text, s: [[unit, loadout key or 0, weight]…]} with n: most, min: least or set: allowed counts, p: ploys count too;
 //                     or {t, if: units, need: units}
 //  faction.team.pick  {t: [heading…], i: [[name, English, text]]}: rules chosen for the whole team, one under each heading, kept as <index>:<English>
-//  faction.team.ploy  [slot, most]: ploys chosen in place of an operative; .kit: most equipment options; .n: reminders
+//  faction.team.ploy  [slot, most]: ploys chosen in place of an operative; .kit: normal equipment limit; .n: reminders
+//  faction.team.extraKit: {by: operative, allow?: equipment keys, title, hint}; .exclusive: incompatible gear pair
+//  faction.team.kitForce: {item, q, value, note} restricts the given pregame choice if the item is present
 const teamOf=a=>facs.get(a.fac)?.team
 const planOf=a=>{const v=teamOf(a).v;return v.find(x=>x[0]===a.size)||v[0]}
 const slotsOf=a=>planOf(a)[2].filter(s=>!s[3]||a.dets.includes(s[3]))
@@ -24,8 +26,12 @@ const teamPicks=f=>teamChoices(f).flatMap(choicesFor)
 function pickedRules(a){
  return teamChoices(facs.get(a.fac)).filter(p=>(!p.need||hasOperative(a,p.need))&&(!p.item||a.dets.includes(p.item))).map(p=>{
   const opts=choicesFor(p),xs=opts.filter(x=>a.dets.includes(x.en))
-  const before=!p.team||p.before,missing=before&&!xs.length
-  return {...p,t:(missing?p.roll?'待记录 · ':'出战前待选 · ':'')+p.t,x:xs[0],count:xs.length,opts,before}
+  // Only default an unanswered choice. A conflicting saved pick remains
+  // visible and editable until the player corrects it or removes the item.
+  const rule=teamOf(a).kitForce
+  const forced=rule?.q===p.q&&a.dets.includes(rule.item)?opts.find(y=>y.value===rule.value):null
+  const x=xs[0]||forced,before=!p.team||p.before,missing=before&&!x
+  return {...p,t:(missing?p.roll?'待记录 · ':'出战前待选 · ':'')+p.t,x,count:xs.length,opts,before,forced}
  })
 }
 const hasOperative=(a,k)=>a.rows.some(r=>r.u===k)
@@ -47,7 +53,17 @@ function runeResult(a){
  })].filter(Boolean).join('、')
 }
 function teamInfo(a,r){
- const {pick,demote,warrant,omen,steps}=teamOf(a),info=[loadout(r),describe(r)]
+ const {pick,demote,warrant,omen,steps,stock,cloak,extraKit}=teamOf(a),info=[loadout(r),describe(r)]
+ if(extraKit?.by===r.u){
+  const item=bonusItem(a,extraKit)
+  info.push(extraKit.title+' · '+(item?'加选「'+item.n+'」':extraKit.hint))
+ }
+ if(stock?.by===r.u&&a.dets.includes(stock.item))info.push(stock.note)
+ if(cloak?.by===r.u)info.push(cloak.note+(pickedRules(a).some(p=>p.team&&p.x?.value===cloak.value)?' · '+cloak.bonus:''))
+ if(steps?.some(p=>p.agent&&p.need===r.u)){
+  const p=pickedRules(a).find(p=>p.agent&&p.need===r.u)
+  info.push(p.x?p.t+' · '+p.x.n:p.t)
+ }
  if(omen?.by===r.u&&r.e){
   const target=omenOf(a,r)
   info.push('凶兆 · '+(r.e==='enemy'?'敌方特工':target?'友方 '+which(a,target):'原目标不可用'))
@@ -68,7 +84,10 @@ function teamInfo(a,r){
  return [...info,r.note]
 }
 function teamHint(a){
- const {n,pick,stim,demote,warrant}=teamOf(a),lines=[...(n||[])]
+ const {n,stim,demote,warrant,kitForce,stock}=teamOf(a),lines=[...(n||[])],extra=activeKit(a)
+ if(extra)lines.push(units.get(extra.by).n+' · '+extra.title+'　'+extra.hint)
+ if(stock&&hasOperative(a,stock.by)&&a.dets.includes(stock.item))lines.push(stock.note)
+ if(kitForce&&a.dets.includes(kitForce.item))lines.push(kitForce.note)
  const selected=pickedRules(a)
  for(const p of selected){
   if(p.before&&!p.x&&!p.roll)lines.push(p.t+'。')
@@ -87,7 +106,14 @@ function teamNotes(a,r){
  if(!stim||r.u===stim.by)return ''
  return hasOperative(a,stim.by)?stim.items.map(([n,,t])=>`<p class="hint6"><b>${esc(n)}</b>　${esc(t)}</p>`).join(''):'<p class="hint6">选择战前兴奋剂需要带上叛徒收尸兵。</p>'
 }
-const kitMax=a=>teamOf(a).kit||A.kit.max
+const activeKit=a=>{const extra=teamOf(a).extraKit;return extra&&hasOperative(a,extra.by)?extra:null}
+const baseKit=a=>teamOf(a).kit||A.kit.max
+const kitMax=a=>baseKit(a)+(activeKit(a)?1:0)
+// An allowed item in any position may use the bonus slot.
+function bonusItem(a,extra){
+ const kit=extrasOf(a).filter(x=>!x.ploy)
+ return kit.length>baseKit(a)?kit.findLast(x=>!extra.allow||extra.allow.includes(x.en)):null
+}
 const loadText=(k,s)=>units.get(k).buy.s.find(x=>x[0]===s)?.[1]||''
 // Operatives without a choice show the weapons on their card.
 const loadout=r=>{const u=units.get(r.u);return u.buy.s.length>1?loadText(r.u,r.s):[...new Set((u.wp||[]).flatMap(h=>h.r.map(w=>w[0].replace(/（.*/,''))))].join('、')}
@@ -121,9 +147,10 @@ function teamWarnings(a){
   else if(c.min?tally(a,c)<c.min:c.set&&!c.set.includes(tally(a,c)))w.push(c.t+'。')
  }
  const own=pickedRules(a)
- own.forEach(({t,x,q,before,count},i)=>{
+ own.forEach(({t,x,q,before,count,forced},i)=>{
   const at=s=>w.push(spot('conf:slot-'+q,s))
   if(count>1)at(t+'只能选择 1 项。')
+  else if(forced&&x!==forced)at(teamOf(a).kitForce.note)
   else if(!x){if(!before)at(`还没有选择${t}。`)}
   else if(!before&&own.slice(0,i).some(y=>!y.before&&y.x?.n===x.n))at(`${own.filter(y=>!y.before).map(y=>y.t).join('和')}都选了「${x.n}」，效果不叠加。`)
  })
@@ -135,6 +162,9 @@ function teamWarnings(a){
   if(rows.length&&!hasOperative(a,stim.by))w.push(spot('open:'+rows[0].id,'选择战前兴奋剂需要叛徒收尸兵。'))
   if(rows.length>1)w.push(spot('open:'+rows.at(-1).id,`收尸兵的战前兴奋剂只能给另 1 名特工，已选 ${rows.length} 名。`))
  }
+ const {exclusive}=teamOf(a),extra=activeKit(a)
+ if(exclusive?.every(k=>a.dets.includes(k)))w.push(spot('conf:kit',exclusive.map(k=>'「'+detOf(a.fac,k).n+'」').join('与')+'不能同时选择。'))
+ if(extra?.allow&&kit>baseKit(a)&&!bonusItem(a,extra))w.push(spot('conf:kit',extra.title+' · '+extra.hint))
  if(kit>kitMax(a))w.push(spot('conf:kit',`装备选了 ${kit} 项，上限 ${kitMax(a)} 项。`))
  if(ploys>(teamOf(a).ploy?.[1]||0))w.push(spot('conf:ploy',`免费计策选了 ${ploys} 个，上限 ${teamOf(a).ploy[1]} 个。`))
  return w
@@ -178,7 +208,10 @@ function teamBoard(a){
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]
 }
-const teamSlots=a=>pickedRules(a).map(({q,t,x,roll,opts})=>({q,t,now:x?.en||'',opts:[['',roll?'尚未掷骰':'不选择'],...opts.map(y=>[y.en,y.n])]}))
+const teamSlots=a=>pickedRules(a).map(({q,t,x,roll,opts,forced,count})=>{
+ const choices=forced?[...(count>1?[['','清除重复配置']]:[]),...(x===forced?[]:[[x.en,'原选择不符 · '+x.n]]),[forced.en,forced.n+'（限定）']]:[['',roll?'尚未掷骰':'不选择'],...opts.map(y=>[y.en,y.n])]
+ return {q,t,now:x?.en||'',opts:choices}
+})
 const teamSet=(a,d,el)=>{if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]}
 const teams={det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
  fields:teamFields,info:teamInfo,hint:teamHint,notes:teamNotes}

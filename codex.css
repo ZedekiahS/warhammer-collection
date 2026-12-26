@@ -87,6 +87,7 @@ a.game:focus-visible>div:after{border:3px solid #fff3b6;mask:none}
 @media(max-width:480px){.codexstats table{width:100%}.codexstats th,.codexstats td{padding-inline:1px;font-size:13px}.codexstats th:first-child,.codexstats td:first-child{min-width:70px;max-width:96px;padding-left:7px}.codexstats th:not(:first-child),.codexstats td:not(:first-child){min-width:0}}
 .linehead6.bare6{grid-template-columns:minmax(0,1fr) auto auto}.bare6>div{grid-row:auto!important}.joined6{margin-left:22px;border-left:2px solid var(--brass)}
 .desk6 .settings6{margin:14px 0}.lord6{align-self:center}
+.review40 .match40{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.match40 p{margin:5px 0;line-height:1.6}.match40 .tools6{margin:8px 0 0;flex-wrap:wrap}
 .split40{flex-basis:100%}.split40 .lord6{display:flex;align-items:center;gap:8px;min-height:36px}.split40 input{accent-color:var(--gold)}
 .desk6 .head6{justify-content:space-between}
 .ownhit6 .points,.linehead6 [data-cost]{white-space:nowrap}.ownhit6 .points small{display:inline}

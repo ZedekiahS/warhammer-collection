@@ -28,14 +28,14 @@ const parts=x=>x.u.filter(u=>u[3]).map(u=>({key:'J:'+u[0],n:u[2],en:u[0],p:u[3]}
 const tacCards=()=>(A.tac?.k||[]).map(k=>G.rules.find(r=>r.c===A.tac.c&&r.en===k)).map(r=>({key:'B:'+r.en,n:r.n,en:r.en,p:0,r}))
 const pickMaps=new Map()
 function picksOf(id){
- if(!pickMaps.has(id))pickMaps.set(id,new Map([...tacCards().map(x=>[x.key,x]),...hostsOf(id).flatMap(h=>[...(h.k?[{key:'A:'+h.k,n:h.n,en:h.k,p:0}]:[]),...choices(id,h).flatMap(c=>c.i.flatMap(x=>[x,...(x.x?parts(x.x):[])]))]).map(x=>[x.key,x])]))
+ if(!pickMaps.has(id))pickMaps.set(id,new Map([...tacCards().map(x=>[x.key,x]),...hostsOf(id).flatMap(h=>[...stages(h),...(h.k?[{key:'A:'+h.k,n:h.n,en:h.k,p:0}]:[]),...choices(id,h).flatMap(c=>c.i.flatMap(x=>[x,...(x.x?parts(x.x):[])]))]).map(x=>[x.key,x])]))
  return pickMaps.get(id)
 }
 const picked=(a,q)=>a.dets.filter(d=>d[0]===q).map(d=>picksOf(a.fac).get(d))
 const renown=a=>picked(a,'R')[0]?.x
 const renownUnits=a=>{const x=renown(a);return x?x.u.filter(u=>!u[3]||a.dets.includes('J:'+u[0])):[]}
 // Drop choices that the current kind of army does not offer.
-function prune(a){const h=hostOf(a),ok=new Set(choices(a.fac,h).flatMap(c=>c.i.map(x=>x.key)));a.dets=a.dets.filter(d=>d==='A:'+h.k||d[0]==='B'||ok.has(d)||d[0]==='J'&&renown(a)?.u.some(u=>'J:'+u[0]===d))}
+function prune(a){const h=hostOf(a),ok=new Set(choices(a.fac,h).flatMap(c=>c.i.map(x=>x.key)));a.dets=a.dets.filter(d=>d==='A:'+h.k||d[0]==='B'||h.plan&&d[0]==='G'||ok.has(d)||d[0]==='J'&&renown(a)?.u.some(u=>'J:'+u[0]===d))}
 
 const terrain=u=>has(u,'T')
 const mayLead=(a,u)=>{const h=hostOf(a);return has(u,'C')||h.lead!=null&&within(h.lead,u.k)&&!(h.unless!=null&&a.rows.some(r=>within(h.unless,r.u)))}
@@ -80,11 +80,11 @@ function place(a,x){
 }
 
 // Enhancements: one string per unit, "table/English" joined with "|".
-const powers=a=>hostOf(a).e.flatMap(t=>t.i.map(([n,en,p,at])=>({t,n,en,p,at,key:t.k+'/'+en})))
+const powers=a=>hostOf(a).e.flatMap(t=>t.i.map(([n,en,p,at,u])=>({t:u==null?t:{...t,u},table:t,n,en,p,at,key:t.k+'/'+en})))
 const powerKeys=r=>r.e?r.e.split('|'):[]
 // An enhancement of another kind of army of the same faction
 const nameOf=(a,en)=>hostsOf(a.fac).flatMap(h=>h.e.flatMap(t=>t.i)).find(i=>i[1]===en)?.[0]||en
-const powersOf=(a,r)=>powerKeys(r).map(k=>powers(a).find(x=>x.key===k)||{key:k,n:nameOf(a,k.split('/').at(-1)),lost:true})
+const powersOf=(a,r)=>powerKeys(r).filter(k=>!k.startsWith('@')).map(k=>powers(a).find(x=>x.key===k)||{key:k,n:nameOf(a,k.split('/').at(-1)),lost:true})
 const clause=(a,at)=>{const p=at.split('/'),f=facs.get(a.fac),[i,j]=p.at(-1).split('-');return (p[0]==='det'?f.dets[p[1]].sec:f.sec)[i].items[j]?.[2]||''}
 const unitCost=(a,r)=>{const p=hostOf(a).o?.[r.u]?.p;return p??sizeOf(r)[3][0]}
 const auxCost=(a,r)=>A.aux*Math.max(0,auxRows(a).indexOf(r))
@@ -227,6 +227,73 @@ function castingHint(a){
  const absent=[['S','巫师'],['P','祭司']].filter(([q])=>picked(a,q).length&&!can.includes(q)).map(([,n])=>n)
  return absent.length?`<p class="hint6">已选学派，当前自编单位中未找到${absent.join('或')}关键词，请核对额外授予的施法或祷告能力。</p>`:''
 }
+// Seraphon's interpretation is recorded during army composition. Keep the
+// five stages separate from battle tactics, including in saves and exports.
+const stages=h=>(h.plan?.i||[]).map(([n,en,note])=>({key:'G:'+en,n,en,note,p:0}))
+function greatPlan(a){
+ const p=hostOf(a)?.plan
+ if(!p)return null
+ const selected=picked(a,'G'),n=selected.length,complete=n===p.n&&new Set(selected).size===n
+ const title=p.t+' · '+n+' / '+p.n,summary=selected.map(x=>x.n).join('、')||'待选'
+ return {at:'plan',t:title,v:summary,complete,warning:`${p.t}必须选择 ${p.n} 个不同阶段，已选 ${n} 个。`}
+}
+function planPicker(a){
+ const h=hostOf(a),p=greatPlan(a)
+ if(!p)return ''
+ return spotted(p.at,tickList(a,h.plan.t,picked(a,'G').length+' / '+h.plan.n,stages(h).map(x=>({k:x.key,n:x.n,body:`<details><summary>${esc(x.n)}</summary><div class="ruletext note6">${text(x.note)}</div></details>`}))))
+}
+
+// A deployment grant is stored as @<ability>:<table>/<enhancement> in e.
+// It never contributes roster points or consumes a roster table slot (FAQ 4.1).
+const deploymentKeys=r=>powerKeys(r).filter(k=>k.startsWith('@'))
+function deploymentOffers(a,r){
+ const out=[],h=hostOf(a)
+ if(!h.deploy)return out
+ const mine=powersOf(a,r)
+ for(const grant of h.deploy){
+  if(grant.formation&&picked(a,'F')[0]?.en!==grant.formation)continue
+  if(grant.empty&&mine.length)continue
+  const list=powers(a).filter(x=>grant.tables.includes(x.t.k)&&mayEnhance(a,r,x.t)),key='@'+grant.k+':'
+  if(!list.length)continue
+  if(mine.some(y=>list.some(x=>x.t.t===y.t?.t))){
+   if(grant.flagship)out.push({grant,key:key+'keep',n:'沿用现有大型引擎改造'})
+  }else for(const x of list)out.push({grant,key:key+x.key,n:x.n,x})
+ }
+ return out
+}
+function deployments(a,r){
+ const keys=deploymentKeys(r)
+ if(!keys.length)return []
+ const offers=deploymentOffers(a,r)
+ return keys.map(k=>offers.find(x=>x.key===k)||{key:k,n:'原部署计划已失效'})
+}
+function deploymentField(a,r){
+ const opts=deploymentOffers(a,r),keys=deploymentKeys(r)
+ if(!opts.length&&!keys.length)return ''
+ const now=keys[0]||'',lost=now&&!opts.some(x=>x.key===now)
+ return field('部署阶段计划 · 不计分',`<select data-set="deploy">${opt('','不安排',now)}${lost?opt(now,'原计划已失效',now):''}${opts.map(x=>opt(x.key,x.grant.t+' · '+x.n,now)).join('')}</select>`)
+}
+function deploymentWarnings(a,at,real){
+ const used=[]
+ for(const r of a.rows){
+  const chosen=deployments(a,r),name=units.get(r.u).n
+  if(chosen.length>1)at(r,name+' 只能安排一项部署计划。')
+  for(const {grant,x} of chosen){
+   if(!grant){at(r,name+' 的部署计划已失效，请核对阵型、单位资格和现有强化。');continue}
+   used.push({r,grant})
+   if(x)real.push({r,x,deploy:true})
+  }
+ }
+ for(const grant of hostOf(a).deploy||[]){
+  const rows=used.filter(g=>g.grant===grant).map(g=>g.r),max=grant.d3?Number(picked(a,'D')[0]?.en||grant.n):grant.n
+  if(rows.length>max)at(rows.at(-1),`「${grant.t}」可指定 ${max} 个单位，已选 ${rows.length} 个。`)
+  for(const group of grant.each||[]){
+   const rs=rows.filter(r=>within(group,r.u))
+   if(rs.length>1)at(rs.at(-1),`「${grant.t}」只能各选 1 名铁颚帮英雄和 1 名残酷帮英雄。`)
+  }
+ }
+}
+
 function hostWarnings(a){
  const h=hostOf(a),rows=a.rows,name=r=>units.get(r.u).n,w=[],leads=leadRows(a),aux=auxRows(a),lands=rows.filter(r=>terrain(units.get(r.u)))
  const n=i=>rows.filter(r=>within(i,r.u)).length,names=i=>[...new Set(A.sets[i].map(k=>units.get(k).n))].slice(0,6).join('、')+(A.sets[i].length>6?'等':''),half=limitOf(a)/2
@@ -242,6 +309,8 @@ function hostWarnings(a){
  if(rows.length&&!leads.length)block('new','至少需要 1 个由英雄率领的军团。')
  if(leads.length>A.regs)block(leads.at(-1).id,`现有 ${leads.length} 个军团，上限 ${A.regs} 个。`)
  if(h.ch.some(c=>c.q==='F'&&c.i.length)&&!picked(a,'F').length)conf('F','还没有选择战斗阵型。')
+ const plan=greatPlan(a)
+ if(plan&&!plan.complete&&picked(a,'G').length)w.push(spot('conf:plan',plan.warning))
  if(picked(a,'B').length>(A.tac?.n||0))w.push(spot('conf:tac',`${A.tac.t}选了 ${picked(a,'B').length} 张，上限 ${A.tac.n} 张。`))
  // The general
  const lords=rows.filter(r=>r.w),marked=rows.filter(r=>has(units.get(r.u),'M')),fixed=h.gen!=null?rows.filter(r=>within(h.gen,r.u)):[]
@@ -294,10 +363,11 @@ function hostWarnings(a){
  const got=rows.flatMap(r=>powersOf(a,r).map(x=>({r,x})))
  for(const {r,x} of got)if(x.lost)at(r,`${name(r)} 的强化「${x.n}」不在当前军队的可选范围内。`);else if(!mayEnhance(a,r,x.t))at(r,`${name(r)} 不能使用强化「${x.n}」。`)
  const real=got.filter(g=>!g.x.lost)
+ deploymentWarnings(a,at,real)
  for(const r of rows)for(const t of new Set(powersOf(a,r).filter(x=>!x.lost).map(x=>x.t.t)))if(powersOf(a,r).filter(x=>x.t?.t===t).length>1)at(r,`${name(r)} 只能有 1 项${t}。`)
  for(const en of new Set(real.map(g=>g.x.en))){const c=real.filter(g=>g.x.en===en);if(c.length>1)at(c.at(-1).r,`强化「${c[0].x.n}」只能选 1 次，现有 ${c.length} 次。`)}
- for(const t of h.e){const c=real.filter(g=>g.x.t===t).length;if(t.n&&c>t.n)at(real.findLast(g=>g.x.t===t).r,`强化表「${t.h}」最多选 ${t.n} 项，现有 ${c} 项。`)
-  if(t.a&&c&&real.some(g=>g.x.t!==t&&g.x.t.t===t.t))at(real.find(g=>g.x.t!==t&&g.x.t.t===t.t).r,`选用「${t.h}」后，不能再从其他${t.t}表中选择。`)}
+ for(const t of h.e){const c=real.filter(g=>!g.deploy&&g.x.table===t).length;if(t.n&&c>t.n)at(real.findLast(g=>!g.deploy&&g.x.table===t).r,`强化表「${t.h}」最多选 ${t.n} 项，现有 ${c} 项。`)
+  if(t.a&&c&&real.some(g=>!g.deploy&&g.x.table!==t&&g.x.t.t===t.t))at(real.find(g=>!g.deploy&&g.x.table!==t&&g.x.t.t===t.t).r,`选用「${t.h}」后，不能再从其他${t.t}表中选择。`)}
  const x=renown(a);if(x?.u.some(u=>u[3])&&!renownUnits(a).length)conf('R',`著名兵团「${x.n}」至少选择 1 个单位。`)
  liftWarnings(a,at)
  return w
@@ -310,6 +380,8 @@ function hostMeter(a){
 function hostHint(a){
  const old=[...new Set(a.rows.map(r=>units.get(r.u)).filter(u=>has(u,'O')).map(u=>u.n))],leg=[...new Set([...a.rows.map(r=>units.get(r.u)).filter(u=>u.leg).map(u=>u.n),...(hostOf(a)?.leg?[hostOf(a).n]:[]),...(renown(a)?.leg?[renown(a).n]:[])])]
  return (old.length?`<p class="hint6">以下单位标注为上一赛季可用，参赛前请先确认：${esc(old.join('、'))}。</p>`:'')+(leg.length?`<p class="hint6">含${esc(G.legWord)}内容：${esc(leg.join('、'))}。</p>`:'')
+ +(greatPlan(a)&&!greatPlan(a).complete?'<p class="warn6">'+esc(greatPlan(a).warning)+' 请在配置中补全。</p>':'')
+ +(hostOf(a)?.deploy?.some(g=>g.d3)&&a.rows.some(r=>deploymentKeys(r).length)&&!picked(a,'D').length?'<p class="hint6">部署计划暂按最多 3 人显示，掷骰后请在配置中登记月疯之王的宫廷 D3 结果。</p>':'')
  +castingHint(a)+'<p class="hint6">自动检查分数、军团成员、将军、唯一单位、强化、模型配置和著名军队的编制。</p>'
  +(hostOf(a)?.lift?'<p class="hint6">可在步兵编辑栏安排一次舰船运载。计划按阶段分别核对容量，高空部署还须同团。实际距离、交战与部署状态请在战场核对。</p>':'')
 }
@@ -324,7 +396,7 @@ const hostSlots=a=>{
 function hostPicker(a){
  const h=hostOf(a),x=renown(a)
  const info=choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)&&(i.at||i.note)).map(i=>i.at?`<a href="${readAt(a,i)}">${esc(c.t)}：${esc(i.n)}</a>`:`<span>${esc(i.n)} ${esc(i.note)}</span>`))
- return `${A.tac?spotted('tac',tickList(a,A.tac.t,cardTally(a),tacCards().map(x=>({k:x.key,n:x.n,body:`<details><summary>${esc(x.n)}</summary><div class="ruletext note6">${text(x.r.t)}</div></details>`})))):''}${h.k?`<p class="hint6"><a href="#f/${a.fac}/det/${h.d}">查看「${esc(h.n)}」的规则</a></p>`:''}${info.length?`<p class="hint6">${info.join('　·　')}</p>`:''}
+ return `${planPicker(a)}${A.tac?spotted('tac',tickList(a,A.tac.t,cardTally(a),tacCards().map(x=>({k:x.key,n:x.n,body:`<details><summary>${esc(x.n)}</summary><div class="ruletext note6">${text(x.r.t)}</div></details>`})))):''}${h.k?`<p class="hint6"><a href="#f/${a.fac}/det/${h.d}">查看「${esc(h.n)}」的规则</a></p>`:''}${info.length?`<p class="hint6">${info.join('　·　')}</p>`:''}
  ${x?`<div class="check6" id="renown6"><h3>${esc(x.n)}</h3><p class="hint6">${x.u.filter(u=>!u[3]).map(u=>`${esc(u[2])}（${u[1]} 个模型）`).join('、')}　${link(x.url,'兵团能力见原文')}</p>${parts(x).map(p=>`<div class="opt6"><input type="checkbox" data-army="part" data-part="${esc(p.key)}" ${a.dets.includes(p.key)?'checked':''} aria-label="${esc(p.n)}"><div>${esc(p.n)}</div><b>${p.p} 分</b></div>`).join('')}</div>`:''}`
 }
 // Regiments one by one, each with what its leader may take, then the way to a new one, auxiliaries and terrain.
@@ -349,22 +421,24 @@ function hostBoard(a){
   ...(lands.length||all.some(terrain)?[{id:'land',t:'派系地形',sub:`${lands.length} / 1`,sum:sum(lands),flat:1,place:1,bad:lands.length>1,parts:[{id:'land',t:'派系地形',rows:lands.map(r=>armyRow(a,r)),units:offer6(all.filter(terrain),1)}]}]:[])]
 }
 const rowPlace=(a,r)=>{const u=units.get(r.u);return terrain(u)?'':auxRows(a).includes(r)?'辅助单位'+(auxCost(a,r)?`（加收 ${auxCost(a,r)} 分）`:''):r.w?'将军':''}
-const hostInfo=(a,r)=>[models(r)+' 个模型'+(sizeOf(r)[0]==='2'?'（增编）':''),rowPlace(a,r),...powersOf(a,r).map(x=>x.t?x.t.t+'：'+x.n:'强化：'+x.n),describe(r),liftInfo(a,r),r.note]
+const hostInfo=(a,r)=>[models(r)+' 个模型'+(sizeOf(r)[0]==='2'?'（增编）':''),rowPlace(a,r),...powersOf(a,r).map(x=>x.t?x.t.t+'：'+x.n:'强化：'+x.n),...deployments(a,r).map(d=>'部署 · '+(d.grant?.t||'待核对')+' · '+d.n),describe(r),liftInfo(a,r),r.note]
 function hostFields(a,r){
  const u=units.get(r.u),lead=mayLead(a,u),mine=powerKeys(r),types=[...new Set(hostOf(a).e.filter(t=>mayEnhance(a,r,t)||powersOf(a,r).some(x=>x.t===t)).map(t=>t.t))],lost=powersOf(a,r).filter(x=>x.lost)
  const where=leadRows(a).filter(x=>x!==r).map((x,i,xs)=>[x.id,`第 ${leadRows(a).indexOf(x)+1} 团 · ${units.get(x.u).n}${accepts(a,x,u)?'':'（不符合）'}`])
  return (terrain(u)?'':field('所属军团',`<select data-set="to">${r.to>0&&!where.some(x=>x[0]===r.to)?opt(r.to,'原军团已移除',r.to):''}${lead?opt(0,generalShip(a,r.u)?r.w?'将军自领一团':'候选将军（勾选将军后领团）':'自领一团',r.to):''}${where.map(([id,n])=>opt(id,n,r.to)).join('')}${opt(lead?-1:0,'辅助单位',r.to)}</select>`))
- +types.map(t=>{const ts=hostOf(a).e.filter(x=>x.t===t),now=powers(a).find(x=>x.t.t===t&&mine.includes(x.key))?.key||'';return field(t,`<select data-set="power" data-type="${esc(t)}">${opt('','不使用',now)}${ts.map(x=>`<optgroup label="${esc(x.h)}">${powers(a).filter(p=>p.t===x).map(p=>opt(p.key,p.n+(p.p?` · ${p.p} 分`:''),now)).join('')}</optgroup>`).join('')}</select>`)}).join('')
+ +types.map(t=>{const ts=hostOf(a).e.filter(x=>x.t===t),now=powers(a).find(x=>x.t.t===t&&mine.includes(x.key))?.key||'';return field(t,`<select data-set="power" data-type="${esc(t)}">${opt('','不使用',now)}${ts.map(x=>`<optgroup label="${esc(x.h)}">${powers(a).filter(p=>p.table===x&&(p.key===now||mayEnhance(a,r,p.t))).map(p=>opt(p.key,p.n+(p.p?` · ${p.p} 分`:''),now)).join('')}</optgroup>`).join('')}</select>`)}).join('')
  +liftField(a,r)
+ +deploymentField(a,r)
  +(lost.length?act('unpower:'+r.id,'移除不可用的强化','close'):'')
  +(lead&&!r.to||r.w?`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 将军</label>`:'')
 }
 const hostNotes=(a,r)=>powersOf(a,r).filter(x=>x.at).map(x=>`<div class="ruletext note6"><b>${esc(x.n)}</b>${text(clause(a,x.at))}</div>`).join('')
+ +deployments(a,r).filter(d=>d.grant).map(d=>`<div class="ruletext note6"><b>部署 · ${esc(d.grant.t)}</b>${text(d.grant.note)}${d.x?'<b>'+esc(d.x.n)+'</b>'+text(clause(a,d.x.at)):''}</div>`).join('')
  +(generalShip(a,r.u)?'<p class="hint6">军中没有布洛克时，只有担任将军的铁甲舰才获得英雄身份、率领军团并选用英雄强化。</p>':'')
  +(leadsRegiment(a,r)?`<p class="hint6">可带成员：${esc(optionsOf(a,r.u).map(o=>o[2]).join('；')||'无')}</p>`:'')
 const hostText=a=>{
  const h=hostOf(a),line=(r,t='')=>`${t}${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n${t}    ${rowInfo(a,r)}`,x=renown(a),block=(t,rs)=>rs.length?['',t,...rs.map(r=>line(r))]:[]
- return ['类型：'+h.n,...(A.tac?[A.tac.t+'：'+(picked(a,'B').map(x=>x.n).join('、')||'未选择')]:[]),...choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)).map(i=>`${c.t}：${i.n}（${i.en}）${i.p?' '+i.p+' 分':''}`)),...(x?['兵团组成：'+renownUnits(a).map(u=>`${u[2]} ×${u[1]}`).join('、')]:[]),
+ return ['类型：'+h.n,...(h.plan?[greatPlan(a).t+' · '+greatPlan(a).v]:[]),...(A.tac?[A.tac.t+'：'+(picked(a,'B').map(x=>x.n).join('、')||'未选择')]:[]),...choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)).map(i=>`${c.t}：${i.n}（${i.en}）${i.p?' '+i.p+' 分':''}`)),...(x?['兵团组成：'+renownUnits(a).map(u=>`${u[2]} ×${u[1]}`).join('、')]:[]),
   ...leadRows(a).flatMap((r,i)=>['',`第 ${i+1} 团${r.w?'（将军）':''}`,line(r),...attached(a,r).map(m=>line(m,'  '))]),...block('待编入',strays(a)),...block('辅助单位',auxRows(a)),...block('派系地形',a.rows.filter(r=>terrain(units.get(r.u))))]
 }
 function hostSet(a,d,el,r){
@@ -376,9 +450,10 @@ function hostSet(a,d,el,r){
  if(d.army==='slot'){a.dets=a.dets.filter(x=>x[0]!==d.slot);if(el.value)a.dets.push(el.value);prune(a)}
  if(d.army==='part')a.dets=el.checked?[...a.dets,d.part]:a.dets.filter(x=>x!==d.part)
  if(d.set==='power')r.e=[...powerKeys(r).filter(k=>powers(a).find(x=>x.key===k)?.t.t!==d.type),el.value].filter(Boolean).join('|')
+ if(d.set==='deploy')r.e=[...powerKeys(r).filter(k=>!k.startsWith('@')),el.value].filter(Boolean).join('|')
  // A leader that joins another regiment leaves its own units to the auxiliaries.
  if(d.set==='to'&&+el.value){r.w=false;for(const x of attached(a,r))x.to=mayLead(a,units.get(x.u))?-1:0}
 }
-const hosts={det:(id,key)=>picksOf(id).get(key),joins:hostJoins,cost:hostCost,extra:a=>a.dets.reduce((n,d)=>n+picksOf(a.fac).get(d).p,0),warn:hostWarnings,meter:hostMeter,hint:hostHint,picker:hostPicker,slots:hostSlots,conf:a=>A.tac?[{at:'tac',t:A.tac.t+' '+cardTally(a),v:picked(a,'B').map(x=>x.n).join('、')||'未选择'}]:[],board:hostBoard,
+const hosts={det:(id,key)=>picksOf(id).get(key),joins:hostJoins,cost:hostCost,extra:a=>a.dets.reduce((n,d)=>n+picksOf(a.fac).get(d).p,0),warn:hostWarnings,meter:hostMeter,hint:hostHint,picker:hostPicker,slots:hostSlots,conf:a=>[greatPlan(a),...(A.tac?[{at:'tac',t:A.tac.t+' '+cardTally(a),v:picked(a,'B').map(x=>x.n).join('、')||'未选择'}]:[])].filter(Boolean),board:hostBoard,
  editor:hostKitEditor,read:readHost,describe:r=>units.get(r.u).kit?hostKit(r).summary.join('、'):'',
  info:hostInfo,fields:hostFields,notes:hostNotes,place,text:hostText,set:hostSet,tidy:prune,why:u=>u.by?.only?`${u.n} 只能编入${G.detWord}「${detOf(u.f,'A:'+u.by.only).n}」，请先在军队页选择该类型`:'',needs:a=>renownUnits(a).map(u=>[u[0],u[1]]),open:f=>!!f.host}
