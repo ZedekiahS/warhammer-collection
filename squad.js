@@ -332,10 +332,76 @@ function mostOperatives(a,k,es,seats){
  const own=es.every(e=>e[2])?es.reduce((s,e)=>s+e[2],0):seats
  return Math.min(own,...planOf(a)[3].filter(c=>c.n&&c.s.every(x=>x[0]===k&&!x[1]&&x[2]===1)).map(c=>c.n))
 }
+// Complete a copy of the selected variant. Resolve companions and minimum
+// counts first, including slots already spent on ploys or granted by equipment.
+function draftTeam(a){
+ const next=structuredClone(a),team=teamOf(next),rules=planOf(next)[3]
+ const required=[]
+ if(team.extraKit&&extrasOf(next).filter(x=>!x.ploy).length>baseKit(next))required.push(team.extraKit.by)
+ if(team.stim&&next.rows.some(r=>gears(r).some(l=>l.g.stim)))required.push(team.stim.by)
+ function missing(){
+  for(const k of required)if(!hasOperative(next,k))return r=>r.u===k
+  for(const c of rules){
+   if(c.need&&c.if.some(k=>hasOperative(next,k))&&!c.need.some(k=>hasOperative(next,k)))return r=>c.need.includes(r.u)
+   if(c.min&&tally(next,c)<c.min||c.set&&!c.set.includes(tally(next,c)))return r=>counts(c,r)
+  }
+ }
+ function fillSlots(){
+  const {gs,lost}=seat(next)
+  if(lost.length||gs.some(g=>g.used>g.n)||overLimits(next).length)return false
+  const need=missing(),open=gs.filter(g=>g.used<g.n)
+  if(!open.length)return !need
+  // Try each permitted loadout. Shared weapon caps may forbid the first
+  // one, and a half-slot specialist can make its handler mandatory.
+  const entries=need?open.flatMap(g=>g.es):open[0].es.slice()
+  const copies=e=>next.rows.filter(r=>r.u===e[0]).length
+  entries.sort((x,y)=>copies(x)-copies(y)||Number(!x[2])-Number(!y[2]))
+  for(const [k,loads] of entries){
+   const u=units.get(k)
+   for(const s of loads||u.buy.s.map(x=>x[0])){
+    const row={...fresh(u),s}
+    if(need&&!need(row))continue
+    addRow(next,row)
+    if(fillSlots())return true
+    next.rows.pop();next.next--
+   }
+  }
+  // A single half-selection may occupy the final slot. Paired selections
+  // must still pass their own set constraint and the final list checks.
+  return !need&&open.every(g=>Math.ceil(g.used)===g.n)
+ }
+ if(!fillSlots())return null
+ // Only complete required choices. Leave optional deployment, scouting,
+ // equipment and rolled results for the player.
+ const picks=pickedRules(next).filter(p=>!p.before)
+ for(const p of picks)if(!p.x){
+  p.x=p.opts.find(x=>!picks.some(y=>y.x?.n===x.n))
+  if(!p.x)return null
+  next.dets.push(p.x.en)
+ }
+ for(const r of next.rows)for(const [i,g] of (units.get(r.u).opt||[]).entries()){
+  if(!g.r||gears(r).some(l=>l.i===i))continue
+  const x=g.i.find(x=>!g.x||!next.rows.some(v=>gears(v).some(l=>l.g.t===g.t&&l.x[0]===x[0])))
+  if(!x)return null
+  r.g[gearKey(i,x)]=1
+ }
+ return warnings(next).length?null:next
+}
+function teamRun(action,v,a){
+ if(action!=='completeteam')return
+ const next=draftTeam(a)
+ if(!next)return notice('保留已选配置时无法补齐，请检查名额、武器和装备限制。')
+ if(next.rows.length===a.rows.length&&!warnings(a).length)return notice('当前名单已满足编制要求。')
+ next.name=a.name.slice(0,40)+' · 补齐 '+(armies.lists.length+1)
+ armies.active=armies.lists.push(next)-1
+ freshOffer();openRow=0
+ notice('已另建名单 · '+(next.rows.length>a.rows.length?'新增 '+(next.rows.length-a.rows.length)+' 名特工':'补齐必选配置')+'，原名单已保留。')
+}
 function teamBoard(a){
  const {gs,lost}=seat(a),parts=new Map()
  for(const g of gs){const p=parts.get(heading(g))||{n:0,used:0,rows:[],es:[]};p.n+=g.n;p.used+=g.used;p.rows.push(...g.rows);p.es.push(...g.es);parts.set(heading(g),p)}
- return [{id:'',t:'编制',place:1,parts:[...[...parts].map(([h,p])=>({id:h,t:h,lim:`${Math.ceil(p.used)} / ${p.n}`,bad:Math.ceil(p.used)!==p.n,rows:p.rows.map(r=>armyRow(a,r)),
+ const tools=`<div class="tools6">${act('completeteam','保留已选并补齐','plus','solid6')}</div><p class="hint6">按当前编制另建名单。补入剩余特工和必选配置，保留已选武器与装备。战前决定和掷骰由你完成。</p>`
+ return [{id:'',t:'编制',place:1,tools,parts:[...[...parts].map(([h,p])=>({id:h,t:h,lim:`${Math.ceil(p.used)} / ${p.n}`,bad:Math.ceil(p.used)!==p.n,rows:p.rows.map(r=>armyRow(a,r)),
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]
 }
@@ -345,4 +411,4 @@ const teamSlots=a=>pickedRules(a,true).map(({q,t,x,roll,opts,forced,count})=>{
 })
 const teamSet=(a,d,el)=>{if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]}
 const teams={det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
- fields:teamFields,info:teamInfo,hint:teamHint,notes:teamNotes}
+ fields:teamFields,info:teamInfo,hint:teamHint,notes:teamNotes,run:teamRun}

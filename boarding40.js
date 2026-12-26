@@ -292,7 +292,7 @@ function patrolPicker(a){
  if(!d)return spotted('det',pick)
  const p=d.ba,link='f/'+a.fac+'/det/'+facs.get(a.fac).dets.indexOf(d)
  return spotted('det',pick+`<div class="tools6">${a.rows.length?act('completepatrol','保留已选并补齐','plus','solid6'):''}${act('draft',a.rows.length?'另建自动军表':'自动建军','plus',a.rows.length?'':'solid6')}${jump(link,'分队规则','book')}</div>
- <p class="hint6">${a.rows.length?'补齐会保留已选配置与指定军阀，优先补足前置单位。另建会从空表开始。两者都会保留原表。':'自动指定军阀。'}新增单位使用初始装备，跳过传奇单位，总分不超过 500 分。</p>`+patrolLandingPicker(a)+patrolTable(d))
+ <p class="hint6">${a.rows.length?'补齐会保留已选配置与指定军阀，优先补足前置单位。另建会从空表开始。两者都会保留原表。':'自动指定军阀。'}新增单位使用初始装备，跳过传奇单位，总分不超过 500 分。</p>`+patrolLandingPicker(a)+patrolTable(d,a))
 }
 function patrolChanges(c){
  if(!c||!Object.keys(c).length)return ''
@@ -331,10 +331,61 @@ function patrolReview(d){
  }).join('')}</details>`:''
  return group(true,'旧名与现行卡 · 指定单位建军',ready)+group(false,'未开放的旧条目与原因',checked.length-ready)
 }
-function patrolTable(d){
+// The mustering table lists these characters, but neither can lead their
+// patrol. Switching to a different game size is always an explicit choice.
+function patrolRemedies(d,a){
+ const c=d.ba.chiefReview
+ if(!c)return ''
+ const u=units.get(c.unit),t=patrolChiefConflict(d.ba,u)
+ if(!t)return ''
+ const current=a?.rows.some(r=>r.u===c.unit)
+ const route='remedy40:'+u.f+'/'+facs.get(u.f).dets.indexOf(d)+'/'+(current?'copy':'new')+'/'
+ const btn=key=>{
+  const target=units.get(key),size=rosterSizes(target).find(x=>x[0]===d.ba.sizes[key][0])
+  return act(route+key,(current?'改选':'选')+target.n+' · '+size[3][0]+' 分','plus')
+ }
+ return `<details class="bundle6" data-remedy ${current?'open':''}><summary>${esc(u.n)} · 军阀资格冲突</summary>
+ <p>${esc(t)} 跳帮勘误没有给出豁免。</p>
+ <p class="hint6">继续跳帮 · ${current?'替换该单位，保留其余配置并重新指定军阀。':'选用同一征召表中的其他单位。'}各单位使用自己的卡和分数。</p>
+ <div class="tools6">${c.choices.map(btn).join('')}</div>
+ <p class="hint6">保留${esc(u.n)} · 另建常规军表，由其他合资格模型担任军阀。${current?'带入当前单位和装备，跳帮强化与部署不带入。':''}原表保留。</p>
+ <div class="tools6">${act(route+'regular',detOf(u.f,c.regular).n+' · 1,000 分常规军表','plus')}</div>
+ <p class="hint6"><a href="#u/${esc(u.k)}">查看单位卡</a>　<a href="${esc(A.patrol.url)}" target="_blank" rel="noopener">跳帮总则 ↗</a>　<a href="${esc(c.source)}" target="_blank" rel="noopener">GW 勘误 ↗</a></p></details>`
+}
+function remedy40(a,v){
+ const [fac,i,action,key]=v.split('/'),d=facs.get(fac).dets[i],c=d.ba.chiefReview
+ const copy=action==='copy',normal=key==='regular'
+ const source=copy?a.rows:[fresh(units.get(c.unit))]
+ const b={...blankArmy(armies.lists.length+1),fac,size:normal?'inc':A.patrol.k,dets:[normal?c.regular:patrolKey(d)]}
+ let next
+ if(normal){
+  const changed=new Set()
+  for(const r of source){
+   const clean=readRow(r,changed,b)
+   if(!clean||changed.size||units.get(r.u).boardingOnly)return notice('有跳帮专用配置无法直接带入，原表已保留。')
+   addRow(b,clean)
+  }
+  const result=standardDraft40(b)
+  if(!result.next)return notice('未能另建常规军表。'+result.issue)
+  next=result.next
+ }else{
+  if(!c.choices.includes(key))return
+  const base=copy?structuredClone(a):b
+  if(copy)base.rows=base.rows.filter(r=>r.u!==c.unit)
+  for(const r of base.rows){r.w=false;delete r.chief}
+  addRow(base,fresh(units.get(key),base))
+  next=patrolDraft(base,null,true)
+  if(!next)return notice('已有配置与该选择不兼容，请检查名额、分数和装备。原表已保留。')
+ }
+ next.name=((normal?detOf(fac,c.regular):d).n+' · '+units.get(normal?c.unit:key).n+' '+(armies.lists.length+1)).slice(0,54)
+ armies.active=armies.lists.push(next)-1
+ openRow=0;freshOffer();save()
+ if(page==='army')redraw();else go('army')
+}
+function patrolTable(d,a){
  const p=d.ba,labels=xs=>xs.map(k=>units.get(k).n).join('、')
  const notes=[p.losePack?.length?labels(p.losePack)+' 在本分队失去小队长能力，可担任军阀并获得强化。':'',p.chapter?'仅限'+A.chapters[p.chapter]+'战团及通用单位。':'',...p.limits.map(([xs,ys])=>labels(xs)+' 合计不得多于 '+labels(ys)+'。'),...Object.entries(p.escort||{}).map(([k,v])=>units.get(k).n+' 需要 '+labels(v)+'。'),...(p.rivals||[]).map(v=>v[2]+'不能同编。'),p.protect?.length?'忠诚护卫必须随指挥小队行动。':'',p.noEnh?'此分队不能选择强化。':'',p.extra?'允许由指定模型获得强化 · '+labels(p.extra):''].filter(Boolean)
- return `<div class="hint6">${notes.map(n=>`<p>${esc(n)}</p>`).join('')}</div><details class="bundle6"><summary>跳帮征召表 · ${Object.keys(p.sizes).length} 张卡</summary>${p.groups.map((g,i)=>`<p><b>${esc(patrolGroupTitle(g,i))}　${g.each?'每种':'合计'} ≤ ${g.max}</b>　${esc(patrolGroupNote(g))}</p><p class="hint6">${g.keys.map(k=>`<a href="#u/${esc(k)}">${esc(units.get(k).n)}</a>（${rosterSizes(units.get(k)).filter(x=>p.sizes[k].includes(x[0])).map(x=>x[2]).join('/')} 人）`).join('、')}</p>`).join('')}</details>${patrolReview(d)}${patrolChanges(p.changes)}${p.alias?`<details class="bundle6"><summary>待确认的旧名对应关系 · ${Object.keys(p.alias).length}</summary><p class="hint6">可手动编入，自动建军会跳过。${Object.entries(p.alias).map(([k,t])=>`<br>${esc(t)} → ${esc(units.get(k).n)}`).join('')}</p></details>`:''}${p.unavailable?.length?`<details class="bundle6"><summary>旧名称或人数档待核对 · ${p.unavailable.length}</summary><p class="hint6">征召表列有以下条目，当前军书没有可确认的对应卡或点数档。自动建军已排除这些条目。</p><p>${esc(p.unavailable.join('、'))}</p></details>`:''}<a href="${esc(p.url)}" target="_blank" rel="noopener">核对征召原表 ↗</a>`
+ return patrolRemedies(d,a)+`<div class="hint6">${notes.map(n=>`<p>${esc(n)}</p>`).join('')}</div><details class="bundle6"><summary>跳帮征召表 · ${Object.keys(p.sizes).length} 张卡</summary>${p.groups.map((g,i)=>`<p><b>${esc(patrolGroupTitle(g,i))}　${g.each?'每种':'合计'} ≤ ${g.max}</b>　${esc(patrolGroupNote(g))}</p><p class="hint6">${g.keys.map(k=>`<a href="#u/${esc(k)}">${esc(units.get(k).n)}</a>（${rosterSizes(units.get(k)).filter(x=>p.sizes[k].includes(x[0])).map(x=>x[2]).join('/')} 人）`).join('、')}</p>`).join('')}</details>${patrolReview(d)}${patrolChanges(p.changes)}${p.alias?`<details class="bundle6"><summary>待确认的旧名对应关系 · ${Object.keys(p.alias).length}</summary><p class="hint6">可手动编入，自动建军会跳过。${Object.entries(p.alias).map(([k,t])=>`<br>${esc(t)} → ${esc(units.get(k).n)}`).join('')}</p></details>`:''}${p.unavailable?.length?`<details class="bundle6"><summary>旧名称或人数档待核对 · ${p.unavailable.length}</summary><p class="hint6">征召表列有以下条目，当前军书没有可确认的对应卡或点数档。自动建军已排除这些条目。</p><p>${esc(p.unavailable.join('、'))}</p></details>`:''}<a href="${esc(p.url)}" target="_blank" rel="noopener">核对征召原表 ↗</a>`
 }
 // In split-role units the first model is the character (or designated bearer).
 function patrolGuns(r){
@@ -347,6 +398,7 @@ function patrolGunOptions(r){
 }
 function patrolFields(a,r){
  const p=patrolRules(a),u=units.get(r.u),bs=bodies40(r),s=patrolSplit(a,r),es=patrolEnh(a).filter(x=>x.e[4].includes(r.u)),entry=es.find(x=>x.e[1]===r.e),controls=[]
+ if(p?.chiefReview?.unit===r.u)controls.push(patrolRemedies(patrolDet(a),a))
  if(patrolChief(a,u)||r.w)controls.push(`<label class="lord6"><input type="checkbox" data-set="w" ${r.w?'checked':''}> 军阀</label>`)
  if(r.w&&bs.length>1&&!has(u,'C'))controls.push(field('军阀模型',`<select data-set="chief">${bs.map(b=>opt(b.id,b.name,r.chief||bs[0].id)).join('')}</select>`))
  if(es.length||r.e)controls.push(field('跳帮强化 · 免费',`<select data-set="e">${opt('','不使用',r.e)}${r.e&&!entry?opt(r.e,r.e+'（不可用）',r.e):''}${es.map(({e})=>opt(e[1],e[0],r.e)).join('')}</select>`))

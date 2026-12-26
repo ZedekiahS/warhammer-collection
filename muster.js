@@ -415,7 +415,7 @@ function board(a){
   if(!hidden&&!allyBar(a,j).some(Boolean))p.units.push(u)
  }
  for(const r of a.rows){const u=units.get(r.u);part(u,joins(a,u)).rs.push(r)}
- return [{id:'',t:facs.get(a.fac).n,place:1,note:only?`只列出通用单位和「${A.chapters[only]}」的单位。`:'',parts:[...parts.values()].sort((x,y)=>x.o-y.o).map(p=>{
+ return [{id:'',t:facs.get(a.fac).n,place:1,tools:standardTools40(a),note:only?`只列出通用单位和「${A.chapters[only]}」的单位。`:'',parts:[...parts.values()].sort((x,y)=>x.o-y.o).map(p=>{
   const {j,rs}=p,ally=p.o===100,sum=total(a,rs),cap=ally&&allyCap(a,j),n=c=>rs.filter(r=>has(units.get(r.u),c)).length,[need,no]=ally?allyBar(a,j):[]
   const lim=!ally?rs.length||'':cap!=null?`${num(sum)} / ${num(cap)} 分`:j.one?`${rs.length} / 1`:j.r?['扈从','角色','征用'].map((t,k)=>`${t} ${n('RCQ'[k])}/${j.r[scale(a)][k]}`).join('　'):j.k===1?`${rs.length} / ${n('T')?1:3}`:rs.length||''
   const note=!ally?'':need?`需要选择分队「${need.join('」或「')}」。`:no?`不能与分队「${no.join('、')}」同时使用。`:j.k===1?'1 个泰坦级模型，或最多 3 个较小的骑士。':j.bal?'每位神祇的非战线单位不能多于战线单位。':''
@@ -619,6 +619,8 @@ function run(b,ev){
  switch(act_){
  case 'patrol':case 'draft':return startPatrol(a,v,act_==='draft')
  case 'completepatrol':return startPatrol(a,v,true,true)
+ case 'draft40':return startStandard40(a)
+ case 'remedy40':return remedy40(a,v)
  case 'resetentries':for(const r of a.rows)delete r.entry;break
  case 'resplit':delete row.first;break
  case 'clearstandard':row.to=0;delete row.ride;delete row.split;delete row.extraSeats;delete row.character;break

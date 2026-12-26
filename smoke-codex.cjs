@@ -154,6 +154,24 @@ async function boardingCompletion(page) {
   assert.deepEqual(result,[true,[2,3,5],'west',true,421,[[0,126],[1,126],[1,170]],[],true,true])
 }
 
+// A points-game draft preserves manually selected wargear, uses the real
+// per-model price and refuses to replace an ineligible locked warlord.
+async function regularCompletion(page) {
+  const result=await page.evaluate(()=>{
+    const a={...blankArmy(1),size:'s',fac:'lamp',dets:['Lamp patrol']}
+    const r=addRow(a,{...fresh(units.get('a2'),a),g:{'0:1 flood lamp':1},note:'first watch'})
+    const old=JSON.stringify(a),next=standardDraft40(a).next
+    const out=[old===JSON.stringify(a),next.dets,JSON.stringify(next.rows[0])===JSON.stringify(r),
+      next.rows.find(x=>x.w)?.u,costOf(next,next.rows[0]),total(next)<=limitOf(a),warnings(next)]
+    r.w=true
+    out.push(!!standardDraft40(a).issue,r.w)
+    const empty={...blankArmy(2),size:'l',fac:'lamp'}
+    const draft=standardDraft40(empty).next
+    return [...out,draft.dets.length,warnings(draft),empty.rows.length]
+  })
+  assert.deepEqual(result,[true,['Lamp patrol'],true,'a1',70,true,[],true,true,1,[],0])
+}
+
 // Passenger links belong to the army. An attached leader contributes its own seat cost.
 async function transport(browser,url) {
   const page=await browser.newPage({viewport:{width:1500,height:920}})
@@ -848,6 +866,7 @@ async function test() {
     await boardingPresets(page)
     await boardingAlternatives(page)
     await boardingCompletion(page)
+    await regularCompletion(page)
     await muster(page)
     await squad(page)
     await regiment(page)

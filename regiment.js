@@ -27,15 +27,27 @@ function choices(id,h){
 const parts=x=>x.u.filter(u=>u[3]).map(u=>({key:'J:'+u[0],n:u[2],en:u[0],p:u[3]}))
 const tacCards=()=>(A.tac?.k||[]).map(k=>G.rules.find(r=>r.c===A.tac.c&&r.en===k)).map(r=>({key:'B:'+r.en,n:r.n,en:r.en,p:0,r}))
 const pickMaps=new Map()
+// Deployment order matters only for reserve abilities that count every friendly
+// unit already set up. V stores the contingent's fielded unit count, not models.
+const renownChoices=n=>Array.from({length:n+1},(_,i)=>({key:'V:'+i,n:i+' 支',count:i,p:0}))
 function picksOf(id){
  if(!pickMaps.has(id))pickMaps.set(id,new Map([...tacCards().map(x=>[x.key,x]),...hostsOf(id).flatMap(h=>[...stages(h),...(h.k?[{key:'A:'+h.k,n:h.n,en:h.k,p:0}]:[]),...choices(id,h).flatMap(c=>c.i.flatMap(x=>[x,...(x.x?parts(x.x):[])]))]).map(x=>[x.key,x])]))
- return pickMaps.get(id)
+ const map=pickMaps.get(id)
+ if(!map.has('V:0')&&hostsOf(id).some(h=>h.reserve?.field==='all')){
+  const max=Math.max(0,...A.ror.filter(x=>x.f.includes(id)).map(x=>x.u.length))
+  for(const v of renownChoices(max))map.set(v.key,v)
+ }
+ return map
 }
 const picked=(a,q)=>a.dets.filter(d=>d[0]===q).map(d=>picksOf(a.fac).get(d))
 const renown=a=>picked(a,'R')[0]?.x
 const renownUnits=a=>{const x=renown(a);return x?x.u.filter(u=>!u[3]||a.dets.includes('J:'+u[0])):[]}
+const renownField=a=>picked(a,'V')[0]?.count??renownUnits(a).length
+const renownFieldNote=a=>hostOf(a)?.reserve?.field==='all'&&renownUnits(a).length?'著名兵团按 '+renownField(a)+' / '+renownUnits(a).length+' 支已上场计算。':''
 // Drop choices that the current kind of army does not offer.
-function prune(a){const h=hostOf(a),ok=new Set(choices(a.fac,h).flatMap(c=>c.i.map(x=>x.key)));a.dets=a.dets.filter(d=>d==='A:'+h.k||d[0]==='B'||h.plan&&d[0]==='G'||ok.has(d)||d[0]==='J'&&renown(a)?.u.some(u=>'J:'+u[0]===d))}
+function prune(a){const h=hostOf(a),ok=new Set(choices(a.fac,h).flatMap(c=>c.i.map(x=>x.key)))
+ if(renownFieldNote(a)&&ok.has('R:'+renown(a).k)&&renownField(a)<=renownUnits(a).length)ok.add('V:'+renownField(a))
+ a.dets=a.dets.filter(d=>d==='A:'+h.k||d[0]==='B'||h.plan&&d[0]==='G'||ok.has(d)||d[0]==='J'&&renown(a)?.u.some(u=>'J:'+u[0]===d))}
 
 const terrain=u=>has(u,'T')
 const mayLead=(a,u)=>{const h=hostOf(a);return has(u,'C')||h.lead!=null&&within(h.lead,u.k)&&!(h.unless!=null&&a.rows.some(r=>within(h.unless,r.u)))}
@@ -232,9 +244,43 @@ function liftWarnings(a,at){
 // A row can have a single pre-battle reserve destination. Compulsory
 // deployments follow the warscroll or current themed army without changing
 // a saved choice when the roster is edited. Fort passengers use stable row IDs.
+// The carrier of a group deployment ability need not lead a regiment.
+// Only the ability and the row id are saved. Rebuilding legal targets here
+// lets the editor flag both a missing source and a change of regiment.
+function ambushOptions(a,r,opts){
+ const armyRule=hostOf(a).ambush,u=units.get(r.u)
+ for(const src of a.rows){
+  const v=units.get(src.u),plans=[v.ambush]
+  if(armyRule&&within(armyRule.users,src.u))plans.push(armyRule)
+  for(const b of plans){
+   if(!b||b.leader&&!leadsRegiment(a,src))continue
+   const label=b.n+' · '+v.n+' #'+src.id
+   if(r===src&&!b.send){
+    opts.push({...b,start:true,n:b.n+(b.whole?' · 整团':' · 发起')})
+    if(b.choice)opts.push({...b,start:true,k:b.k+'@field',n:b.n+' · 本单位留场',onField:true,group:b.k})
+    continue
+   }
+   if(!b.send&&src.reserve!==b.k&&!(b.choice&&src.reserve===b.k+'@field'))continue
+   if(b.whole){
+    if(r.to===src.id)opts.push({k:'@'+src.id+':'+b.k,n:label,note:b.note,required:1})
+    continue
+   }
+   if(b.same){
+    const leader=src.to>0?src.to:leadsRegiment(a,src)?src.id:0
+    if(!leader||r.id!==leader&&r.to!==leader)continue
+   }
+   if(b.u!=null&&!within(b.u,r.u)||b.nonHero&&has(u,'C'))continue
+   opts.push({k:'@'+src.id+':'+b.k,n:label,note:b.note,src,cap:b.cap})
+  }
+ }
+}
+function ambushCount(a,r,rule){
+ return a.rows.filter(x=>x.reserve==='@'+r.id+':'+(rule.group||rule.k)).length
+}
 function reserveOptions(a,r){
  const h=hostOf(a),u=units.get(r.u),rule=h?.reserve
  const opts=[u.reserve,rule&&within(rule.u,r.u)?rule:null].filter(Boolean)
+ if(h&&!terrain(u))ambushOptions(a,r,opts)
  const required=opts.find(x=>x.required)
  if(required)return [required]
  if(h&&has(u,'T')===false)for(const fort of a.rows){
@@ -255,29 +301,37 @@ function reserveField(a,r){
 }
 function reserveInfo(a,r){
  const sel=reserveChoice(a,r)
- if(sel)return (sel.required?'强制预备队 · ':'预备队 · ')+sel.n
+ if(sel)return (sel.onField?'部署 · ':sel.required?'强制预备队 · ':'预备队 · ')+sel.n+(sel.start&&sel.cap?' · 随行 '+ambushCount(a,r,sel)+'/'+sel.cap+' 支':'')
  if(!units.get(r.u).boarding)return ''
  const rs=a.rows.filter(x=>x.reserve==='#'+r.id),heroes=rs.filter(x=>has(units.get(x.u),'C')).length
  return `#${r.id} · 乘员英雄 ${heroes}/1，非英雄 ${rs.length-heroes}/1`
 }
 function reserveNote(a,r){
- const sel=reserveChoice(a,r),rule=sel||units.get(r.u).boarding
- return rule?.note?`<div class="ruletext note6"><b>部署 · ${esc(rule.n)}</b>${text(rule.note)}</div>`:''
+ const sel=reserveChoice(a,r),u=units.get(r.u),rule=sel||u.boarding||(u.ambush?.send?u.ambush:null)
+ const msg=sel?.start&&sel.cap?'在随行单位的预备队菜单中选择「'+(sel.group?u.ambush.n:sel.n.split(' · ')[0])+' · '+u.n+' #'+r.id+'」。已选 '+ambushCount(a,r,sel)+'/'+sel.cap+' 支。':u.ambush?.send?'在目标单位的预备队菜单中指定此召唤师。':''
+ return (msg?'<p class="hint6">'+esc(msg)+'</p>':'')+(rule?.note?`<div class="ruletext note6"><b>部署 · ${esc(rule.n)}</b>${text(rule.note)}</div>`:'')
 }
 function reserveWarnings(a,at){
- const rule=hostOf(a).reserve,groups=new Map()
+ const rule=hostOf(a).reserve,groups=new Map(),used=new Set()
  let field=0
  for(const r of a.rows){
   const x=reserveChoice(a,r)
-  if(!x){
+  if(x?.start){
+   const group=x.group||x.k
+   if(x.once&&used.has(group))at(r,'「'+x.n+'」全军部署时只能使用一次。')
+   used.add(group)
+   if(x.requiredTarget&&!ambushCount(a,r,x))at(r,'「'+x.n+'」还需指定 1 支符合条件的随行单位。')
+  }
+  if(!x||x.onField){
    if(rule?.field&&!terrain(units.get(r.u))&&hostJoins(a,units.get(r.u))&&(rule.field!=='eligible'||within(rule.u,r.u)))field++
    continue
   }
-  if(x.lost){at(r,units.get(r.u).n+' 的预备队计划已失效，请核对军队类型或载具。');continue}
+  if(x.lost){at(r,units.get(r.u).n+' 的预备队计划已失效，请核对军队类型、发起单位、所属军团或载具。');continue}
   if(!groups.has(x.k))groups.set(x.k,{x,rs:[]})
   groups.get(x.k).rs.push(r)
  }
  for(const {x,rs} of groups.values()){
+  if(x.src&&rs.length>x.cap)at(rs.at(-1),`「${x.n}」最多指定 ${x.cap} 支随行单位，已选 ${rs.length} 支。`)
   if(x.fort){
    for(const hero of [true,false]){
     const riders=rs.filter(r=>has(units.get(r.u),'C')===hero)
@@ -288,16 +342,17 @@ function reserveWarnings(a,at){
   // The Unquiet Dead counts every friendly unit in play. The Celestial
   // Realm and similar abilities count only their own faction or themed army.
   if(x.field){
-   const max=field+(x.field==='all'?renownUnits(a).length:0)
+   const max=field+(x.field==='all'?renownField(a):0)
    if(rs.length>max)at(rs.at(-1),`「${x.n}」预备队有 ${rs.length} 支，战场上最多只有 ${max} 支符合条件的单位，请减少预备队或增加场上部队。`)
   }
  }
 }
 function reserveHint(a){
  const h=hostOf(a),d=h?.reserve
- if(!d&&!a.rows.some(r=>units.get(r.u).reserve||units.get(r.u).boarding))return ''
- const n=a.rows.filter(r=>{const x=reserveChoice(a,r);return x&&!x.lost}).length
- return `<p class="hint6">已安排 ${n} 支预备队。可在单位中选择部署方式。${d?.field?'按其余自编单位先上场核算。':''}${d?.field==='all'&&renownUnits(a).length?'著名兵团暂按全部在场计算。':''}实际部署顺序、距离和进场时机请在战场核对。</p>`
+ const group=h?.ambush||a.rows.some(r=>units.get(r.u).ambush)
+ if(!d&&!group&&!a.rows.some(r=>units.get(r.u).reserve||units.get(r.u).boarding))return ''
+ const n=a.rows.filter(r=>{const x=reserveChoice(a,r);return x&&!x.lost&&!x.onField}).length
+ return `<p class="hint6">已安排 ${n} 支预备队。可在单位中选择部署方式。${group?'联合部署先选发起单位，再在随行单位中指定发起者。':''}${d?.field?'按其余自编单位先上场核算。':''}${renownFieldNote(a)}实际部署顺序、距离和进场时机请在战场核对。</p>`
 }
 function castingHint(a){
  const can=a.rows.map(r=>units.get(r.u).caster||'').join('')
@@ -484,6 +539,7 @@ const readAt=(a,x)=>x.at?`#f/${a.fac}/${x.at}`:''
 const hostSlots=a=>{
  const h=hostOf(a),hs=hostsOf(a.fac)
  return [...(hs.length>1?[{q:'A',t:'军队类型',now:h.k?'A:'+h.k:'',opts:hs.map(o=>[o.k?'A:'+o.k:'',o.leg?`${o.n}（${G.legWord}）`:o.n])}]:[]),
+  ...(renownFieldNote(a)?[{q:'V',t:'安排预备队前已上场的著名兵团单位',now:'V:'+renownField(a),opts:renownChoices(renownUnits(a).length).map(x=>[x.key,x.n])}]:[]),
   ...choices(a.fac,h).map(c=>({q:c.q,t:c.t,now:c.i.find(i=>a.dets.includes(i.key))?.key||'',opts:[['','不选择'],...c.i.map(i=>[i.key,i.n+(i.p?` · ${i.p} 分`:'')])]}))]
 }
 // Below the settings: links to the chosen rules and the parts of a ready-made regiment
@@ -535,7 +591,7 @@ const hostNotes=(a,r)=>powersOf(a,r).filter(x=>x.at).map(x=>`<div class="ruletex
 const hostText=a=>{
  const h=hostOf(a),line=(r,t='')=>`${t}${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n${t}    ${rowInfo(a,r)}`,x=renown(a),block=(t,rs)=>rs.length?['',t,...rs.map(r=>line(r))]:[]
  return ['类型：'+h.n,...(historicalNotice(a)?[historicalNotice(a)]:[]),...(h.plan?[greatPlan(a).t+' · '+greatPlan(a).v]:[]),...(A.tac?[A.tac.t+'：'+(picked(a,'B').map(x=>x.n).join('、')||'未选择')]:[]),...choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)).map(i=>`${c.t}：${i.n}（${i.en}）${i.p?' '+i.p+' 分':''}`)),...(x?['兵团组成：'+renownUnits(a).map(u=>`${u[2]} ×${u[1]}`).join('、')]:[]),
-  ...leadRows(a).flatMap((r,i)=>['',`第 ${i+1} 团${r.w?'（将军）':''}`,line(r),...attached(a,r).map(m=>line(m,'  '))]),...block('待编入',strays(a)),...block('辅助单位',auxRows(a)),...block('派系地形',a.rows.filter(r=>terrain(units.get(r.u))))]
+  ...(renownFieldNote(a)?[renownFieldNote(a)]:[]),...leadRows(a).flatMap((r,i)=>['',`第 ${i+1} 团${r.w?'（将军）':''}`,line(r),...attached(a,r).map(m=>line(m,'  '))]),...block('待编入',strays(a)),...block('辅助单位',auxRows(a)),...block('派系地形',a.rows.filter(r=>terrain(units.get(r.u))))]
 }
 function hostSet(a,d,el,r){
  if(d.set==='kit'){
@@ -544,6 +600,7 @@ function hostSet(a,d,el,r){
  }
  if(d.set==='reserve'){if(el.value)r.reserve=el.value;else delete r.reserve}
  if(d.set==='flight'){if(+el.value)r.flight=+el.value;else delete r.flight}
+ if(d.army==='part'||d.army==='slot'&&d.slot==='R')a.dets=a.dets.filter(x=>x[0]!=='V')
  if(d.army==='slot'){a.dets=a.dets.filter(x=>x[0]!==d.slot);if(el.value)a.dets.push(el.value);prune(a)}
  if(d.army==='part')a.dets=el.checked?[...a.dets,d.part]:a.dets.filter(x=>x!==d.part)
  if(d.set==='power')r.e=[...powerKeys(r).filter(k=>powers(a).find(x=>x.key===k)?.t.t!==d.type),el.value].filter(Boolean).join('|')

@@ -127,6 +127,13 @@ function itemCondition(b,h,i){
  }
  if(o.noHeavy&&heavy)return '持有者不得穿重甲或全身板甲'
  if(o.grail&&!u.buy.grail&&!xs.some(y=>y.i.grail))return '需要圣杯誓言'
+ if(o.lance&&xs.some(y=>y.i.quest))return '探索誓言禁止使用魔法骑枪'
+ if(i[2]==='weapon'&&b.items.some(y=>!y.lost&&y.i[4].noMagicWeapon))return '猎人誓约禁止购买魔法武器'
+ if(o.noMagicWeapon&&!b.items.some(y=>y.i===i)&&b.items.some(y=>!y.lost&&y.i[2]==='weapon'))return '禁止购买魔法武器'
+ if(o.suit||o.h){
+  const other=b.items.find(y=>y.h?.key===h.key&&y.i[4][o.suit?'suit':'h'])
+  if(other&&other.i!==i)return (o.suit?'只能穿一套魔法护甲':'只能携带一面魔法盾')+'，已选「'+other.i[0]+'」'
+ }
  if(o.asrai&&!u.buy.asrai&&!xs.some(y=>y.i.asrai))return '需要阿斯莱长弓'
  if(o.troops&&troop&&!o.troops.includes(troop))return `仅限${o.troops.join('或')}，当前为${troop}类`
  if(o.kinds&&troop&&(troop!=='步兵'||b.kind&&!o.kinds.includes(b.kind)))return '仅限'+o.kinds.join('或')
@@ -460,8 +467,10 @@ function rankWarnings(a){
    rankItemChecks(x,hold,its,at)
    if(max&&pts>max)at(x,`${u.n} 的${hold.q==='i'?hold.i.n:'「'+hold.i.n+'」'}用了 ${pts} 分魔法物品，上限 ${max} 分。`)
    if(hold.i.mg.cap)cap(x,hold.i.mg,r.u+hold.key+'~',`携带${hold.i.mg.t.includes('banner-runes')?'军旗符文':'魔法旗帜'}的${u.n}`)
-   for(const t of new Set(its.map(y=>y.i[2]))){
-    const ts=its.filter(y=>y.i[2]===t),n=ts.reduce((s,y)=>s+y.n,0),[tn,rune]=A.types[t]
+   // The wizard's armour menu shares the normal magic armour category.
+   const category=y=>y.i[2]==='armor-mages'?'armor':y.i[2]
+   for(const t of new Set(its.map(category))){
+    const ts=its.filter(y=>category(y)===t),n=ts.reduce((s,y)=>s+y.n,0),[tn,rune]=A.types[t]
     if(rune){
      if(n>(per||1))at(x,`${u.n} 的${tn}有 ${n} 个，最多 ${per||1} 个。`)
      if(ts.filter(y=>y.i[4].ms).length>1)at(x,`${u.n} 的${tn}只能有 1 个大师符文。`)
@@ -476,7 +485,7 @@ function rankWarnings(a){
   for(const y of items){
    if(y.i[4].unitCap&&!has(u,'C'))cap(x,y.i[4],'~'+y.i[1],`选择「${y.i[0]}」的单位`)
    const most=y.i[4].z||(y.i[4].s?Infinity:1);if(y.n>most)at(x,`${u.n} 的「${y.i[0]}」最多 ${most} 件，现有 ${y.n} 件。`)
-   if(y.i[4].o)used.set(y.i[1],[...(used.get(y.i[1])||[]),{x,y}])
+   if(y.i[4].o){const id=y.i[4].sameItem||y.i[1];used.set(id,[...(used.get(id)||[]),{x,y}])}
   }
  }
  for(const ys of used.values())if(ys.length>1)at(ys.at(-1).x,`「${ys[0].y.i[0]}」全军只能有 1 件：${ys.map(z=>z.x.u.n).join('、')}。`)
@@ -669,10 +678,21 @@ function rankFields(a,r){
  +rankTow(a,r)
 }
 let lawMap
-const lawOf=en=>{lawMap??=new Map(G.rules.map(x=>[norm(x.en),x]));return lawMap.get(norm(en.split(/[#{]/)[0].trim()))}
+const lawOf=en=>{lawMap??=new Map(G.rules.map(x=>[norm(x.en.replace(/\*$/,'')),x]));return lawMap.get(norm(en.split(/[#{]/)[0].trim()))}
+function rankItemText(i){
+ const {law,community}=i[4]
+ if(community)return '社区版物品，请按对应版本的社区军书核对效果。'
+ if(!law)return lawOf(i[1])?.t
+ const [f,s,j]=law
+ return facs.get(f).sec[s].items[j][2]
+}
+const rankItemNotes=r=>carried(r).map(({i})=>{
+ const t=rankItemText(i)
+ return t?`<div class="ruletext note6"><b>${esc(i[0])}</b>${text(t)}</div>`:''
+}).join('')
 const rankNotes=(a,r)=>(rankProfile(a,r)?`<p class="hint6" data-rank-profile>${esc(rankProfile(a,r))}</p>`:'')
  +[...(units.get(r.u).buy.t||[]),...((r.e==='A'?allyOf(a)?.h:hostOf(a))?.no[r.u]||[])].map(t=>`<p class="hint6">${esc(t)}</p>`).join('')
- +carried(r).map(x=>({x,l:lawOf(x.i[1])})).filter(z=>z.l).map(({x,l})=>`<div class="ruletext note6"><b>${esc(x.i[0])}</b>${text(l.t)}</div>`).join('')
+ +`<div data-item-notes>${rankItemNotes(r)}</div>`
 const rankCount=r=>{const {a,z,pack,grouped}=units.get(r.u).buy;return a===1&&z===1?'':field(pack?.beast||grouped||'人数',`<input type="number" min="1" max="999" data-gear="#" value="${bodies(r)}">`)}
 
 // Editor: either-or groups are menus, everything else is ticked or counted.
@@ -724,7 +744,7 @@ function shelf(r,h,c){
  return `<div class="shelf6"><h4>${esc(h.q==='i'?h.i.n:h.i.n+' · 魔法物品')} <small data-purse="${esc(h.key)}">${purseText(r,h,c)}</small></h4>${h.q==='i'?noted(h.i):''}${menus.length?`<div class="tools6">${menus.join('')}</div>`:''}${lists.join('')}</div>`
 }
 const purseText=(r,h,c)=>{const n=carried(r,c).filter(x=>x.h?.key===h.key).reduce((s,x)=>s+itemCost(x,r),0),{max}=purse(h.i.mg,c);return max?`${n} / ${max} 分`:`${n} 分`}
-function rankRefresh(box,r){const c=scene(r),xs=taken(r,c);box.querySelectorAll('[data-purse]').forEach(n=>{const h=xs.find(x=>x.key===n.dataset.purse);if(h)n.textContent=purseText(r,h,c)});const profile=box.querySelector('[data-rank-profile]');if(profile)profile.textContent=rankProfile(c.a,r);const zone=box.querySelector('[data-pin-zone]');if(zone)zone.innerHTML=rankPins(r,xs)}
+function rankRefresh(box,r){const c=scene(r),xs=taken(r,c);box.querySelectorAll('[data-purse]').forEach(n=>{const h=xs.find(x=>x.key===n.dataset.purse);if(h)n.textContent=purseText(r,h,c)});const profile=box.querySelector('[data-rank-profile]');if(profile)profile.textContent=rankProfile(c.a,r);const zone=box.querySelector('[data-pin-zone]');if(zone)zone.innerHTML=rankPins(r,xs);const notes=box.querySelector('[data-item-notes]');if(notes)notes.innerHTML=rankItemNotes(r)}
 
 function rankTidy(a){
  const h=hostOf(a);a.dets=a.dets.filter(d=>d[0]==='A'?d==='A:'+h.k:d[0]==='D'?h.dy?.some(y=>'D:'+y.k===d):d[0]==='Y'?h.al?.some(y=>'Y:'+y===d):true)
