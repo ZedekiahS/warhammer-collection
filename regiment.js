@@ -80,7 +80,8 @@ function place(a,x){
 }
 
 // Enhancements: one string per unit, "table/English" joined with "|".
-const powers=a=>hostOf(a).e.flatMap(t=>t.i.map(([n,en,p,at,u])=>({t:u==null?t:{...t,u},table:t,n,en,p,at,key:t.k+'/'+en})))
+const tablePowers=t=>t.i.map(([n,en,p,at,u])=>({t:u==null?t:{...t,u},table:t,n,en,p,at,key:t.k+'/'+en}))
+const powers=a=>hostOf(a).e.flatMap(tablePowers)
 const powerKeys=r=>r.e?r.e.split('|'):[]
 // An enhancement of another kind of army of the same faction
 const nameOf=(a,en)=>hostsOf(a.fac).flatMap(h=>h.e.flatMap(t=>t.i)).find(i=>i[1]===en)?.[0]||en
@@ -246,18 +247,32 @@ function planPicker(a){
 // A deployment grant is stored as @<ability>:<table>/<enhancement> in e.
 // It never contributes roster points or consumes a roster table slot (FAQ 4.1).
 const deploymentKeys=r=>powerKeys(r).filter(k=>k.startsWith('@'))
+// The old faction pack is available only when its specific formation is
+// selected. Never substitute an enhancement from a similarly named table.
+function activeGrants(a){
+ const h=hostOf(a),grant=h.history?.grant
+ return [...(h.deploy||[]),...(grant?[grant]:[])].filter(g=>!g.formation||picked(a,'F')[0]?.en===g.formation)
+}
+function historicalNotice(a){
+ const history=hostOf(a)?.history
+ if(!history)return ''
+ const formation=picked(a,'F')[0]?.en
+ if(formation===history.grant.formation)return history.notice+' 放纵奇才每场限一次，在部署时指定一名已有力量神器且没有英雄特质的非独特英雄。可选旧表「黑暗王子的旗帜人物」或「享乐执念」，不能用「黑暗王子的宠儿」替代。'
+ return history.formations.includes(formation)||a.rows.some(r=>powersOf(a,r).some(x=>x.t?.history))?history.notice:''
+}
 function deploymentOffers(a,r){
- const out=[],h=hostOf(a)
- if(!h.deploy)return out
+ const out=[],grants=activeGrants(a)
+ if(!grants.length)return out
  const mine=powersOf(a,r)
- for(const grant of h.deploy){
-  if(grant.formation&&picked(a,'F')[0]?.en!==grant.formation)continue
+ for(const grant of grants){
+  if(grant.requires&&!mine.some(x=>x.t?.k.startsWith(grant.requires)&&mayEnhance(a,r,x.t)))continue
   if(grant.empty&&mine.length)continue
   const list=powers(a).filter(x=>grant.tables.includes(x.t.k)&&mayEnhance(a,r,x.t)),key='@'+grant.k+':'
+  if(grant.book&&mayEnhance(a,r,grant.book))list.push(...tablePowers(grant.book))
   if(!list.length)continue
   if(mine.some(y=>list.some(x=>x.t.t===y.t?.t))){
    if(grant.flagship)out.push({grant,key:key+'keep',n:'沿用现有大型引擎改造'})
-  }else for(const x of list)out.push({grant,key:key+x.key,n:x.n,x})
+  }else for(const x of list)out.push({grant,key:key+x.key,n:grant.book?x.t.h+' · '+x.n:x.n,x})
  }
  return out
 }
@@ -284,7 +299,7 @@ function deploymentWarnings(a,at,real){
    if(x)real.push({r,x,deploy:true})
   }
  }
- for(const grant of hostOf(a).deploy||[]){
+ for(const grant of activeGrants(a)){
   const rows=used.filter(g=>g.grant===grant).map(g=>g.r),max=grant.d3?Number(picked(a,'D')[0]?.en||grant.n):grant.n
   if(rows.length>max)at(rows.at(-1),`「${grant.t}」可指定 ${max} 个单位，已选 ${rows.length} 个。`)
   for(const group of grant.each||[]){
@@ -378,8 +393,10 @@ function hostMeter(a){
  return `<div class="meter6"><div><strong>${num(sum)}</strong> / ${num(max)} 分</div><span class="${left<0?'warn6':''}">军团 ${n}/${A.regs}　·　辅助单位 ${aux}　·　${left<0?'超出 '+num(-left):'剩余 '+num(left)} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/max)}%"></i></div></div>`
 }
 function hostHint(a){
+ const history=historicalNotice(a)
  const old=[...new Set(a.rows.map(r=>units.get(r.u)).filter(u=>has(u,'O')).map(u=>u.n))],leg=[...new Set([...a.rows.map(r=>units.get(r.u)).filter(u=>u.leg).map(u=>u.n),...(hostOf(a)?.leg?[hostOf(a).n]:[]),...(renown(a)?.leg?[renown(a).n]:[])])]
  return (old.length?`<p class="hint6">以下单位标注为上一赛季可用，参赛前请先确认：${esc(old.join('、'))}。</p>`:'')+(leg.length?`<p class="hint6">含${esc(G.legWord)}内容：${esc(leg.join('、'))}。</p>`:'')
+ +(history?'<p class="warn6">'+esc(history)+'</p>':'')
  +(greatPlan(a)&&!greatPlan(a).complete?'<p class="warn6">'+esc(greatPlan(a).warning)+' 请在配置中补全。</p>':'')
  +(hostOf(a)?.deploy?.some(g=>g.d3)&&a.rows.some(r=>deploymentKeys(r).length)&&!picked(a,'D').length?'<p class="hint6">部署计划暂按最多 3 人显示，掷骰后请在配置中登记月疯之王的宫廷 D3 结果。</p>':'')
  +castingHint(a)+'<p class="hint6">自动检查分数、军团成员、将军、唯一单位、强化、模型配置和著名军队的编制。</p>'
@@ -438,7 +455,7 @@ const hostNotes=(a,r)=>powersOf(a,r).filter(x=>x.at).map(x=>`<div class="ruletex
  +(leadsRegiment(a,r)?`<p class="hint6">可带成员：${esc(optionsOf(a,r.u).map(o=>o[2]).join('；')||'无')}</p>`:'')
 const hostText=a=>{
  const h=hostOf(a),line=(r,t='')=>`${t}${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n${t}    ${rowInfo(a,r)}`,x=renown(a),block=(t,rs)=>rs.length?['',t,...rs.map(r=>line(r))]:[]
- return ['类型：'+h.n,...(h.plan?[greatPlan(a).t+' · '+greatPlan(a).v]:[]),...(A.tac?[A.tac.t+'：'+(picked(a,'B').map(x=>x.n).join('、')||'未选择')]:[]),...choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)).map(i=>`${c.t}：${i.n}（${i.en}）${i.p?' '+i.p+' 分':''}`)),...(x?['兵团组成：'+renownUnits(a).map(u=>`${u[2]} ×${u[1]}`).join('、')]:[]),
+ return ['类型：'+h.n,...(historicalNotice(a)?[historicalNotice(a)]:[]),...(h.plan?[greatPlan(a).t+' · '+greatPlan(a).v]:[]),...(A.tac?[A.tac.t+'：'+(picked(a,'B').map(x=>x.n).join('、')||'未选择')]:[]),...choices(a.fac,h).flatMap(c=>c.i.filter(i=>a.dets.includes(i.key)).map(i=>`${c.t}：${i.n}（${i.en}）${i.p?' '+i.p+' 分':''}`)),...(x?['兵团组成：'+renownUnits(a).map(u=>`${u[2]} ×${u[1]}`).join('、')]:[]),
   ...leadRows(a).flatMap((r,i)=>['',`第 ${i+1} 团${r.w?'（将军）':''}`,line(r),...attached(a,r).map(m=>line(m,'  '))]),...block('待编入',strays(a)),...block('辅助单位',auxRows(a)),...block('派系地形',a.rows.filter(r=>terrain(units.get(r.u))))]
 }
 function hostSet(a,d,el,r){

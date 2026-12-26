@@ -107,7 +107,7 @@ function rankLevel({u,xs,items}){
 }
 function bearerOf(x){
  const {u,xs,items}=x,ride=xs.find(y=>y.q==='m'&&!y.up)
- return {...x,ride,troop:ride?.i.troop||u.buy.troop,level:rankLevel(x),heavy:xs.some(y=>y.i.heavy)||items.some(y=>y.i[4].heavy)}
+ return {...x,ride,troop:ride?.i.troop||u.buy.troop,kind:ride?.i.kind||(ride?.i.troop?null:u.buy.kind),level:rankLevel(x),heavy:xs.some(y=>y.i.heavy)||items.some(y=>y.i[4].heavy)}
 }
 // Show the current reason alongside the item in the editor. Keep selected items
 // visible and charged after a rider, upgrade, general or lore changes.
@@ -126,7 +126,7 @@ function itemCondition(b,h,i){
  if(o.grail&&!u.buy.grail&&!xs.some(y=>y.i.grail))return '需要圣杯誓言'
  if(o.asrai&&!u.buy.asrai&&!xs.some(y=>y.i.asrai))return '需要阿斯莱长弓'
  if(o.troops&&troop&&!o.troops.includes(troop))return `仅限${o.troops.join('或')}，当前为${troop}类`
- if(o.kinds&&troop&&(troop!=='步兵'||u.buy.kind&&!o.kinds.includes(u.buy.kind)))return '仅限'+o.kinds.join('或')
+ if(o.kinds&&troop&&(troop!=='步兵'||b.kind&&!o.kinds.includes(b.kind)))return '仅限'+o.kinds.join('或')
  if(o.promote){
   const n=o.promote[u.k]
   if(!n)return '仅限'+Object.keys(o.promote).map(k=>units.get(k).n).join('或')
@@ -140,9 +140,32 @@ function itemCondition(b,h,i){
 // Keep the original quantity for base points and size limits. Handlers are extra models.
 function rankModels(r){
  const u=units.get(r.u)
- let n=u.buy.mixed?0:bodies(r)
+ if(u.buy.feature)return 0
+ let n=u.buy.mixed?0:bodies(r)*(1+(u.buy.pack?.included||0))
  for(const x of kitOf(u).values())if(x.i.extra)n+=r.g[x.key]||0
  return n
+}
+// The companion rows represent one mixed unit for the model cap. Keep
+// each row's models and price separate for inventory and purchase totals.
+function rankPart(a,r){
+ const p=r.to&&parentOf(a,r),b=p&&units.get(p.u).buy
+ return !!(b?.grouped&&within(b.d[0],r.u)&&p.e===r.e)
+}
+function rankProfile(a,r){
+ const u=units.get(r.u),b=u.buy
+ if(b.feature)return b.feature
+ if(b.forms)return b.forms.map(f=>`${f.n}为${f.kind}（${f.level} 级法师）`).join('，')+'，同一名角色'
+ if(b.pack){
+  const {beast,kind,key,handler,included}=b.pack,n=bodies(r),m=included?n*included:r.g[key]||0
+  return `${beast} ${n} 只（${kind}），灵蜥驯兽员 ${m} 名（${included?'随附，已含在基础分中':handler}）`
+ }
+ if(b.grouped){
+  const kids=a&&r.id?attached(a,r).filter(y=>rankPart(a,y)):[]
+  return [`${b.grouped} ${bodies(r)} 名（${b.kind||b.keeper}）`,...kids.map(y=>{const v=units.get(y.u);return `${v.n} ${bodies(y)} 只（${v.buy.kind}）`})].join('，')
+ }
+ if(!b.profile)return ''
+ const mount=taken(r).find(x=>x.q==='m'&&x.i.kind)
+ return mount?`${mount.i.n}（${mount.i.kind}）`:b.kind
 }
 const mounted=xs=>xs.some(x=>x.q==='m'&&!x.up&&x.i.ride!=='foot'&&x.key!=='m:On foot')
 const isFlag=(u,k)=>k==='c:Battle Standard Bearer'||!!kitOf(u).get(k)?.i.bsb
@@ -386,7 +409,7 @@ function rankWarnings(a){
  if(led.length===1){const top=Math.max(...mine.filter(x=>x.r.e===''&&may(x)).map(ld));if(ld(gen)&&ld(gen)<top)at(gen,`主将必须是领导力最高的角色：${gen.u.n} 为 ${ld(gen)}，军中最高为 ${top}。`)}
  const flags=mine.filter(x=>x.xs.some(y=>isFlag(x.u,y.key)))
  if(flags.length>1)at(flags[1],`只能有 1 名军旗手，现有 ${flags.length} 名。`)
- const few=m.few||3,solid=rows.filter(x=>!x.r.to&&!has(x.u,'C')&&!has(x.u,'S')&&(m.few||!has(x.u,'W'))).length
+ const few=m.few||3,solid=rows.filter(x=>!x.r.to&&!x.u.buy.feature&&!has(x.u,'C')&&!has(x.u,'S')&&(m.few||!has(x.u,'W'))).length
  if(solid<few)cat(1,`至少需要 ${few} 支非角色单位，不计虫群、战兽${m.few?'':'和战争机器'}，现有 ${solid} 支。`)
  for(const en of new Set(rows.filter(x=>has(x.u,'N')).map(x=>x.u.en))){const xs=rows.filter(x=>x.u.en===en);if(xs.length>1)at(xs[1],`${xs[0].u.n} 是具名角色，只能带 1 名。`)}
  if(h.bm&&!m.pts)conf('slot-Q',`「${h.n}」只用于${A.modes.find(x=>x.pts).n}。`)
@@ -464,7 +487,13 @@ function rankWarnings(a){
  if(m.one)for(const x of mine)if(!x.r.to&&x.cat>=0&&x.cat<5&&(m.named||!has(x.u,'N'))){
   const s=x.pts+sum(rows.filter(y=>y.p===x.r&&has(y.u,'D'))),max=pct(lim,m.one[x.cat]);if(s>max)at(x,`${x.u.n} 为 ${num(s)} 分，${m.n}中单个${A.cats[x.cat]}单位上限为 ${num(max)} 分（${m.one[x.cat]}%）。`)}
  for(const [lv,per] of m.wiz||[]){const n=mine.filter(x=>!has(x.u,'N')&&rankLevel(x)===lv).length,max=Math.floor(lim/per);if(n>max)at(mine.findLast(x=>!has(x.u,'N')&&rankLevel(x)===lv),`${m.n}中 ${lv} 级法师最多 ${max} 名（每 ${num(per)} 分 1 名），现有 ${n} 名。`)}
- if(m.half){const all=rows.reduce((n,x)=>n+rankModels(x.r),0);for(const x of rows)if(rankModels(x.r)>all/2)at(x,`${x.u.n} 有 ${rankModels(x.r)} 个模型，${m.n}中单个单位不能超过全军模型数的一半（全军 ${all} 个）。`)}
+ if(m.half){
+  const all=rows.reduce((n,x)=>n+rankModels(x.r),0)
+  for(const x of rows)if(!rankPart(a,x.r)){
+   const n=rankModels(x.r)+(x.u.buy.grouped?attached(a,x.r).filter(y=>rankPart(a,y)).reduce((s,y)=>s+rankModels(y),0):0)
+   if(n>all/2)at(x,`${x.u.n} 有 ${n} 个模型，${m.n}中单个单位不能超过全军模型数的一半（全军 ${all} 个）。`)
+  }
+ }
  if(m.same){
   const more=Math.max(0,Math.floor((lim-m.step[0])/m.step[1])),alike=(x,y)=>x.cat===y.cat&&(x.r.u===y.r.u||y.u.buy.like!=null&&within(y.u.buy.like,x.r.u))
   for(const x of mine)if(!x.r.to&&x.cat>=0&&x.cat<5&&![...h.r,...(dy?.r||[])].some(l=>l.q===x.cat&&(l.hi||l.lo)&&within(l.u,x.r.u))){
@@ -538,7 +567,7 @@ function contingent(a,fund,guests,lords,w,ld){
  }
  const flags=rows.filter(x=>x.xs.some(y=>isFlag(x.u,y.key)))
  if(flags.length>1)at(flags[1],`军旗手只能有 1 名，现有 ${flags.length} 名。`)
- const troops=rows.filter(x=>!x.r.to&&!has(x.u,'C')&&(!bm||!has(x.u,'S')))
+ const troops=rows.filter(x=>!x.r.to&&!x.u.buy.feature&&!has(x.u,'C')&&(!bm||!has(x.u,'S')))
  if(troops.length<(bm?.few||1))say(bm?`${bm.n}盟军至少需要 ${bm.few} 支非角色单位，不计虫群和战兽。`:'盟军至少需要 1 支非角色单位。')
  h.pc.forEach((p,i)=>{
   const s=sums[i]
@@ -554,7 +583,8 @@ function contingent(a,fund,guests,lords,w,ld){
 // Army page
 function rankMeter(a){
  const sum=total(a),max=limitOf(a),left=max-sum
- return `<div class="meter6"><div><strong>${num(sum)}</strong> / ${num(max)} 分</div><span class="${left<0?'warn6':''}">${a.rows.length} 支单位　·　${a.rows.reduce((n,r)=>n+rankModels(r),0)} 个模型　·　${left<0?'超出 '+num(-left):'剩余 '+num(left)} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/max)}%"></i></div></div>`
+ const terrain=a.rows.filter(r=>units.get(r.u).buy.feature).length,parts=a.rows.filter(r=>rankPart(a,r)).length
+ return `<div class="meter6"><div><strong>${num(sum)}</strong> / ${num(max)} 分</div><span class="${left<0?'warn6':''}">${a.rows.length-terrain-parts} 支单位${terrain?`　·　${terrain} 座地形`:''}　·　${a.rows.reduce((n,r)=>n+rankModels(r),0)} 个模型　·　${left<0?'超出 '+num(-left):'剩余 '+num(left)} 分</span><div class="track6"><i style="width:${Math.min(100,100*sum/max)}%"></i></div></div>`
 }
 function formatText(a){
  const m=modeOf(a),t=[],lim=limitOf(a),group=(xs,f)=>[...new Set(xs)].map(v=>`${xs.map((x,i)=>x===v?A.cats[i]:'').filter(Boolean).join('、')} ${f(v)}`).join('，')
@@ -620,7 +650,7 @@ const kitText=(r,c=scene(r))=>{
  const xs=taken(r,c),assigned=new Map(rankAssign(r,xs).parts.map(({x,ids})=>[x,ids]))
  return [...xs.filter(x=>x.q!=='i'&&x.i.ride!=='foot'&&x.key!=='m:On foot').map(x=>optText(x)+(assigned.has(x)?'（'+(assigned.get(x).join('、')||'无可用模型')+(assigned.get(x).length?' 号':'')+'）':'')),...carried(r,c,xs).map(x=>x.i[0]+(x.n>1?' ×'+x.n:''))].join('、')
 }
-const rankInfo=(a,r)=>[r.to>0?'分遣队':'',{M:'佣兵',A:'盟军'}[r.e]||'',has(units.get(r.u),'C')&&rankModels(r)===1?'':rankModels(r)+' 个模型',kitText(r),rankTowText(a,r),r.note]
+const rankInfo=(a,r)=>[r.to>0?'分遣队':'',{M:'佣兵',A:'盟军'}[r.e]||'',rankProfile(a,r),units.get(r.u).buy.feature||has(units.get(r.u),'C')&&rankModels(r)===1?'':rankModels(r)+' 个模型',kitText(r),rankTowText(a,r),r.note]
 function rankFields(a,r){
  const u=units.get(r.u),can=detachable(a,r),hosts_=u.buy.dc||has(u,'D')?a.rows.filter(x=>x!==r&&x.e===r.e&&detachable(a,x)?.ks.includes(u.k)):[]
  return (hosts_.length||r.to>0?field('编成',`<select data-set="to">${has(u,'D')?'':opt(0,'独立单位',r.to)}${r.to>0&&!hosts_.some(x=>x.id===r.to)?opt(r.to,'原单位已移除',r.to):''}${hosts_.map(x=>opt(x.id,`${units.get(x.u).n}的分遣队`+(hosts_.filter(y=>y.u===x.u).length>1?`（${bodies(x)} 人）`:''),r.to)).join('')}</select>`):'')
@@ -629,9 +659,10 @@ function rankFields(a,r){
 }
 let lawMap
 const lawOf=en=>{lawMap??=new Map(G.rules.map(x=>[norm(x.en),x]));return lawMap.get(norm(en.split(/[#{]/)[0].trim()))}
-const rankNotes=(a,r)=>[...(units.get(r.u).buy.t||[]),...((r.e==='A'?allyOf(a)?.h:hostOf(a))?.no[r.u]||[])].map(t=>`<p class="hint6">${esc(t)}</p>`).join('')
+const rankNotes=(a,r)=>(rankProfile(a,r)?`<p class="hint6" data-rank-profile>${esc(rankProfile(a,r))}</p>`:'')
+ +[...(units.get(r.u).buy.t||[]),...((r.e==='A'?allyOf(a)?.h:hostOf(a))?.no[r.u]||[])].map(t=>`<p class="hint6">${esc(t)}</p>`).join('')
  +carried(r).map(x=>({x,l:lawOf(x.i[1])})).filter(z=>z.l).map(({x,l})=>`<div class="ruletext note6"><b>${esc(x.i[0])}</b>${text(l.t)}</div>`).join('')
-const rankCount=r=>{const {a,z}=units.get(r.u).buy;return a===1&&z===1?'':field('人数',`<input type="number" min="1" max="999" data-gear="#" value="${bodies(r)}">`)}
+const rankCount=r=>{const {a,z,pack,grouped}=units.get(r.u).buy;return a===1&&z===1?'':field(pack?.beast||grouped||'人数',`<input type="number" min="1" max="999" data-gear="#" value="${bodies(r)}">`)}
 
 // Editor: either-or groups are menus, everything else is ticked or counted.
 const fee=(x,r)=>x.p?` · ${x.p>0?'+':''}${x.p} 分${x.st?'/个':x.m&&!(units.get(r.u).buy.a===1&&units.get(r.u).buy.z===1)?'/模型':''}`:''
@@ -682,7 +713,7 @@ function shelf(r,h,c){
  return `<div class="shelf6"><h4>${esc(h.q==='i'?h.i.n:h.i.n+' · 魔法物品')} <small data-purse="${esc(h.key)}">${purseText(r,h,c)}</small></h4>${h.q==='i'?noted(h.i):''}${menus.length?`<div class="tools6">${menus.join('')}</div>`:''}${lists.join('')}</div>`
 }
 const purseText=(r,h,c)=>{const n=carried(r,c).filter(x=>x.h?.key===h.key).reduce((s,x)=>s+itemCost(x,r),0),{max}=purse(h.i.mg,c);return max?`${n} / ${max} 分`:`${n} 分`}
-function rankRefresh(box,r){const c=scene(r),xs=taken(r,c);box.querySelectorAll('[data-purse]').forEach(n=>{const h=xs.find(x=>x.key===n.dataset.purse);if(h)n.textContent=purseText(r,h,c)});const zone=box.querySelector('[data-pin-zone]');if(zone)zone.innerHTML=rankPins(r,xs)}
+function rankRefresh(box,r){const c=scene(r),xs=taken(r,c);box.querySelectorAll('[data-purse]').forEach(n=>{const h=xs.find(x=>x.key===n.dataset.purse);if(h)n.textContent=purseText(r,h,c)});const profile=box.querySelector('[data-rank-profile]');if(profile)profile.textContent=rankProfile(c.a,r);const zone=box.querySelector('[data-pin-zone]');if(zone)zone.innerHTML=rankPins(r,xs)}
 
 function rankTidy(a){
  const h=hostOf(a);a.dets=a.dets.filter(d=>d[0]==='A'?d==='A:'+h.k:d[0]==='D'?h.dy?.some(y=>'D:'+y.k===d):d[0]==='Y'?h.al?.some(y=>'Y:'+y===d):true)
@@ -733,4 +764,4 @@ const slotName=(id,key)=>{const q=key[0],k=key.slice(2);return q==='B'&&/^[1-9][
 const ranks={det:slotName,joins:rankJoins,warn:rankWarnings,meter:rankMeter,hint:rankHint,picker:rankPicker,slots:rankSlots,conf:rankConf,board:rankBoard,info:rankInfo,fields:rankFields,notes:rankNotes,
  place:rankPlace,text:rankText,set:rankSet,tidy:rankTidy,why:rankWhy,open:f=>!!f.host,run:rankRun,copy:copyRow,refresh:rankRefresh,whole:true,
  start:(a,u)=>{const h=hostsOf(u.f).find(h=>Object.hasOwn(h.u,u.k));if(h?.k)a.dets=['A:'+h.k]},card:u=>u.f+'/'+u.en,
- size:r=>[r.s,rankModels(r)+' 个模型',rankModels(r),[bodies(r)*units.get(r.u).buy.p]],gear:kitCost,describe:kitText,read:rankRead,fresh:rankFresh,count:rankCount,editor:kitEditor,cost:(a,r)=>bodies(r)*units.get(r.u).buy.p+kitCost(r,sceneIn(a,r))}
+ size:r=>[r.s,units.get(r.u).buy.feature||rankModels(r)+' 个模型',rankModels(r),[bodies(r)*units.get(r.u).buy.p]],gear:kitCost,describe:kitText,read:rankRead,fresh:rankFresh,count:rankCount,editor:kitEditor,cost:(a,r)=>bodies(r)*units.get(r.u).buy.p+kitCost(r,sceneIn(a,r))}

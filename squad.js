@@ -18,19 +18,20 @@ function extras(id){
  return [...G.rules.filter(r=>r.c===k.uni).map(r=>({n:r.n,en:r.en,t:r.t,g:k.uni})),...own(k.own).map(x=>({...x,g:k.own})),...(f.team.ploy?k.ploys.flatMap(h=>own(h).map(x=>({...x,g:h,ploy:true}))):[])]
 }
 const extrasOf=a=>a.dets.map(d=>detOf(a.fac,d)).filter(x=>x.pick==null)
-const teamChoices=f=>[...(f.team.pick?.t||[]).map((t,j)=>({...f.team.pick,t,q:String(j),team:true})),...(A.kit.steps||[]),...(f.team.steps||[])]
+const scouting=s=>s?Array.from({length:s.max},(_,i)=>({q:'scout-'+(i+1),scout:true,t:s.t+' · 第 '+(i+1)+' 项',i:s.i})):[]
+const teamChoices=f=>[...(f.team.pick?.t||[]).map((t,j)=>({...f.team.pick,t,q:String(j),team:true})),...(A.kit.steps||[]),...(f.team.steps||[]),...scouting(f.team.scout)]
 const choicesFor=p=>p.i.map(([n,en,t])=>({en:p.q+':'+en,n,t,pick:p.q,value:en}))
 const teamPicks=f=>teamChoices(f).flatMap(choicesFor)
 // Pregame choices belong to the Select Operatives step. An unfinished choice
 // is shown in the roster and text export without invalidating the composition.
-function pickedRules(a){
- return teamChoices(facs.get(a.fac)).filter(p=>(!p.need||hasOperative(a,p.need))&&(!p.item||a.dets.includes(p.item))).map(p=>{
+function pickedRules(a,empty=false){
+ return teamChoices(facs.get(a.fac)).filter(p=>(!p.scout||empty||a.dets.some(d=>d.startsWith(p.q+':')))&&(!p.need||hasOperative(a,p.need))&&(!p.item||a.dets.includes(p.item))).map(p=>{
   const opts=choicesFor(p),xs=opts.filter(x=>a.dets.includes(x.en))
   // Only default an unanswered choice. A conflicting saved pick remains
   // visible and editable until the player corrects it or removes the item.
   const rule=teamOf(a).kitForce
   const forced=rule?.q===p.q&&a.dets.includes(rule.item)?opts.find(y=>y.value===rule.value):null
-  const x=xs[0]||forced,before=!p.team||p.before,missing=before&&!x
+  const x=xs[0]||forced,before=!p.team||p.before,missing=before&&!x&&!p.scout
   return {...p,t:(missing?p.roll?'待记录 · ':'出战前待选 · ':'')+p.t,x,count:xs.length,opts,before,forced}
  })
 }
@@ -39,7 +40,72 @@ const hasOperative=(a,k)=>a.rows.some(r=>r.u===k)
 // equipment. The target stores an id so two identical agents are distinct.
 const omenTargets=(a,r)=>a.rows.filter(x=>x.id!==r.id&&units.get(x.u).f===a.fac)
 const omenOf=(a,r)=>omenTargets(a,r).find(x=>r.e==='ally:'+x.id)
+// Per-operative equipment. A card with a stronger weapon only takes priority
+// if that loadout was actually chosen. Do not apply the boost to similar names.
+function issuedWeapon(a,r){
+ const g=teamOf(a).grant
+ if(!g||!a.dets.includes(g.item)||!g.allow.includes(r.u))return ''
+ const specific=g.better?.[r.u],own=specific&&(!specific.loads.length||specific.loads.includes(r.s))
+ const [n,,atk,hit,dmg,traits]=own?specific.profile:g.profile,plus=g.attackBonus?.includes(r.u)
+ return [(own?'沿用原配':'装备增配')+' · '+n,'攻击 '+(+atk+(plus?1:0))+(plus?'（含 +1）':''),'命中 '+hit,'伤害 '+dmg,traits,own&&g.balance?'平衡':'',g.shared?'全队每场共 '+g.shared+' 次':''].filter(Boolean).join('　')
+}
+function astralTarget(a,r){
+ const s=teamOf(a).astral,opts=s?.targets[r.u]
+ if(!opts||!gears(r).some(l=>l.x[1]===s.boon))return null
+ const chosen=opts.length===1?opts[0]:opts.find(x=>r.e===x[1])
+ return {pending:!chosen,n:s.t+' · '+(chosen?chosen[0]+'，'+chosen[2]:'出战前待选灵能远程武器')}
+}
+// Deployment choices are per model and use the existing row choice field.
+// r.e is disjoint across these teams, the sorcerer boon and the assassin.
+const canDeploy=(d,r)=>d.options.length&&(!d.only||r.u===d.only)&&r.u!==d.leader&&!d.exclude?.includes(r.u)
+const deployName=(d,r)=>d.options.find(([k])=>r.e===k)?.[1]
+function deployment(a,r){
+ const d=teamOf(a).deploy
+ if(!d)return ''
+ if(d.mounted)return d.mounted.includes(r.u)?'预备队 · 首个交火阶段入场':'首组正常部署'
+ if(d.leader){
+  if(r.u===d.leader)return '军士 · 正常部署'
+  if(!a.rows.some(x=>canDeploy(d,x)&&deployName(d,x)))return '待指定一名军士随行者'
+  if(!r.e)return '预备队'
+ }
+ if(r.e)return canDeploy(d,r)&&deployName(d,r)?d.t+' · '+deployName(d,r):'部署选择不可用'
+ return ''
+}
+function deploymentPlan(a){
+ const d=teamOf(a).deploy
+ if(!d||d.only&&!hasOperative(a,d.only)&&!a.rows.some(r=>r.e))return null
+ const rows=a.rows.filter(r=>r.e&&canDeploy(d,r)&&deployName(d,r)),n=rows.length
+ const w=[],lines=[d.t+' · '+d.hint]
+ for(const r of a.rows)if(r.e&&(!canDeploy(d,r)||!deployName(d,r)))w.push(spot('open:'+r.id,units.get(r.u).n+'不能使用此部署选项。'))
+ const warnRow=(r,t)=>w.push(spot('open:'+r.id,d.t+' · '+t))
+ if(d.kind==='legion'){
+  if(!n)lines.push('出战前待选 · 指定一名随军士正常部署的特工。')
+  else if(n>1)warnRow(rows.at(-1),'军士随行者只能选 1 名，已选 '+n+' 名。')
+ }else if(d.kind==='burrow'||d.kind==='hide'){
+  const max=d.kind==='hide'?Math.ceil(a.rows.length/3):Math.max(0,a.rows.length-d.minimum),label=d.options[0][1]
+  lines.push(`当前可选${label} ${n} / ${max} 名。`)
+  if(n>max)warnRow(rows.at(-1),`${label}已选 ${n} 名，最多 ${max} 名。`)
+ }else if(d.kind==='drop'){
+  // Approved Ops: each group is a third (rounded up), the last takes the rest.
+  const total=slotsOf(a).reduce((n,s)=>n+s[0],0),third=Math.ceil(total/3)
+  let markers=0
+  const counts=d.options.map(([key,label],j)=>{
+   const chosen=rows.filter(r=>r.e===key),size=j?total-2*third:third
+   if(chosen.length===size)markers++
+   else if(chosen.length)warnRow(chosen.at(-1),`${label}须整组 ${size} 名，当前 ${chosen.length} 名。`)
+   return `${label} ${chosen.length} / ${size}`
+  })
+  lines.push([...counts,'空降标记 '+markers+' 个'].join('，')+'。')
+  const land=n-Math.floor((total-1)/2)
+  if(land>0)lines.push(`首个转折点结束前须至少有 ${land} 名空中特工落地。`)
+ }
+ return {w,lines}
+}
 function teamFields(a,r){
+ const {deploy:d,astral}=teamOf(a),targets=astral?.targets[r.u]
+ const select=(t,choices,placeholder)=>field(t,`<select data-set="e">${opt('',placeholder,r.e)}${r.e&&!choices.some(([k])=>r.e===k)?opt(r.e,'原选择不可用',r.e):''}${choices.map(([k,n])=>opt(k,n,r.e)).join('')}</select>`)
+ if(targets?.length>1)return select(astral.t+'（选此恩赐时生效）',targets.map(([n,k])=>[k,n]),'未指定')
+ if(d&&(canDeploy(d,r)||r.e))return select(d.t,canDeploy(d,r)?d.options:[],d.leader&&r.u!==d.leader?'未指定随行':'正常部署')
  if(teamOf(a).omen?.by!==r.u)return ''
  const lost=r.e&&r.e!=='enemy'&&!omenOf(a,r)
  return field('凶兆目标（可选）',`<select data-set="e">${opt('','不指定',r.e)}${lost?opt(r.e,'原目标已不可用',r.e):''}${opt('enemy','敌方特工（名称填入备注）',r.e)}${omenTargets(a,r).map(x=>opt('ally:'+x.id,'友方 · '+which(a,x),r.e)).join('')}</select>`)
@@ -54,6 +120,7 @@ function runeResult(a){
 }
 function teamInfo(a,r){
  const {pick,demote,warrant,omen,steps,stock,cloak,extraKit}=teamOf(a),info=[loadout(r),describe(r)]
+ info.push(issuedWeapon(a,r),astralTarget(a,r)?.n,deployment(a,r))
  if(extraKit?.by===r.u){
   const item=bonusItem(a,extraKit)
   info.push(extraKit.title+' · '+(item?'加选「'+item.n+'」':extraKit.hint))
@@ -88,7 +155,17 @@ function teamHint(a){
  if(extra)lines.push(units.get(extra.by).n+' · '+extra.title+'　'+extra.hint)
  if(stock&&hasOperative(a,stock.by)&&a.dets.includes(stock.item))lines.push(stock.note)
  if(kitForce&&a.dets.includes(kitForce.item))lines.push(kitForce.note)
- const selected=pickedRules(a)
+ const selected=pickedRules(a),scout=teamOf(a).scout
+ if(scout){
+  const plans=selected.filter(p=>p.scout&&p.x)
+  lines.push(scout.t+' · '+plans.length+' / '+scout.max+' 项。部署结束后依序结算，重新部署位置与绊发警报各限两次，其余各限一次。刺探仅用于 Approved Ops。')
+ }
+ const plan=deploymentPlan(a)
+ if(plan)lines.push(...plan.lines)
+ if(teamOf(a).astral)for(const r of a.rows){
+  const target=astralTarget(a,r)
+  if(target?.pending)lines.push(units.get(r.u).n+' · '+target.n+'。')
+ }
  for(const p of selected){
   if(p.before&&!p.x&&!p.roll)lines.push(p.t+'。')
   if(p.hint)lines.push(p.hint)
@@ -101,7 +178,8 @@ function teamHint(a){
  return lines.map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'
 }
 function teamNotes(a,r){
- const {stim,omen}=teamOf(a)
+ const {stim,omen,deploy}=teamOf(a),weapon=issuedWeapon(a,r)
+ if(weapon||deploy)return [weapon,deploy&&(!deploy.only||deploy.only===r.u)?deploy.hint:''].filter(Boolean).map(t=>`<p class="hint6">${esc(t)}</p>`).join('')
  if(omen?.by===r.u)return `<div class="ruletext note6"><b>凶兆</b>${text(omen.t)}</div>`
  if(!stim||r.u===stim.by)return ''
  return hasOperative(a,stim.by)?stim.items.map(([n,,t])=>`<p class="hint6"><b>${esc(n)}</b>　${esc(t)}</p>`).join(''):'<p class="hint6">选择战前兴奋剂需要带上叛徒收尸兵。</p>'
@@ -154,6 +232,13 @@ function teamWarnings(a){
   else if(!x){if(!before)at(`还没有选择${t}。`)}
   else if(!before&&own.slice(0,i).some(y=>!y.before&&y.x?.n===x.n))at(`${own.filter(y=>!y.before).map(y=>y.t).join('和')}都选了「${x.n}」，效果不叠加。`)
  })
+ const scout=teamOf(a).scout
+ if(scout)for(const [key,max] of Object.entries(scout.limits)){
+  const chosen=own.filter(p=>p.scout&&p.x?.value===key)
+  if(chosen.length>max)w.push(spot('conf:slot-'+chosen.at(-1).q,`${scout.t} · ${chosen[0].x.n}最多 ${max} 次，已选 ${chosen.length} 次。`))
+ }
+ const plan=deploymentPlan(a)
+ if(plan)w.push(...plan.w)
  const omen=teamOf(a).omen
  if(omen)for(const r of a.rows)if(r.u===omen.by&&r.e&&r.e!=='enemy'&&!omenOf(a,r))w.push(spot('open:'+r.id,'凶兆必须指定敌方特工或另一名仍在队中的友方特工。'))
  const stim=teamOf(a).stim
@@ -208,7 +293,7 @@ function teamBoard(a){
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]
 }
-const teamSlots=a=>pickedRules(a).map(({q,t,x,roll,opts,forced,count})=>{
+const teamSlots=a=>pickedRules(a,true).map(({q,t,x,roll,opts,forced,count})=>{
  const choices=forced?[...(count>1?[['','清除重复配置']]:[]),...(x===forced?[]:[[x.en,'原选择不符 · '+x.n]]),[forced.en,forced.n+'（限定）']]:[['',roll?'尚未掷骰':'不选择'],...opts.map(y=>[y.en,y.n])]
  return {q,t,now:x?.en||'',opts:choices}
 })

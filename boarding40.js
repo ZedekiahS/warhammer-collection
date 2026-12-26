@@ -64,8 +64,8 @@ function patrolChecks(a,quick=false){
   const u=units.get(r.u),ss=p.sizes[r.u]
   if(p.alias?.[r.u])on(r,u.n+' 对应征召表旧名 '+p.alias[r.u]+'，请与对手确认对应关系。')
   if(!ss){
-   const rejected=p.review?.find(x=>x.reject===r.u)
-   on(r,u.n+' 不在当前分队的征召表中。'+(rejected?.note||''))
+   const rejected=p.review?.find(x=>x.reject===r.u||x.condition?.keys?.includes(r.u))
+   on(r,u.n+' 不能加入当前分队。'+patrolCondition(rejected?.condition)+(rejected?.note||''))
    continue
   }
   if(!ss.includes(r.s))on(r,u.n+' 允许的起始人数为 '+patrolSizes(a,u).map(s=>s[2]).join(' 或 ')+'。')
@@ -194,24 +194,33 @@ function patrolChanges(c){
  const notes=[c.secure?.length?c.secure.join('、')+' 可视作战线单位执行「控制阵地」。':'',c.noSecure?.length?c.noSecure.join('、')+' 不能执行「控制阵地」。':'',c.soloEntry?.length?c.soloEntry.join('、')+' 部署时各自独占一个入口区。':'',c.play].filter(Boolean)
  return `<details class="bundle6"><summary>跳帮部署与能力调整</summary>${notes.map(s=>`<p>${esc(s)}</p>`).join('')}${c.lost?.length?`<p class="hint6">以下单位在本分队中失去相应能力或关键词。若新版单位卡已移除该项，无需重复处理。</p>${c.lost.map(([who,xs])=>`<div><b>${esc(who)}</b>　${esc(xs.join('、'))}</div>`).join('')}`:''}</details>`
 }
+function patrolCondition(c){
+ if(c?.kind==='strength')return '征召要求 '+c.need.join(' 或 ')+' 人，现行分表仅有 '+c.available.join('、')+' 人档。'
+ if(c?.kind==='excluded')return '分队排除关键词 '+c.keyword+'。'
+ if(c?.kind==='absent')return '本派系没有 '+c.need.join(' 或 ')+' 人的计分卡。'
+ return ''
+}
 function patrolReview(d){
  const checked=d.ba.review
  if(!checked?.length)return ''
  const f=G.fac.find(t=>t.dets?.includes(d)),route='patrol:'+f.id+'/'+f.dets.indexOf(d)
- const ready=checked.filter(x=>x.unit).length
+ const eligible=r=>!!(r.unit||r.proxy)
+ const ready=checked.filter(eligible).length
  const link=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${label} ↗</a>`
  const group=(yes,label,n)=>n?`<details class="bundle6 review40"><summary>${label} · ${n}</summary>
- ${yes?'<p class="hint6">按现行单位卡计分。选定人数后另建一份包含该单位的军表，现有军表会保留。</p>':''}
+ ${yes?'<p class="hint6">按现行卡计分。选择配置后另建军表，现有军表会保留。</p>':''}
  ${checked.map((r,i)=>{
-  if(!!r.unit!==yes)return ''
-  const u=units.get(r.unit||r.alternative)
-  const actions=u?r.options.map((o,j)=>{
-   const s=rosterSizes(u).find(t=>t[0]===o.s)
-   const label=o.copies?'改用 '+o.copies+' 支 '+s[2]+' 人队':'带 '+s[2]+' 人建军'
+  if(eligible(r)!==yes)return ''
+  const target=r.instead&&patrolDets(f).find(t=>t.en===r.instead)
+  const actions=(r.options||[]).map((o,j)=>{
+   const u=units.get(o.u||r.unit||r.alternative),s=rosterSizes(u).find(t=>t[0]===o.s)
+   const label=r.proxy?'按'+u.n+'建军 · '+s[2]+' 人':target?'另建'+target.n+' · '+s[2]+' 人':o.copies?'改用 '+o.copies+' 支 '+s[2]+' 人队':'带 '+s[2]+' 人建军'
    return act(route+'/'+i+'/'+j,label+' · '+s[3][0]*(o.copies||1)+' 分','plus')
-  }).join(''):''
-  return `<div class="match40"><b>${r.unit?`<a href="#u/${esc(r.unit)}">${esc(u.n)}</a> · ${r.shared?'共用名额':'可自动编入'}`:esc(r.title)}</b>
-  <div class="hint6" lang="en">${esc(r.old)}</div><p>${esc(r.note)}</p>
+  }).join('')
+  const summary=patrolCondition(r.condition)
+  const title=r.unit?`<a href="#u/${esc(r.unit)}">${esc(units.get(r.unit).n)}</a> · ${r.shared?'共用名额':'可自动编入'}`:esc(r.title)+(r.proxy?' · 模型替代':'')
+  return `<div class="match40"><b>${title}</b>
+  <div class="hint6" lang="en">${esc(r.old)}</div>${summary?`<div class="hint6">${esc(summary)}</div>`:''}<p>${esc(r.note)}</p>
   <div class="hint6">${link(r.points,'官方分表')}${r.source?'　'+link(r.source,'核对依据'):''}</div>
   ${actions?`<div class="tools6">${actions}</div>`:''}</div>`
  }).join('')}</details>`:''
@@ -264,15 +273,17 @@ function patrolInfo(a,r,full=false){
  return bits.filter(Boolean).join('　·　')
 }
 function startPatrol(a,v,fill){
- const [id,index,i,j]=v.split('/'),d=facs.get(id)?.dets?.[index]
+ const [id,index,i,j]=v.split('/'),f=facs.get(id),source=f?.dets?.[index]
+ const match=source?.ba?.review?.[i],option=match?.options?.[j]
+ if(i!=null&&!option)return
+ const d=match?.instead?patrolDets(f).find(t=>t.en===match.instead):source
  if(!fill&&!d?.ba)return
  let next=fill?a:{...blankArmy(armies.lists.length+1),size:A.patrol.k,fac:id,dets:[patrolKey(d)],name:d.n+' · 跳帮巡逻队'}
- if(fill||i!=null){
-  const match=d?.ba.review?.[i]
-  if(i!=null&&!match?.options?.[j])return
-  const picked=match&&(match.unit||match.alternative)
-  next=patrolDraft(next,match&&{u:picked,...match.options[j]})
+ if(fill||option){
+  const picked=option?.u||match?.unit||match?.alternative
+  next=patrolDraft(next,option&&{...option,u:picked})
   if(!next)return notice('当前分队未找到可自动完成的编组，请按征召表手动添加。')
+  if(match?.proxy)next.rows[0].note='替代模型 · '+match.old
   if(match)next.name=(d.n+' · '+units.get(picked).n+' '+(armies.lists.length+1)).slice(0,54)
   else if(a.rows.length)next.name=(patrolDet(a).n+' · 跳帮 '+(armies.lists.length+1)).slice(0,54)
  }

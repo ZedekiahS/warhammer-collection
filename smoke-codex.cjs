@@ -102,6 +102,26 @@ async function boardingPresets(page) {
   assert.deepEqual(result,[0,1,3,100,0,true,true])
 }
 
+// The old miniature has two playable stand-ins. Each uses its own existing unit key.
+async function boardingAlternatives(page) {
+  const result=await page.evaluate(()=>{
+    const f=facs.get('lamp'),rows=[
+      {proxy:true,title:'旧巡灯者',old:'Old Watch',options:[{u:'a1',s:'1'},{u:'a2',s:'5'}]},
+      {old:'Six Keepers',title:'旧编组',condition:{kind:'strength',need:[6],available:[5,10],keys:['a2']}},
+      {old:'Winged',title:'空中',condition:{kind:'excluded',keyword:'SKY'}},
+      {old:'Missing',title:'缺失',condition:{kind:'absent',need:[7]}}]
+    const d={en:'Test Watch',ba:{review:rows}}
+    f.dets.push(d)
+    try {
+      const box=document.createElement('div')
+      box.innerHTML=patrolReview(d)
+      const options=[...box.querySelectorAll('button')].map(b=>[b.dataset.run.split('/').slice(-2).join('/'),b.textContent.trim().split(' · ').pop()])
+      return [options,...['5、10 人档','SKY','7 人的计分卡'].map(s=>box.textContent.includes(s))]
+    } finally { f.dets.pop() }
+  })
+  assert.deepEqual(result,[[['0/0','40 分'],['0/1','60 分']],true,true,true])
+}
+
 // Passenger links belong to the army. An attached leader contributes its own seat cost.
 async function transport(browser,url) {
   const page=await browser.newPage({viewport:{width:1500,height:920}})
@@ -794,6 +814,7 @@ async function test() {
     await modelAssignments(page)
     await boarding(page)
     await boardingPresets(page)
+    await boardingAlternatives(page)
     await muster(page)
     await squad(page)
     await regiment(page)
