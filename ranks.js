@@ -709,7 +709,8 @@ function rankBoard(a){
  const lost=rows(-1)
  const tools=`<div class="tools6">${act('completeranks',a.rows.length?'保留已选并补齐':'自动建军','plus','solid6')}${act('ownedranks','仅用收藏补齐','box')}</div>
  <p class="hint6">${a.rows.length?'保留原表，在副本中补齐。':''}按当前军表和赛制补足主将、必选单位、分遣队和核心分数。保留已有装备和魔法物品。</p>
- <p class="hint6">仅用收藏时，按同卡、人数、装备和逐模型分配整支匹配，已有单位和分遣队也占用名额。角色职务、法术系和角色魔法物品按军表决定。</p>`
+ <label class="lord6"><input type="checkbox" id="regroupranks"> 允许按模型拆分、合并同卡收藏</label>
+ <p class="hint6">仅用收藏时默认整支匹配。拆并会保留统一装备、指挥组与逐模型装备。混编、另配驯兽员或无法确定指挥模型装备的单位按整支匹配。已有单位、盟军和分遣队共用库存。角色职务、法术系和角色魔法物品按军表决定。</p>`
  return [{id:'',t:h.n,place:1,tools,parts:[...A.cats.flatMap(part),...(lost.length?[{id:'?',t:'不在当前军表',bad:1,rows:lost}]:[])]}]
 }
 const optText=x=>x.i.n+(x.n>1?' ×'+x.n:'')
@@ -839,7 +840,7 @@ function copyRow(a,x,row){
 }
 function rankRun(k,v,a,row){
  if(k==='completeranks')return startRanks(a)
- if(k==='ownedranks')return startRanks(a,owned)
+ if(k==='ownedranks')return startRanks(a,owned,$('regroupranks')?.checked)
  if(k==='unkit'){const c=scene(row),xs=taken(row,c);for(const x of [...xs,...carried(row,c,xs)])if(x.lost)delete row.g[x.key];settle(row);fill(row,c)}
 }
 document.addEventListener('toggle',ev=>{const k=ev.target.dataset?.shelf;if(k)openShelves[ev.target.open?'add':'delete'](k)},true)

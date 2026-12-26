@@ -148,7 +148,7 @@ function transportPlan6(carriers,waiting,manifest,drop){
  visit(0)
  return budget<0?null:best
 }
-function transportWarnings6(){
+function transportWarnings6(shortage){
  if(!org.transport)return []
  const rows=transportRows6(),carriers=rows.filter(x=>x.bay),manifest=new Map(carriers.map(c=>[c,[]]))
  const t=chartIndex(force().dets[0]),route=org.transport.routes[t.en],drop=route==='drop'
@@ -182,6 +182,7 @@ function transportWarnings6(){
  const waiting=rows.filter(p=>!deploys(p)&&!p.r.ride)
  const result=drop?'部署时会被摧毁':'部署时会被移除'
  if(waiting.length&&!carriers.some(eligible)){
+  if(shortage)shortage.missing=waiting.length
   const names=[...new Set(waiting.map(p=>p.name))].join('、')
   warn(waiting[0],t.cn+' · '+names+'不是'+t.ride[1]+'，须搭乘'+(drop?'可进入预备队的运输载具':'飞行运输载具')+'，军中还没有，'+result)
   return out
@@ -191,6 +192,7 @@ function transportWarnings6(){
   if(waiting.length)warn(waiting[0],'自动分配未能核定全部乘员，请在「开局搭乘」中指派运输')
   return out
  }
+ if(shortage)shortage.missing=plan.missing.length
  for(const p of plan.missing){
   const reasons=[...new Set(options.map(c=>transportFit6(c,p)).filter(Boolean))]
   const detail=options.length&&options.every(c=>transportFit6(c,p))?reasons.join('、'):'没有足够整队登车的合法舱位'

@@ -18,7 +18,7 @@ function records(g){
 const act=(h,t,main='')=>`<a class="act6 ${main}" href="${esc(h)}">${esc(t)}</a>`
 function listRow(g,l){
  const [sum,max]=l.p||[]
- return `<a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}#army/${Number(l.i)}"><div>${esc(l.n)}<small>${[l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>`
+ return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}#army/${Number(l.i)}"><div>${esc(l.n)}<small>${[l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?act('#battles/'+g.k+'/'+l.i,'对战'):''}</div>`
 }
 function gameBlock(g){
  const top=`<section class="mygame" style="--accent:${g.accent}"><header class="strip g-${g.k}"><i class="mark"></i><h2>${esc(g.n)}</h2><div>${act(g.href+'#lists','写'+(g.word||'军表'))}${act(g.href+'#owned','收藏')}${act(g.href,'查资料')}</div></header>`
@@ -32,10 +32,120 @@ function draw(){
  const me=document.getElementById('me'),count=document.getElementById('mycount')
  // Unreadable records and collections without a summary have no number here, so a zero is left out.
  const sums=[[lists,'份军表'],[models,'个模型']].filter(([n])=>n)
+ if(count&&!sums.length)try{
+  const logs=read(archiveKey)
+  if(logs?.purchases?.length)sums.push([logs.purchases.length,'笔购买'])
+  if(logs?.battles?.length)sums.push([logs.battles.length,'场对战'])
+ }catch{count.textContent='记录无法读取';return}
  if(count)count.innerHTML=sums.map(([n,t])=>`<div><b>${num(n)}</b><small>${t}</small></div>`).join('')||`<small>${have.length?'已有记录':'还没有记录'}</small>`
- if(me)me.innerHTML=`<a href="index.html">‹ 首页</a><h1>我的</h1><p>${have.length?sums.map(([n,t])=>(t==='个模型'?'收藏 ':'')+num(n)+' '+t).join('　·　')||'已有记录':'还没有军表或收藏。选一个游戏开始。'}</p>${have.map(gameBlock).join('')}
+ if(!me)return
+ const [page,game,ref]=location.hash.slice(1).split('/')
+ const journals=page==='purchases'||page==='battles'||page==='backup'
+ const tabs=[['','军表与收藏'],['purchases','购买记录'],['battles','对战记录'],['backup','记录备份']]
+ me.innerHTML='<a href="index.html">‹ 兵种与规则</a><nav class="archive-nav" aria-label="我的档案">'+tabs.map(([k,t])=>`<a href="#${k}" ${(journals?page:'')===k?'aria-current="page"':''}>${t}</a>`).join('')+'</nav>'
+ if(journals)return journalPage(me,all,page,game,ref)
+ me.insertAdjacentHTML('beforeend',`<h1>我的</h1><p>${have.length?sums.map(([n,t])=>(t==='个模型'?'收藏 ':'')+num(n)+' '+t).join('　·　')||'已有记录':'还没有军表或收藏。选一个游戏开始。'}</p>${have.map(gameBlock).join('')}
  ${none.length?`<section class="mygame"><h2 class="gamesh">${have.length?'其他游戏':'开始记录'}</h2><div class="nones">${none.map(g=>`<div class="mynone strip g-${g.k}"><i class="mark"></i><h3>${esc(g.n)}</h3><div class="mytools">${act(g.href+'#lists','写军表')}${act(g.href+'#owned','收藏')}</div></div>`).join('')}</div></section>`:''}
- <p class="hint6">记录只保存在当前浏览器。请在各游戏的军表或收藏页导出备份。</p>`
+ <p class="hint6">记录只保存在当前浏览器。请在各游戏的军表或收藏页导出备份。购买与对战可在「记录备份」中单独导出。</p>`)
 }
 // Also when the browser returns to this page with its back button.
 window.addEventListener('pageshow',draw)
+
+window.addEventListener('hashchange',()=>{draw();window.scrollTo(0,0)})
+document.addEventListener('click',event=>{
+ const link=event.target.closest('#me .archive-nav a[aria-current]')
+ if(link&&link.hash===location.hash){event.preventDefault();draw();window.scrollTo(0,0)}
+})
+
+// One purchase can span multiple games. Keep the two journals together, separate from game saves.
+const archiveKey='warhammer.collection.journals.v1'
+function validArchive(data){
+ return data?.version===1&&Array.isArray(data.purchases)&&data.purchases.every(validPurchase)
+  &&new Set(data.purchases.map(p=>p.id)).size===data.purchases.length
+  &&Array.isArray(data.battles)&&data.battles.every(validBattle)
+}
+function journalPage(me,all,page,game,ref){
+ const status=document.createElement('p'),root=document.createElement('div')
+ status.className='warn6';status.setAttribute('role','alert')
+ me.append(status,root)
+ let saved,data
+ try{
+  saved=localStorage.getItem(archiveKey)
+  data=saved===null?{version:1,purchases:[],battles:[]}:JSON.parse(saved)
+  if(!validArchive(data))throw Error('invalid journal')
+ }catch{
+  status.textContent='无法读取购买或对战记录，未覆盖原数据。请检查浏览器的存储权限或备份。'
+  return
+ }
+ function save(next=data){
+  status.textContent=''
+  try{
+   if(localStorage.getItem(archiveKey)!==saved)status.textContent='另一个页面已更新记录，本次修改未保存。请刷新后重试。'
+   else if(!validArchive(next))status.textContent='记录格式有误，修改未保存。请核对输入。'
+   else{
+    const text=JSON.stringify(next)
+    localStorage.setItem(archiveKey,text)
+    saved=text
+    return true
+   }
+  }catch{status.textContent='保存失败，请检查浏览器的存储权限和可用空间。'}
+  status.scrollIntoView({block:'nearest'})
+  return false
+ }
+ if(page==='backup')return journalBackup(root,data,save)
+ const teams=[],stock=new Map(),old=[],isBattle=page==='battles'
+ for(const g of all){
+  if(g.none)continue
+  if(g.broken||g.old||(isBattle?g.rows.some(l=>l.text==null):!g.own.items)){
+   old.push(act(g.href+(isBattle?'#lists':'#owned'),g.n))
+   continue
+  }
+  for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,name:l.n,fac:l.f,text:l.text,points:l.p?l.p.join(' / ')+' 分':l.u})
+  // Count interchangeable models by card, so reorganising squads never creates another purchase.
+  for(const item of g.own.items||[]){
+   const key=g.k+'/'+item.card,existing=stock.get(key)
+   if(!existing)stock.set(key,{...item,game:g.k,key})
+   else{existing.models+=item.models;existing.detail+='；'+item.detail}
+  }
+ }
+ if(old.length)status.innerHTML='部分旧记录暂时无法关联。请打开对应游戏更新摘要，再回到这里。 '+old.join(' ')
+ let link={}
+ if(game&&ref!=null){
+  const picked=isBattle?teams.find(t=>t.game===game&&String(t.i)===ref):[...stock.values()].find(s=>s.game===game&&encodeURIComponent(s.card)===ref)
+  if(picked)link=isBattle?{game,i:picked.i}:{game,key:picked.key}
+  else status.textContent='这条记录暂时无法关联。请回到对应游戏确认军表或收藏已保存。'
+ }
+ if(game)history.replaceState(null,'','#'+page)
+ if(isBattle)showBattles(root,data.battles,()=>save(),teams,link)
+ else showPurchases(root,data.purchases,()=>save(),[...stock.values()],link)
+}
+
+function journalBackup(root,data,save){
+ const counts=d=>`${d.purchases.length} 笔购买、${d.battles.length} 场对战`
+ root.innerHTML=`<h1>记录备份</h1><p>${counts(data)}</p>
+ <p class="hint6">此处备份购买和对战，包括已关联的模型与军表快照。收藏、可编辑军表请到各游戏分别备份。照片不包含在内。</p>
+ <div class="tools6"><button class="act6 solid6" id="log-out">导出记录</button><button class="act6" id="log-in">导入记录</button><input hidden id="log-file" type="file" accept=".json,application/json"></div>
+ <div id="log-preview" role="status"></div>`
+ const file=root.querySelector('#log-file'),preview=root.querySelector('#log-preview')
+ root.querySelector('#log-out').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({app:archiveKey,...data},null,1)],{type:'application/json'}))
+  a.download='战锤档案馆-购买和对战-'+new Date().toISOString().slice(0,10)+'.json'
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6000)
+ }
+ root.querySelector('#log-in').onclick=()=>file.click()
+ file.onchange=async()=>{
+  const input=file.files[0];if(!input)return
+  preview.textContent='';file.value=''
+  try{
+   const item=JSON.parse(await input.text())
+   if(item?.app!==archiveKey||!validArchive(item))throw Error('invalid backup')
+   const next={version:1,purchases:item.purchases,battles:item.battles}
+   preview.innerHTML=`<p>备份「${esc(input.name)}」包含 ${counts(next)}。导入会替换本机的 ${counts(data)}，建议先导出当前记录。</p>
+    <div class="tools6"><button class="act6">确认替换记录</button><button class="act6">取消</button></div>`
+   const [ok,cancel]=preview.querySelectorAll('button')
+   cancel.onclick=()=>{preview.textContent=''}
+   ok.onclick=()=>{if(save(next)){draw();document.getElementById('log-preview').textContent='已导入 '+counts(next)}}
+  }catch{preview.textContent='未能读取购买和对战记录备份。原记录未更改。'}
+ }
+}

@@ -34,41 +34,132 @@ function rankOwnedGear(r,c){
  return g
 }
 const rankStockKey=r=>sameRow({...r,g:rankOwnedGear(r),note:''})
-function rankInventory(inventory){
- const byUnit=new Map(),amount=new Map()
+// A regiment shares its card and uniform kit. Count each command model
+// with all its own upgrades, or each soldier's complete set of weapon slots.
+// There is no command-to-model index in the data. Keep a row indivisible if
+// both kinds of individual assignment occur, or it has a separate handler pool.
+function rankPieces(r){
+ const u=units.get(r.u),b=u.buy,kit=kitOf(u),gear=rankOwnedGear(r),n=bodies(r)
+ if(b.a===b.z||has(u,'C')||b.feature||b.mixed||b.grouped||b.ratio?.min||b.pack?.key||!gear)return
+ const base={},posts=new Map(),slots=[]
+ for(const [key,v] of Object.entries(gear)){
+  const root=key.split(/[~/]/)[0],x=kit.get(root)
+  if(x.q==='c'){
+   if(!gear[root])return
+   if(!posts.has(root))posts.set(root,{})
+   posts.get(root)[key]=v
+  }else if(x.i.slot&&!x.i.holders&&key===root)slots.push({...x,n:v})
+  else if(key.includes('~')||x.i.st||x.i.extra||x.i.p&&!x.i.m)return
+  else base[key]=v
+ }
+ if(posts.size>n||posts.size&&slots.length||Object.keys(r.pins||{}).some(k=>!slots.some(x=>x.key===k)))return
+ const shape=JSON.stringify([u.k,Object.entries(base).sort()]),parts=new Map()
+ function add(g,count,role){
+  if(!count)return
+  const key=JSON.stringify([shape,Object.entries(g).sort()])
+  if(!parts.has(key))parts.set(key,{key,g,role,n:0})
+  parts.get(key).n+=count
+ }
+ const issued=new Map(),assignment=rankAssign(r,slots)
+ if(assignment.errors.length)return
+ for(const {x,ids} of assignment.parts)for(const id of ids){
+  if(!issued.has(id))issued.set(id,{})
+  issued.get(id)[x.key]=1
+ }
+ for(const [role,g] of posts)add(g,1,role)
+ for(const g of issued.values())add(g,1)
+ add({},n-posts.size-issued.size)
+ return {shape,base,parts:[...parts.values()]}
+}
+// Only a legal number of models may be fielded. The editor can also store
+// incomplete collections, so two undersized batches may form one regiment.
+function regroupRanks(a,u,group,left,parent,target){
+ const [lo,hi]=parent?detSize(parent,{u:u.k}):[u.buy.a,u.buy.z||999]
+ const parts=[...group.parts.values()].map(p=>({...p,n:left(p.key)})).filter(p=>p.n>0)
+ const plain=parts.find(p=>!Object.keys(p.g).length),posts=parts.filter(p=>p.role),weapons=parts.filter(p=>!p.role&&p!==plain)
+ const max=Math.min(999,hi,parts.reduce((n,p)=>n+p.n,0))
+ if(max<lo)return []
+ const make=n=>({u:u.k,s:String(n),g:{...group.base},note:''})
+ const sizes=new Set([lo,max])
+ // Sample around the available budget for large collections rather than
+ // building a full kit for all 999 possible sizes at every step.
+ if(max-lo<=32)for(let n=lo;n<=max;n++)sizes.add(n)
+ else{
+  const price=costOf(a,{...make(1),e:parent?.e||'',to:0})
+  if(price)for(const sum of [target,limitOf(a)-total(a)])if(sum)sizes.add(Math.floor(sum/price))
+  for(const n of [max-lo,Math.floor(max/2),Math.floor(max/3),plain?.n])if(n)sizes.add(n)
+ }
+ const result=[]
+ for(const n of sizes){
+  if(n<lo||n>max)continue
+  if(n<=plain?.n)result.push(make(n))
+  // A detachment cannot include a command group.
+  if(!parent&&posts.length){
+   const row=make(n),used=new Set()
+   for(const p of posts)if(!used.has(p.role)&&used.size<n){
+    used.add(p.role);Object.assign(row.g,p.g)
+   }
+   if(n-used.size<=(plain?.n||0))result.push(row)
+  }
+  if(weapons.length){
+   const row=make(n)
+   let count=0
+   for(const p of weapons){
+    const end=Math.min(n,count+p.n)
+    for(let i=count+1;i<=end;i++)for(const k of Object.keys(p.g)){
+     row.g[k]=(row.g[k]||0)+1
+     ;((row.pins??={})[k]??=[]).push(i)
+    }
+    count=end
+    if(count===n)break
+   }
+   if(n-count<=(plain?.n||0))result.push(row)
+  }
+ }
+ return result
+}
+function rankInventory(inventory,regroup=false){
+ const byUnit=new Map(),amount=new Map(),groups=new Map()
+ const demand=(r,model=regroup&&rankPieces(r))=>model?.parts||[{key:rankStockKey(r),n:1}]
  for(const o of inventory){
-  const key=rankStockKey(o)
+  const model=regroup&&rankPieces(o),parts=demand(o,model)
   if(!byUnit.has(o.u))byUnit.set(o.u,[])
-  byUnit.get(o.u).push({r:{...o,g:rankOwnedGear(o)},key})
-  amount.set(key,(amount.get(key)||0)+o.n)
+  byUnit.get(o.u).push({r:{...o,g:rankOwnedGear(o)},parts})
+  for(const {key,n} of parts)amount.set(key,(amount.get(key)||0)+o.n*n)
+  if(model){
+   if(!groups.has(o.u))groups.set(o.u,new Map())
+   const byKit=groups.get(o.u)
+   if(!byKit.has(model.shape))byKit.set(model.shape,{base:model.base,parts:new Map()})
+   for(const p of parts)byKit.get(model.shape).parts.set(p.key,p)
+  }
  }
  // Each trial spends only what is on its rows, including allies and
  // detachments. Discarding a trial releases its reservations automatically.
- function available(a,u){
+ function available(a,u,parent,target){
   const entries=byUnit.get(u.k)
   if(!entries)return []
   const spent=new Map()
-  for(const r of a.rows)if(r.u===u.k){
-   const k=rankStockKey(r)
-   spent.set(k,(spent.get(k)||0)+1)
-  }
+  for(const r of a.rows)if(r.u===u.k)for(const {key,n} of demand(r))spent.set(key,(spent.get(key)||0)+n)
+  const left=k=>amount.get(k)-(spent.get(k)||0)
   const result=[]
-  for(const {r,key} of entries){
-   const used=spent.get(key)||0
-   if(used<r.n)result.push(r)
-   spent.set(key,Math.max(0,used-r.n))
+  for(const {r,parts} of entries){
+   if(!regroup){
+    const key=parts[0].key,used=spent.get(key)||0
+    if(used<r.n)result.push(r)
+    spent.set(key,Math.max(0,used-r.n))
+   }else if((parent||bodies(r)>=u.buy.a&&(!u.buy.z||bodies(r)<=u.buy.z))&&parts.every(p=>left(p.key)>=p.n))result.push(r)
   }
+  for(const group of groups.get(u.k)?.values()||[])result.push(...regroupRanks(a,u,group,left,parent,target))
   return result
  }
  function missing(a){
   const count=new Map()
-  return a.rows.find(r=>{
-   const k=rankStockKey(r),n=(count.get(k)||0)+1
-   count.set(k,n)
-   return n>(amount.get(k)||0)
-  })
+  return a.rows.find(r=>demand(r).some(({key,n})=>{
+   count.set(key,(count.get(key)||0)+n)
+   return count.get(key)>(amount.get(key)||0)
+  }))
  }
- return {available,missing}
+ return {available,missing,regroup}
 }
 function draftSide(a,ally,stock){
  const y=ally&&allyOf(a),h=y?y.h:hostOf(a),dy=!y&&dynOf(a),m=y?allyMarch(a)||A.modes[0]:modeOf(a)
@@ -79,10 +170,10 @@ function draftSide(a,ally,stock){
  const cat=r=>y?alliedCategory(a,h,r):catOf(a,r),match=(q,i,r)=>r.e===e&&within(i,r.u)&&(q==='*'?cat(r)<4:cat(r)===q)
  return {e,f,h,dy,m,rules,pool,budget,match,stock}
 }
-function rankOffers(a,s,us){
+function rankOffers(a,s,us,parent,target){
  if(!s.stock)return us.map(u=>({u,price:startCost(a,u,s.e)}))
  const offers=[]
- for(const u of us)for(const r of s.stock.available(a,u)){
+ for(const u of us)for(const r of s.stock.available(a,u,parent,target)){
   const row={...r,e:s.e}
   row.g=rankOwnedGear(row,sceneIn(a,row))
   if(row.g)offers.push({u,row,price:costOf(a,row)})
@@ -112,7 +203,7 @@ function rankChildren(a,r,stock){
  const kids=attached(a,r),free=units.get(r.u).buy.free
  const choices=d.ks.map(k=>units.get(k)).sort((x,y)=>x.buy.p-y.buy.p)
  for(let n=kids.length;n<d.least;n++){
-  const offers=rankOffers(a,{stock,e:r.e},choices.filter(x=>!free||!kids.some(k=>k.u===x.k)))
+  const offers=rankOffers(a,{stock,e:r.e},choices.filter(x=>!free||!kids.some(k=>k.u===x.k)),r)
   const found=offers.find(({u,row})=>{
    const [min,max]=detSize(r,{u:u.k})
    return row?bodies(row)>=min&&bodies(row)<=max&&!Object.keys(row.g).some(k=>k.startsWith('c:')):min<=max
@@ -210,7 +301,7 @@ function addRegiment(a,needs,small,stock){
  const troops=needs.find(x=>!!x.ally===!!ally&&x.troops)?.troops||0
  const target=Math.min(left,Math.floor(left/(troops||1)),Math.max(80,Math.round(s.budget/8)))
  const choices=[]
- for(const {u,row,price:cost} of rankOffers(a,s,s.pool)){
+ for(const {u,row,price:cost} of rankOffers(a,s,s.pool,null,target)){
   const cat=h.u[u.k],{a:min,z,p,feature}=u.buy
   if(!cat||cat>3||feature||has(u,'C')||need?.cat!=null&&cat!==need.cat)continue
   if(troops&&(has(u,'S')&&(!ally||m.few)||has(u,'W')&&!m.few&&!ally))continue
@@ -267,9 +358,38 @@ function expandRanks(a,first){
   plan.forEach(([r],i)=>r.s=old[i])
  }
 }
-function draftRanks(original,inventory){
+// Leftover ordinary soldiers can join newly drafted units even when
+// there are too few left for a new unit. Never resize the user's rows.
+function growRegiments(a,stock,first,needs){
+ const need=needs.find(x=>x.ally)||needs[0],ally=need?.ally,y=ally&&allyOf(a)
+ if(need&&!need.points)return
+ let changed
+ for(const r of a.rows.slice(first)){
+  const u=units.get(r.u)
+  if(r.to||r.e!==(ally?'A':'')||!rankPieces(r)||has(u,'D'))continue
+  if(need&&(y?alliedCategory(a,y.h,r):catOf(a,r))!==need.cat)continue
+  for(let n=bodies(r)+1;n<=(u.buy.z||999);n++){
+   const next=[]
+   r.s=String(n)
+   if(stock.missing(a)||rankWarnings(a,next).length||!need&&next.length){
+    r.s=String(n-1);break
+   }
+   changed=next
+   if(need&&!next.some(x=>!!x.ally===!!ally&&x.cat===need.cat))return next
+  }
+ }
+ return changed
+}
+function draftRanks(original,inventory,regroup=false){
+ const result=rankPlan(original,inventory,regroup)
+ // Keeping complete regiments can be more efficient than splitting early.
+ if(!regroup||!inventory?.length||result.next&&total(result.next)===limitOf(original))return result
+ const whole=rankPlan(original,inventory,false)
+ return whole.next&&(!result.next||total(whole.next)>total(result.next))?whole:result
+}
+function rankPlan(original,inventory,regroup){
  const a=structuredClone(original),lim=limitOf(a),m=modeOf(a),hasAlly=a.rows.some(r=>r.e==='A')
- const stock=inventory&&rankInventory(inventory),missing=stock?.missing(a)
+ const stock=inventory&&rankInventory(inventory,regroup),missing=stock?.missing(a)
  if(inventory&&!inventory.length)return {issue:'请先把已有的角色和部队加入收藏。'}
  if(missing)return {issue:units.get(missing.u).n+' 的收藏不足或配置不符，请核对人数、装备与逐模型分配。'}
  if(total(a)>lim)return {issue:'现有军表已经超出分数上限。'}
@@ -286,12 +406,13 @@ function draftRanks(original,inventory){
   for(const small of [false,true]){
    const b=structuredClone(seed)
    let pending=needs
-   while(pending?.length)pending=addRegiment(b,pending,small,stock)
+   while(pending?.length)pending=addRegiment(b,pending,small,stock)||stock?.regroup&&growRegiments(b,stock,original.rows.length,pending)
    if(!pending){issue||=warnings(b)[0];continue}
    while(total(b)<lim){
     if(!addRegiment(b,[],false,stock))break
    }
    if(!stock)expandRanks(b,original.rows.length)
+   else if(stock.regroup)growRegiments(b,stock,original.rows.length,[])
    const shortage=stock?.missing(b)
    if(shortage){issue||=units.get(shortage.u).n+' 的收藏数量或配置不符。';continue}
    const bad=warnings(b)
@@ -301,8 +422,8 @@ function draftRanks(original,inventory){
  }
  return {issue:issue||'未找到符合军表和预算的主将或祭司组合。'}
 }
-function startRanks(a,inventory){
- const {next,issue}=draftRanks(a,inventory)
+function startRanks(a,inventory,regroup=false){
+ const {next,issue}=draftRanks(a,inventory,regroup)
  if(issue)return notice((inventory?'仅用收藏未能补齐，原表已保留。':'未补齐，原表已保留。')+issue)
  if(JSON.stringify(next)===JSON.stringify(a))return notice('未找到可追加的合法单位，原表已保留。')
  const copy=a.rows.length>0,added=next.rows.length-a.rows.length,left=limitOf(next)-total(next)

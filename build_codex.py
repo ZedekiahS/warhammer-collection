@@ -66,6 +66,7 @@ def look(key, data, folder):
 
 def page(data, label, accent, script=None, key="demo", folder=None):
     shell = read("codex.html").replace("GAME_LABEL", html.escape(label))
+    shell = shell.replace('<body>', f'<body data-journal="{key if key != "demo" else "tow"}">', 1)
     art, looks = look(key, data, folder)
     css = read("style.css") + "\n" + read("codex.css") + f"\n:root{{--accent:{accent}}}\n" + art + portraits(folder, key)
     shell = shell.replace('<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="codex.css">',
@@ -87,10 +88,15 @@ def shell(title, body, stats, art):
              for key, name, edition, accent in GAMES if key in stats]
     data = json.dumps(games, ensure_ascii=False).replace("<", "\\u003c")
     css = read("style.css") + "\n" + read("codex.css") + "\n" + art
+    scripts = ""
+    if 'id="me"' in body:
+        for name in ("purchases", "battlelog"):
+            css += "\n" + read(name + ".css")
+            scripts += "<script>" + read(name + ".js") + "</script>"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>{title}</title><link rel="icon" href="data:,"><style>{css}</style></head>
-<body><div class="portal">{body}</div><script>const GAMES={data}</script><script>{read('me.js')}</script></body></html>"""
+<body><div class="portal">{body}</div><script>const GAMES={data}</script><script>{read('me.js')}</script>{scripts}</body></html>"""
 
 
 def store(name):
@@ -116,6 +122,7 @@ def portal(stats, art):
         cards.append(f'<a class="game g-{key}" {style} href="{html.escape(info["href"])}"><div>{inner}</div></a>' if info
                      else f'<div class="game wait g-{key}" {style}><div>{inner}</div></div>')
     return shell("战锤档案馆", f"""<header class="mast"><h1>战锤档案馆</h1><a class="mycard" href="me.html"><h2>我的</h2><div id="mycount"></div></a></header>
+<nav class="archive-nav" aria-label="档案"><a aria-current="page" href="index.html">兵种与规则</a><a href="me.html">军表与收藏</a><a href="me.html#purchases">购买记录</a><a href="me.html#battles">对战记录</a></nav>
 <nav class="games" aria-label="游戏">{''.join(cards)}</nav>""", stats, art)
 
 

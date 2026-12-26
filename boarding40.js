@@ -149,8 +149,8 @@ function patrolSupport(a,available,locked){
  if(total(a)>limitOf(a)||patrolChecks(a,true,missing).length)return false
  if(!missing.length)return !patrolChecks(a).length
  for(const x of available){
-  if(!missing[0].includes(x.u.k)||x.pts+total(a)>limitOf(a))continue
-  addRow(a,{...fresh(x.u,a),s:x.s})
+  if(!missing[0].includes(x.u.k)||x.pts+total(a)>limitOf(a)||!available40(a,x))continue
+  addRow(a,x.r)
   if(patrolSupport(a,available,locked))return true
   a.rows.pop();a.next--
  }
@@ -158,12 +158,16 @@ function patrolSupport(a,available,locked){
 }
 // Try different first units, then fill under the same caps as manual lists.
 // The result is a starting roster, not a promise to maximise the points spent.
-function patrolDraft(a,required,keep=false){
+function patrolDraft(a,required,keep=false,stock){
  const p=patrolRules(a)
  if(!p)return null
  const picks=Object.keys(p.sizes).filter(k=>!p.alias?.[k]).flatMap(k=>{
   const u=units.get(k)
-  return patrolSizes(a,u).map(s=>({u,s:s[0],pts:s[3][0],hero:has(u,'C'),leg:u.leg}))
+  return patrolSizes(a,u).flatMap(([s,,,[price]])=>{
+   const items=stock?(stock.get(k)||[]).filter(x=>x.r.s===s):[{r:{...fresh(u,a),s}}]
+   return items.filter(x=>!stock||!plan40(x.r).issues.length&&!gearWarnings({rows:[x.r]}).length)
+    .map(x=>({u,s,r:x.r,pts:price+gearCost(x.r),hero:has(u,'C'),leg:u.leg,stock:stock&&x}))
+  })
  }).sort((x,y)=>Number(!!x.leg)-Number(!!y.leg)||y.pts-x.pts)
  const available=picks.filter(x=>!x.leg&&!patrolChiefConflict(p,x.u))
  const anchor=required&&available.find(x=>x.u.k===required.u&&x.s===required.s)
@@ -180,10 +184,10 @@ function patrolDraft(a,required,keep=false){
   for(let pass=0;pass<7;pass++){
    const n=next.rows.length
    for(const x of order){
-    if(next.rows.length>15||x.pts+total(next)>limitOf(a))continue
-    const r=addRow(next,{...fresh(x.u,next),s:x.s})
+    if(next.rows.length>15||x.pts+total(next)>limitOf(a)||!available40(next,x))continue
+    const r=addRow(next,x.r)
     patrolLeader(next,locked)
-    if(total(next)>limitOf(a)||patrolChecks(next,true).length||plan40(r).issues.length){
+    if(stock?patrolChecks(next).length:total(next)>limitOf(a)||patrolChecks(next,true).length||plan40(r).issues.length){
      next.rows.pop();next.next--
      patrolLeader(next,locked)
     }
@@ -195,6 +199,18 @@ function patrolDraft(a,required,keep=false){
   if(score===limitOf(a))break
  }
  return best
+}
+// Boarding uses its own size and deployment tables. Collection reservations
+// use the same physical models as the points builder, before any deployment
+// splits, including each supporting unit recruited during backtracking.
+function ownedPatrol(a,inventory,regroup=false){
+ const p=patrolRules(a)
+ if(!p)return {issue:'请先选择跳帮分队。'}
+ const stock=draftStock40(a,inventory.filter(r=>p.sizes[r.u]||a.rows.some(x=>x.u===r.u)),regroup)
+ if(stock.issue)return stock
+ const next=patrolDraft(a,null,true,stock.byUnit)
+ if(next)return {next}
+ return {issue:'收藏无法满足当前分队的人数档、前置单位或军阀要求，请核对配置和剩余分数。'}
 }
 function patrolMeter(a){
  const sum=total(a),max=limitOf(a),n=a.rows.filter(r=>r.e).length
@@ -291,8 +307,10 @@ function patrolPicker(a){
  const pick=field('跳帮分队',`<select data-army="patrol">${opt('','请选择一个分队',d?'1':'')}${ds.map(t=>opt(patrolKey(t),t.n+' · '+t.en,a.dets[0])).join('')}</select>`)
  if(!d)return spotted('det',pick)
  const p=d.ba,link='f/'+a.fac+'/det/'+facs.get(a.fac).dets.indexOf(d)
- return spotted('det',pick+`<div class="tools6">${a.rows.length?act('completepatrol','保留已选并补齐','plus','solid6'):''}${act('draft',a.rows.length?'另建自动军表':'自动建军','plus',a.rows.length?'':'solid6')}${jump(link,'分队规则','book')}</div>
- <p class="hint6">${a.rows.length?'补齐会保留已选配置与指定军阀，优先补足前置单位。另建会从空表开始。两者都会保留原表。':'自动指定军阀。'}新增单位使用初始装备，跳过传奇单位，总分不超过 500 分。</p>`+patrolLandingPicker(a)+patrolTable(d,a))
+ return spotted('det',pick+`<div class="tools6">${a.rows.length?act('completepatrol','保留已选并补齐','plus','solid6'):''}${act('draft',a.rows.length?'另建自动军表':'自动建军','plus',a.rows.length?'':'solid6')}${act('ownedpatrol','仅用收藏补齐','box')}${jump(link,'分队规则','book')}</div>
+ <label class="lord6"><input type="checkbox" id="regroupPatrol"> 允许按模型拆分、合并同卡收藏</label>
+ <p class="hint6">仅用收藏时按征召表核对起始人数、模型类型和实有装备。已选单位优先占用库存，部署分组不重复计数。</p>
+ <p class="hint6">${a.rows.length?'补齐会保留已选配置与指定军阀，优先补足前置单位。另建会从空表开始。两者都会保留原表。':'自动指定军阀。'}普通补齐使用初始装备。自动新增时跳过传奇单位，总分不超过 500 分。</p>`+patrolLandingPicker(a)+patrolTable(d,a))
 }
 function patrolChanges(c){
  if(!c||!Object.keys(c).length)return ''
@@ -429,7 +447,7 @@ function patrolInfo(a,r,full=false){
  }
  return bits.filter(Boolean).join('　·　')
 }
-function startPatrol(a,v,fill,keep=false){
+function startPatrol(a,v,fill,keep=false,inventory,regroup){
  const [id,index,i,j]=v.split('/'),f=facs.get(id),source=f?.dets?.[index]
  const match=source?.ba?.review?.[i],option=match?.options?.[j]
  if(i!=null&&!option)return
@@ -438,12 +456,16 @@ function startPatrol(a,v,fill,keep=false){
  let next=fill?a:{...blankArmy(armies.lists.length+1),size:A.patrol.k,fac:id,dets:[patrolKey(d)],name:d.n+' · 跳帮巡逻队'}
  if(fill||option){
   const picked=option?.u||match?.unit||match?.alternative
-  next=patrolDraft(next,option&&{...option,u:picked},keep)
+  if(inventory){
+   const result=ownedPatrol(a,inventory,regroup)
+   if(result.issue)return notice('仅用收藏未能补齐，原表已保留。'+result.issue)
+   next=result.next
+  }else next=patrolDraft(next,option&&{...option,u:picked},keep)
   if(keep&&!next)return notice('保留当前选择时无法补齐。请检查军表提示、军阀人选和前置单位所需分数。')
   if(!next)return notice('当前分队未找到可自动完成的编组，请按征召表手动添加。')
   if(keep&&next.rows.length===a.rows.length&&a.rows.some(r=>r.w))return notice('未找到可追加的合法单位，已保留原军表。')
   if(match?.proxy)next.rows[0].note='替代模型 · '+match.old
-  if(keep)next.name=a.name.slice(0,40)+' · 补齐 '+(armies.lists.length+1)
+  if(keep&&a.rows.length)next.name=a.name.slice(0,40)+(inventory?' · 收藏补齐 ':' · 补齐 ')+(armies.lists.length+1)
   else if(match)next.name=(d.n+' · '+units.get(picked).n+' '+(armies.lists.length+1)).slice(0,54)
   else if(a.rows.length)next.name=(patrolDet(a).n+' · 跳帮 '+(armies.lists.length+1)).slice(0,54)
  }
@@ -451,4 +473,5 @@ function startPatrol(a,v,fill,keep=false){
  else armies.active=armies.lists.push(next)-1
  openRow=0;freshOffer();save()
  if(page==='army')redraw();else go('army')
+ if(inventory&&!unsaved)notice('已用收藏补齐至 '+num(total(next))+' 分，收藏数量不变。')
 }

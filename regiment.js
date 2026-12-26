@@ -565,18 +565,114 @@ function mandatoryHalf(a){
   if(first&&first.p>limitOf(a)/2)return '「'+h.n+'」必选的'+first.u.n+'为 '+first.p+' 分，超过总分的一半（'+limitOf(a)/2+' 分）。满足单单位上限至少需 '+(first.p*2)+' 分。'
  }
 }
-// Reserve entire collected units, including a preselected Regiment of
-// Renown. Notes can change in the list. Regiment, enhancements and
-// deployment are list decisions and do not identify a physical model.
-function hostStock(a,inventory){
- const stock=new Map(),key=r=>sameRow({...r,note:''})
+// Model numbers are local to a unit. A command assignment and loadout on
+// the same miniature travel together, including defaults not stored in g.
+function hostFigures(r){
+ const {fields,issues}=hostKit(r)
+ if(issues.length)return
+ const figures=Array.from({length:models(r)},()=>({weapon:0,roles:''})),counts=new Map()
+ for(const {key,v} of fields)if(v){
+  if(key[0]==='w')figures[+key.slice(1)-1].weapon=v
+  else if(commandName[key[0]])figures[v-1].roles+=key[0]
+ }
+ for(const f of figures){
+  const key=f.roles+'/'+f.weapon
+  counts.set(key,(counts.get(key)||0)+1)
+ }
+ return counts
+}
+const hostEnough=(left,need)=>need&&[...need].every(([id,n])=>(left.get(id)||0)>=n)
+function hostSpend(left,need){
+ if(!hostEnough(left,need))return false
+ for(const [id,n] of need)left.set(id,left.get(id)-n)
+ return true
+}
+function regroupHost(a,u,rows){
+ const left=new Map(),uses=new Map(),choices=[],first=a.rows.length
+ for(const r of rows){
+  const counts=hostFigures(r)
+  if(!counts)continue
+  uses.set(sameRow(r),counts)
+  for(const [id,n] of counts)left.set(id,(left.get(id)||0)+n*r.n)
+ }
+ for(const r of a.rows)if(r.u===u.k&&!hostSpend(left,hostFigures(r)))
+  return {issue:u.n+' 的模型数量、指挥身份或随身装备与原表不符，不能拆并。'}
+ const seen=new Set()
+ function offer(r,need){
+  if(!hostEnough(left,need))return
+  const id=JSON.stringify([r.s,[...need].sort()])
+  if(seen.has(id))return
+  seen.add(id)
+  uses.set(sameRow(r),need)
+  choices.push({r,need,left,uses,first})
+ }
+ for(const r of rows)offer(r,uses.get(sameRow(r)))
+ const available=[...left].filter(([,n])=>n).sort((x,y)=>x[1]-y[1])
+ const total=available.reduce((n,x)=>n+x[1],0)
+ for(const [s,,size] of u.buy.s){
+  if(total<size)continue
+  const row={u:u.k,s,note:'',g:{}},fields=hostKit(row).fields
+  // Search counts of distinct model profiles, never permutations of identical
+  // models. Try a balanced share of specialists first to leave a usable rest.
+  const counts=new Map(),start=choices.length
+  let budget=3000
+  function fill(i,remaining){
+   if(--budget<0||choices.length-start>=24)return
+   if(!remaining){
+    const g={},slots={}
+    let pos=0
+    for(const [id,n] of counts){
+     const [roles,weapon]=id.split('/')
+     for(let j=0;j<n;j++){
+      pos++;g['w'+pos]=+weapon
+      for(const role of roles){const k=slots[role]||0;g[role+k]=pos;slots[role]=k+1}
+     }
+    }
+    const r={...row,g:{}}
+    for(const {key,n} of fields){
+     const v=g[key]||0
+     if(v!==n)r.g[key]=v
+    }
+    // Re-read through the editor. A unit with only one champion slot cannot
+    // silently turn the other champion into an ordinary model.
+    const actual=hostFigures(r)
+    if(actual?.size===counts.size&&[...counts].every(([key,n])=>actual.get(key)===n))offer(r,actual)
+    return
+   }
+   if(i===available.length)return
+   const [key,have]=available[i],max=Math.min(remaining,have)
+   const min=Math.max(0,remaining-available.slice(i+1).reduce((n,x)=>n+x[1],0))
+   const target=have*size/total
+   const amounts=[]
+   for(let n=max;n>=min;n--)amounts.push(n)
+   for(const n of amounts.sort((x,y)=>Math.abs(x-target)-Math.abs(y-target))){
+    if(n)counts.set(key,n)
+    fill(i+1,remaining-n)
+    counts.delete(key)
+   }
+  }
+  fill(0,size)
+ }
+ return {choices}
+}
+// Reserve the existing rows and any chosen Regiment of Renown before
+// drafting. Notes, enhancements and deployment are not model properties.
+function hostStock(a,inventory,regroup=false){
+ const stock=new Map(),byCard=new Map(),key=r=>sameRow({...r,note:''})
  for(const r of inventory){
+  const u=units.get(r.u)
+  if(regroup&&u.buy.s.length>1&&!u.kit?.pledge){
+   if(!byCard.has(r.u))byCard.set(r.u,[])
+   byCard.get(r.u).push(r)
+   continue
+  }
   const k=sameRow(r),x=stock.get(k)
   if(x)x.n+=r.n
   else stock.set(k,{key:k,r,n:r.n,first:a.rows.length})
  }
  const rest=[]
  for(const r of a.rows){
+  if(byCard.has(r.u))continue
   const x=stock.get(sameRow(r))
   if(x?.n)x.n--
   else rest.push(r)
@@ -587,12 +683,17 @@ function hostStock(a,inventory){
   if(!x)return {issue:units.get(r.u).n+' 的收藏数量或配置不足，请核对人数、装备和指挥分配。'}
   x.n--
  }
+ for(const [id,rows] of byCard){
+  const {choices,issue}=regroupHost(a,units.get(id),rows)
+  if(issue)return {issue}
+  entries.push(...choices)
+ }
  const regiment=renown(a)
  if(regiment){
   const part=([k,n])=>{
    // Some entries count a multi-model warscroll as one unit.
    const sizes=units.get(k).buy.s,size=sizes.find(s=>s[2]===n)||(n===1&&sizes[0])
-   return entries.find(x=>x.n&&x.r.u===k&&x.r.s===size?.[0]&&!hostKit(x.r).issues.length)
+   return entries.find(x=>x.r.u===k&&x.r.s===size?.[0]&&(x.need?hostEnough(x.left,x.need):x.n&&!hostKit(x.r).issues.length))
   }
   if(!renownUnits(a).length&&parts(regiment).length){
    const option=regiment.u.filter(part).sort((x,y)=>x[3]-y[3])[0]
@@ -602,14 +703,20 @@ function hostStock(a,inventory){
   for(const unit of renownUnits(a)){
    const x=part(unit)
    if(!x)return {issue:'收藏中缺少「'+regiment.n+'」需要的'+unit[2]+'。'}
-   x.n--
+   if(x.need)hostSpend(x.left,x.need)
+   else x.n--
   }
  }
- return {entries:entries.filter(x=>x.n)}
+ return {entries:entries.filter(x=>x.need?hostEnough(x.left,x.need):x.n)}
 }
 function hostAvailable(a,x){
  if(!x.stock)return true
  const {first,key,n}=x.stock
+ if(x.stock.need){
+  const {need,left,uses}=x.stock,rest=new Map(left)
+  for(let i=first;i<a.rows.length;i++)if(a.rows[i].u===x.u.k&&!hostSpend(rest,uses.get(sameRow(a.rows[i]))))return false
+  return hostEnough(rest,need)
+ }
  let used=0
  for(let i=first;i<a.rows.length;i++)if(a.rows[i].u===x.u.k&&sameRow(a.rows[i])===key&&++used>=n)return false
  return true
@@ -711,11 +818,11 @@ function hostFill(base,pool,target){
  }
  return a
 }
-function draftHost(source,inventory){
+function draftHost(source,inventory,regroup=false){
  if(!hostOf(source))return {issue:'请先选择可建军的派系。'}
  const constraint=mandatoryHalf(source)
  if(constraint)return {issue:constraint}
- const a=structuredClone(source),stock=inventory&&hostStock(a,inventory)
+ const a=structuredClone(source),stock=inventory&&hostStock(a,inventory,regroup)
  if(stock?.issue)return stock
  const pool=hostPool(a,stock?.entries),issue=hostBase(a,pool,!!stock)||warnings(a)[0]
  if(issue)return {issue}
@@ -730,7 +837,7 @@ function draftHost(source,inventory){
 function hostRun(action,v,a){
  const only=action==='ownedhost'
  if(action!=='completehost'&&!only)return
- const {next,issue}=draftHost(a,only?owned:undefined)
+ const {next,issue}=draftHost(a,only?owned:undefined,only&&$('regrouphost')?.checked)
  if(issue)return notice((only?'仅用收藏未能补齐，原表已保留。':'未能补齐，原表已保留。')+issue)
  if(JSON.stringify(next)===JSON.stringify(a))return notice('未找到可追加的合法单位，原表已保留。')
  const added=next.rows.length-a.rows.length,copy=a.rows.length>0
@@ -766,7 +873,8 @@ function hostBoard(a){
  blocks[0].tools=`<div class="tools6">${act('completehost',a.rows.length?'保留已选并补齐':'自动建军','plus','solid6')}${act('ownedhost','仅用收藏补齐','box')}</div>
  ${barrier?'<p class="warn6">'+esc(barrier)+'</p>':''}
  <p class="hint6">${a.rows.length?'保留原表，在副本中补齐。':''}按分数上限和军队类型补足阵型、将军、必选单位与军团成员。${hostLegends(a)?'本派系将使用传奇单位。':''}</p>
- <p class="hint6">仅用收藏时，按人数、装备和指挥分配匹配整支单位，先预留已选单位及著名兵团。普通补齐使用初始装备。</p>`
+ <label class="lord6"><input type="checkbox" id="regrouphost"> 允许按模型拆分、合并同卡收藏</label>
+ <p class="hint6">仅用收藏时，先预留已选单位及著名兵团。默认整支匹配。勾选拆并后，按战卷允许的人数重新编组，保留每个模型的武器和指挥身份。两名冠军不能合入只允许一名冠军的单位。<a href="#owned">查看收藏</a></p>`
  return blocks
 }
 const rowPlace=(a,r)=>{const u=units.get(r.u);return terrain(u)?'':auxRows(a).includes(r)?'辅助单位'+(auxCost(a,r)?`（加收 ${auxCost(a,r)} 分）`:''):r.w?'将军':''}

@@ -81,7 +81,7 @@ function regroupStock40(a,u,rows){
  const whole=choices.length
  // Choose counts of identical models, not permutations. Rebuild explicit
  // pins, then let the regular loadout solver verify the new squad as a whole.
- for(const [s] of u.buy.s)for(const [mix] of mixes40({u:u.k,s}).entries()){
+ for(const [s] of patrol(a)?patrolSizes(a,u):u.buy.s)for(const [mix] of mixes40({u:u.k,s}).entries()){
   const row={u:u.k,s,note:'',g:{},...mix&&{mix}},bodies=bodies40(row)
   if(!bodies.length||bodies.length!==models(row))continue
   const groups=new Map()
@@ -141,7 +141,7 @@ function draftStock40(a,inventory,regroup){
  const stock=new Map(),split=new Map()
  for(const r of inventory){
   const u=units.get(r.u)
-  if(regroup&&u.load&&u.buy.s.length>1){
+  if(regroup&&u.load&&(u.buy.s.length>1||patrol(a)&&u.boardingSizes?.length)){
    if(!split.has(r.u))split.set(r.u,[])
    split.get(r.u).push(r)
    continue

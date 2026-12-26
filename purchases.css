@@ -1,0 +1,82 @@
+/* Scoped to the purchase ledger in the personal page. */
+#purchases{min-width:0;overflow-wrap:anywhere;scroll-margin-top:16px}
+#purchases :is(.buy-head,.buy-tools,.buy-actions,.buy-save,.buy-pair,.buy-selected label){display:flex;align-items:center;gap:10px}
+#purchases .buy-head{justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+#purchases .buy-head h2{display:flex;align-items:center;gap:.6em;font-size:clamp(21px,2vw,27px);letter-spacing:.04em}
+#purchases .buy-head h2:before{content:'';width:10px;height:10px;transform:rotate(45deg);border:1px solid var(--brass);background:var(--gold);box-shadow:inset 0 0 0 3px var(--bg);margin-left:3px}
+#purchases .buy-status:not(:empty){margin:-4px 0 12px;color:var(--gold)}
+#purchases :is(input,select,textarea){width:100%;min-width:0;min-height:42px;border:1px solid var(--hair);border-radius:3px;background:var(--bg);padding:8px 11px;font:14px/1.5 var(--sans);color:var(--fg)}
+#purchases textarea{display:block;resize:vertical}
+#purchases input::placeholder{color:var(--muted)}
+#purchases :is(input,textarea,select):focus-visible{outline:1px solid var(--gold);outline-offset:0}
+#purchases .buy-tools{margin-bottom:14px}
+#purchases .buy-tools select{flex:0 1 190px}
+#purchases .buy-stats{display:flex;align-items:stretch;flex-wrap:wrap;gap:10px 0;border-block:1px solid var(--brass);background:linear-gradient(100deg,var(--soft),var(--panel) 70%);margin-bottom:12px;padding:15px 0}
+#purchases .buy-stats>div{padding:0 clamp(12px,2vw,26px);border-right:1px solid var(--hair)}
+#purchases .buy-stats>div:last-child{border:0}
+#purchases .buy-stats strong{font:600 clamp(18px,1.7vw,23px)/1.3 var(--serif);font-variant-numeric:tabular-nums;display:block;color:var(--gold)}
+#purchases :is(.buy-stats span,small,.buy-link p,.buy-go,.buy-item p,.buy-empty p){font-size:13px;color:var(--muted)}
+#purchases .buy-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px 22px;align-items:center;border:1px solid var(--line);border-radius:3px;padding:15px 19px;background:var(--panel);margin:10px 0}
+#purchases .buy-row:hover{border-color:var(--hair)}
+#purchases .buy-row h3{font-size:18px;margin:5px 0;line-height:1.5}
+#purchases h3 span{display:inline-block;font:14px/1.5 var(--sans);color:var(--muted);margin-left:5px}
+#purchases .buy-item .buy-note{white-space:pre-wrap;color:var(--word)}
+#purchases .buy-cost{font:600 18px/1.3 var(--serif);font-variant-numeric:tabular-nums;color:var(--gold)}
+#purchases .buy-actions{flex-wrap:wrap;justify-content:flex-end;gap:7px}
+#purchases .buy-row .act6{font-size:13px;min-height:35px;padding:6px 12px}
+#purchases [data-buy=delete]{color:var(--muted)}
+#purchases [data-buy=delete]:hover,#purchases .buy-delete{color:#ec9986;border-color:#904d40}
+:root.day #purchases .buy-delete{color:#962b20}
+#purchases details{grid-column:1/-1;margin:0;border-top:1px solid var(--line)}
+#purchases summary{padding:10px 0 0;font-size:13px;cursor:pointer;color:var(--gold)}
+#purchases ul{list-style:none;padding:0;margin:0}
+#purchases li{display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap;padding:11px 0}
+#purchases li+li{border-top:1px solid var(--line)}
+#purchases li>div{flex:1 1 180px;min-width:0}
+#purchases li b{font-size:14px;color:var(--word)}
+#purchases li small{display:block}
+#purchases li>span,#purchases .buy-selected label{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+#purchases .buy-empty{border:1px dashed var(--hair);padding:clamp(24px,6vw,60px) 20px;text-align:center}
+#purchases .buy-empty h3{margin-bottom:10px}
+#purchases .buy-grid,#purchases .buy-link{border:1px solid var(--line);background:var(--panel);border-radius:3px;padding:clamp(14px,1.7vw,23px)}
+#purchases .buy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px}
+#purchases .buy-grid label{display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--word);font-size:14px}
+#purchases .buy-wide{grid-column:span 2}
+#purchases .buy-full{grid-column:1/-1}
+#purchases .buy-pair{gap:6px}
+#purchases .buy-pair select{width:87px;flex:none}
+#purchases .buy-link{margin-top:12px}
+#purchases .buy-link h3{margin:0 0 4px}
+#purchases .buy-selected:not(:empty){margin:12px 0;padding:0 14px;border-inline-start:2px solid var(--brass);background:var(--soft)}
+#purchases .buy-selected li input{width:96px}
+#purchases .buy-link .buy-tools{margin:16px 0 2px}
+#purchases .buy-results{max-height:270px;overflow:auto;padding:3px}
+#purchases .buy-results p{padding:10px 0}
+#purchases .buy-go{border-top:1px solid var(--hair);padding-top:11px;line-height:2}
+#purchases .buy-go a{display:inline-block;color:var(--gold)}
+#purchases .buy-save{position:sticky;bottom:0;z-index:2;justify-content:flex-end;flex-wrap:wrap;margin-top:14px;border-top:1px solid var(--hair);background:var(--bg);padding:11px 12px}
+#purchases form :is(input,select,textarea,button){scroll-margin-bottom:75px}
+#purchases .buy-save span{margin:0 auto 0 0}
+#purchases dialog{border:1px solid var(--brass);border-radius:4px;background:var(--panel);color:var(--fg);width:min(400px,92vw);padding:22px}
+#purchases dialog::backdrop{background:#0009}
+#purchases dialog p{margin:13px 0 19px}
+@media(max-width:800px){
+ #purchases .buy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #purchases .buy-row{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+ #purchases .buy-item{grid-column:1/-1}
+ #purchases .buy-row .act6{min-height:40px}
+}
+@media(max-width:560px){
+ #purchases .buy-grid{display:flex;flex-direction:column;gap:10px}
+ #purchases .buy-row{padding:13px}
+ #purchases .buy-tools{flex-direction:column;gap:6px}
+ #purchases .buy-tools select{flex:auto}
+ #purchases li>div{flex-basis:100%}
+ #purchases .buy-selected{padding-inline:10px}
+ #purchases .buy-selected label{gap:6px;flex-wrap:wrap}
+ #purchases .buy-selected li input{width:74px;padding:7px}
+ #purchases .buy-selected li{gap:8px;justify-content:space-between}
+ #purchases .buy-actions .act6{min-height:40px}
+ #purchases :is(input,select,textarea){font-size:16px}
+ #purchases .buy-save span:not(:empty){flex-basis:100%}
+}

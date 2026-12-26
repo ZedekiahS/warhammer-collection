@@ -8,6 +8,13 @@
 //          place:1 units can be added here; flat:1 the list shows the rows without the names of the parts; head:1 a heading even when it is the only block; add: text of a button in place of an empty block
 //  parts   {id, t, lim, sum, bad, note, to, rows, units}; lim is what is taken of what is allowed, `to` overrides the block's id as the place
 //  units   {k, n, sub, pts, have, max, view, img, star, own, hay()}
+// The personal page is included only in a portal build. Pass references, never private notes, in links.
+function journalLink(section,label,ref){
+ const game=document.body.dataset.journal
+ if(!game)return ''
+ const target=ref==null?'':('/'+encodeURIComponent(game)+'/'+encodeURIComponent(ref))
+ return `<a class="act6" href="me.html#${section}${target}">${esc(label)}</a>`
+}
 const wide=matchMedia('(min-width:1200px)')
 const offer={q:'',star:false,own:false,to:'',only:'',fold:new Map()}
 let issuesOpen=false,waiting=null,peeking=false

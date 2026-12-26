@@ -1,0 +1,196 @@
+// Amounts are stored in hundredths of the selected currency. A blank amount
+// is distinct from a free item. Each linked card is a purchase-time snapshot.
+function validPurchase(b){
+ const text=(s,max)=>typeof s==='string'&&s.length<=max
+ const name=s=>typeof s==='string'&&!!s.trim()
+ const game=k=>GAMES.some(g=>g.k===k)
+ const quantity=n=>Number.isSafeInteger(n)&&n>0&&n<=999999999
+ if(!b||!text(b.id,100)||!name(b.id)||!text(b.name,140)||!name(b.name)||!(b.game===''||game(b.game)))return false
+ if(!quantity(b.qty)||!['盒','件'].includes(b.unit)||!text(b.channel,100)||!text(b.note,1000))return false
+ if(!text(b.currency,3)||!/^[A-Z]{3}$/.test(b.currency)||!(b.cents===null||Number.isSafeInteger(b.cents)&&b.cents>=0&&b.cents<=999999999999))return false
+ if(!text(b.date,10))return false
+ if(b.date){
+  const d=new Date(b.date+'T00:00:00Z')
+  if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==b.date||b.date.startsWith('0000'))return false
+ }
+ if(!Array.isArray(b.links))return false
+ const seen=new Set()
+ for(const x of b.links){
+  if(!x||!game(x.game)||!name(x.key)||seen.has(x.key)||!name(x.name)||typeof x.fac!=='string'||typeof x.detail!=='string'||!quantity(x.models))return false
+  seen.add(x.key)
+ }
+ return true
+}
+
+function showPurchases(root,logs,save,stock,link={}){
+ root.id='purchases'
+ const gameName=k=>GAMES.find(g=>g.k===k)?.n||'通用'
+ const byKey=new Map(stock.map(x=>[x.key,x]))
+ const button=(id,t,cls='')=>`<button type="button" class="act6 ${cls}" data-buy="${id}">${t}</button>`
+ const option=(v,t,active)=>`<option value="${esc(v)}"${v===active?' selected':''}>${esc(t)}</option>`
+ const games=(first,active)=>option('',first,active)+GAMES.map(g=>option(g.k,g.n,active)).join('')
+ const gamesOf=b=>[...new Set([b.game,...b.links.map(x=>x.game)].filter(Boolean))]
+ const money=(code,n)=>code+' '+(BigInt(n)/100n).toLocaleString('zh-CN')+'.'+String(BigInt(n)%100n).padStart(2,'0')
+ const find=q=>root.querySelector(q)
+ const selected=k=>find('[data-buy="'+k+'"]')
+ const stat=(v,t)=>`<div><strong>${v}</strong><span>${t}</span></div>`
+ const count=(rows,key)=>rows.reduce((n,r)=>n+r[key],0)
+ let search='',filter=''
+ function allocated(skip){
+  const used=new Map()
+  for(const b of logs)if(b!==skip)for(const x of b.links)used.set(x.key,(used.get(x.key)||0)+x.models)
+  return used
+ }
+ function replace(old,item){
+  const index=old?logs.indexOf(old):0
+  logs.splice(index,old?1:0,...item?[item]:[])
+  let saved=false
+  try{saved=save()}finally{
+   if(!saved)logs.splice(index,item?1:0,...old?[old]:[])
+  }
+  return saved
+ }
+ function ledger(note=''){
+  root.innerHTML=`<div class="buy-head"><h2>购买记录</h2>${button('new','＋ 登记购买','solid6')}</div>
+   <p class="buy-status" role="status">${esc(note)}</p>
+   <div class="buy-tools"><input type="search" aria-label="搜索购买记录" placeholder="搜索品名、模型、渠道或备注" value="${esc(search)}">
+    <select aria-label="按游戏筛选购买记录">${games('全部游戏',filter)}</select></div>
+   <div class="buy-list"></div>
+   <dialog aria-labelledby="buy-confirm"><h3 id="buy-confirm">删除购买记录？</h3><p></p>
+    <div class="buy-actions">${button('keep','取消')}${button('remove','确认删除','buy-delete')}</div></dialog>`
+  selected('new').onclick=()=>edit()
+  const used=allocated(),dialog=find('dialog'),list=find('.buy-list')
+  selected('keep').onclick=()=>dialog.close()
+  function card(b){
+   const gs=gamesOf(b),codes=gs.length?gs.map(k=>gameName(k)).join(' · '):'通用'
+   const linked=b.links.map(x=>{
+    const current=byKey.get(x.key)?.models||0,n=used.get(x.key),warn=n>current
+    return `<li><div><b>${esc(x.name)}</b><small>${[gameName(x.game),x.fac,x.detail].filter(Boolean).map(esc).join(' · ')}</small>
+     ${warn?`<span class="warn6">该卡累计关联 ${num(n)} 个，当前收藏 ${num(current)} 个。</span>`:''}</div><span>${num(x.models)} 个</span></li>`
+   }).join('')
+   return `<article class="buy-row" data-record="${esc(b.id)}">
+    <div class="buy-item"><small>${esc(codes)}${b.date?'　·　'+esc(b.date):''}</small>
+     <h3>${esc(b.name)} <span>× ${num(b.qty)} ${b.unit}</span></h3>
+     ${b.channel?`<p>${esc(b.channel)}</p>`:''}${b.note?`<p class="buy-note">${esc(b.note)}</p>`:''}</div>
+    <div class="buy-cost">${b.cents===null?'<small>未记金额</small>':esc(money(b.currency,b.cents))}</div>
+    <div class="buy-actions">${button('edit','编辑')}${button('delete','删除')}</div>
+    ${linked?`<details><summary>已关联 ${b.links.length} 张卡 · ${num(count(b.links,'models'))} 个模型</summary><ul>${linked}</ul></details>`:''}</article>`
+  }
+  function refresh(){
+   const q=search.trim().toLowerCase(),rows=logs.filter(b=>(!filter||gamesOf(b).includes(filter))&&(!q||[b.name,b.channel,b.note,b.date,b.currency,...b.links.flatMap(x=>[x.name,x.fac,x.detail])].join(' ').toLowerCase().includes(q)))
+   const sums=new Map()
+   for(const b of rows)if(b.cents!==null)sums.set(b.currency,(sums.get(b.currency)||0n)+BigInt(b.cents))
+   const boxes=count(rows.filter(b=>b.unit==='盒'),'qty'),loose=count(rows.filter(b=>b.unit==='件'),'qty')
+   const prices=[...sums].sort().map(([code,n])=>stat(esc(money(code,n)),'已记总价')).join('')
+   list.innerHTML=rows.length?`<div class="buy-stats">${stat(num(rows.length),'笔购买')}${boxes?stat(num(boxes),'盒装数量'):''}${loose?stat(num(loose),'散件数量'):''}${prices}</div>
+    ${rows.map(card).join('')}`:
+    `<div class="buy-empty"><h3>${logs.length?'没有匹配的购买记录':'还没有购买记录'}</h3>
+    ${logs.length?button('clear','清除筛选'):'<p>按盒或散件登记，可选填总价、日期和购买渠道。关联收藏时只记录来源，模型数量保持不变。</p>'}</div>`
+   if(selected('clear'))selected('clear').onclick=()=>{search=filter='';ledger()}
+  }
+  list.onclick=e=>{
+   const el=e.target.closest('[data-buy]'),row=el?.closest('[data-record]')
+   if(!row)return
+   const b=logs.find(x=>x.id===row.dataset.record)
+   if(el.dataset.buy==='edit')return edit(b)
+   if(el.dataset.buy==='delete'){
+    dialog.querySelector('p').textContent='将删除「'+b.name+'」及其购买关联，收藏和军表保留。'
+    selected('remove').onclick=()=>{dialog.close();if(replace(b))ledger('购买记录已删除。')}
+    dialog.showModal()
+   }
+  }
+  find('.buy-tools input').oninput=e=>{search=e.target.value;refresh()}
+  find('.buy-tools select').onchange=e=>{filter=e.target.value;refresh()}
+  refresh()
+ }
+ function edit(old,from={}){
+  const used=allocated(old),source=byKey.get(from.key),open=!!source&&source.game===from.game
+  const room=x=>Math.max(0,(byKey.get(x.key)?.models||0)-(used.get(x.key)||0))
+  const cap=x=>Math.max(room(x),old?.links.find(y=>y.key===x.key)?.models||0)
+  const chosen=(old?.links||[]).map(x=>({...x}))
+  function add(x){
+   chosen.push({game:x.game,key:x.key,name:x.name,fac:x.fac||'',detail:x.detail||'',models:room(x)})
+  }
+  if(open&&room(source))add(source)
+  const entry=old||{name:open?source.name:'',qty:1,unit:'盒',game:from.game||filter,date:'',channel:'',currency:'CNY',cents:null,note:''}
+  const codes=[...new Set(['CNY','HKD','TWD','USD','GBP','EUR','JPY','AUD','CAD','SGD','NZD','KRW',entry.currency])]
+  root.innerHTML=`<div class="buy-head"><h2>${old?'编辑购买':'登记购买'}</h2>${button('back','返回清单')}</div>
+   <form class="buy-edit">
+    <div class="buy-grid">
+     <label class="buy-wide">品名<input name="product" required maxlength="140" placeholder="盒装名称或散件名称" value="${esc(entry.name)}"></label>
+     <label>所属游戏<select name="game">${games('通用 / 跨游戏',entry.game)}</select></label>
+     <label>购买数量<span class="buy-pair"><input name="qty" type="number" inputmode="numeric" required min="1" max="999999999" value="${entry.qty}">
+      <select name="unit" aria-label="计量单位">${option('盒','盒装',entry.unit)+option('件','散件',entry.unit)}</select></span></label>
+     <label>实付总价（选填）<span class="buy-pair"><input name="price" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="整笔金额" value="${entry.cents===null?'':(entry.cents/100).toFixed(2)}">
+      <select name="currency" aria-label="购买币种">${codes.map(k=>option(k,k,entry.currency)).join('')}</select></span></label>
+     <label>购买日期（选填）<input name="date" type="date" min="0001-01-01" max="9999-12-31" value="${esc(entry.date)}"></label>
+     <label class="buy-full">渠道（选填）<input name="channel" placeholder="店铺、平台或卖家" maxlength="100" value="${esc(entry.channel)}"></label>
+     <label class="buy-full">备注（选填）<textarea name="note" rows="2" maxlength="1000">${esc(entry.note)}</textarea></label>
+    </div>
+    <div class="buy-link"><h3>关联收藏 <span>选填</span></h3>
+     <p>可关联不同游戏的多张卡，按实际购入的模型数填写。这里只记录来源，关联不会增加库存。</p>
+     ${open&&!room(source)?'<p class="warn6">这张卡的模型已全部关联，可编辑已有记录。</p>':''}
+     <ul class="buy-selected"></ul>
+     <div class="buy-tools"><input type="search" placeholder="查找收藏中的兵种或派系" aria-label="查找收藏中的兵种或派系"><select aria-label="筛选可关联收藏">${games('全部游戏',entry.game)}</select></div>
+     <div class="buy-results"></div>
+     <div class="buy-go"></div></div>
+    <div class="buy-save"><span class="warn6" role="alert"></span>${button('cancel','取消')}<button class="act6 solid6" type="submit">保存记录</button></div>
+   </form>`
+  const form=find('form'),fields=form.elements,searchBox=find('.buy-tools input'),gameBox=find('.buy-tools select')
+  const caption=x=>`<b>${esc(x.name)}</b><small>${[gameName(x.game),x.fac,x.detail].filter(Boolean).map(esc).join(' · ')}</small>`
+  function picks(){
+   const list=find('.buy-selected')
+   list.innerHTML=chosen.map((x,i)=>`<li data-index="${i}"><div>${caption(x)}
+    ${room(x)<x.models?'<span class="warn6">当前可用额度低于原记录，保留原快照。</span>':''}</div>
+    <label>关联模型<input type="number" required min="1" max="${cap(x)}" value="${x.models}" inputmode="numeric" aria-label="${esc(x.name)}关联模型数"> / ${num(room(x))}</label>
+    ${button('unlink','移除')}</li>`).join('')
+   list.oninput=e=>{
+    const i=Number(e.target.closest('li').dataset.index)
+    chosen[i].models=e.target.value
+   }
+   list.onclick=e=>{
+    const btn=e.target.closest('button')
+    if(btn){chosen.splice(Number(btn.closest('li').dataset.index),1);picks();matches()}
+   }
+  }
+  function matches(){
+   const game=gameBox.value,q=searchBox.value.trim().toLowerCase()
+   const existing=new Set(chosen.map(x=>x.key))
+   const candidates=stock.filter(x=>(!game||x.game===game)&&!existing.has(x.key)&&room(x)&&[x.name,x.fac,x.detail].join(' ').toLowerCase().includes(q))
+   const results=find('.buy-results')
+   results.innerHTML=candidates.length?`<ul>${candidates.slice(0,30).map((x,i)=>`<li data-add="${i}"><div>${caption(x)}</div><span>可关联 ${num(room(x))} 个</span>${button('link','关联')}</li>`).join('')}</ul>
+    ${candidates.length>30?'<p>仅显示前 30 条，请输入兵种或派系缩小范围。</p>':''}`:'<p>暂无匹配且有余量的模型。</p>'
+   results.onclick=e=>{
+    const line=e.target.closest('button')?.closest('[data-add]')
+    if(line){
+     add(candidates[Number(line.dataset.add)]);picks();matches()
+     const input=find('.buy-selected li:last-child input')
+     input.focus();input.select()
+    }
+   }
+   find('.buy-go').innerHTML='去登记模型　'+GAMES.filter(g=>!game||g.k===game).map(g=>`<a href="${esc(g.href)}#owned" target="_blank" rel="noopener">${esc(g.n)} ↗</a>`).join('　')
+  }
+  fields.game.onchange=()=>{gameBox.value=fields.game.value;matches()}
+  searchBox.oninput=gameBox.onchange=matches
+  searchBox.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+  selected('back').onclick=selected('cancel').onclick=()=>ledger()
+  form.onsubmit=e=>{
+   e.preventDefault()
+   const val=k=>fields.namedItem(k).value.trim()
+   const price=val('price'),links=chosen.map(x=>({...x,models:Number(x.models)}))
+   const item={id:old?.id||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name:val('product'),game:val('game'),
+    qty:+val('qty'),unit:val('unit'),channel:val('channel'),date:val('date'),currency:val('currency'),cents:price===''?null:Math.round(Number(price)*100),note:val('note'),links}
+   const warning=find('[role=alert]')
+   if(!item.name){warning.textContent='请填写品名。';fields.product.focus();return}
+   if(!validPurchase(item)||links.some(x=>x.models>cap(x))){warning.textContent='请检查金额、日期和关联模型数量。';return}
+   if(!replace(old,item))return
+   search=filter='';ledger(old?'购买记录已更新。':'购买记录已保存。')
+   root.scrollIntoView({block:'start'})
+  }
+  picks();matches()
+  root.scrollIntoView({block:'start'})
+  fields.product.focus({preventScroll:true})
+ }
+ if(link.game||link.key)edit(null,link)
+ else ledger()
+}

@@ -1,0 +1,92 @@
+.battlelog{margin:22px auto 0;max-width:1080px;overflow-wrap:anywhere}
+.battlelog .bl-bar,.battlelog .bl-actions,.battlelog .bl-bottom,.battlelog .bl-final{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.battlelog .bl-bar,.battlelog .bl-bottom,.battlelog .bl-final{justify-content:space-between}
+.battlelog .bl-bar{gap:12px;margin-bottom:16px}
+.battlelog h3{margin:24px 0 10px;font-size:18px}
+.battlelog :is(.bl-pair,.bl-stats,.bl-log,.bl-score)>*{min-width:0}
+.battlelog .act6{min-height:40px;white-space:normal}
+.battlelog label{display:grid;gap:5px;min-width:0;font-size:14px;color:var(--muted)}
+.battlelog :is(select,input,textarea){min-width:0;max-width:100%;width:100%;min-height:43px;padding:8px 10px;border:1px solid var(--hair);border-radius:2px;background:var(--rail);color:var(--fg);font:15px/1.5 var(--sans)}
+.battlelog [data-bl-filter]{width:auto;min-height:40px;padding-block:6px}
+.battlelog textarea{resize:vertical}
+.battlelog :is(select,input,textarea):focus{border-color:var(--brass)}
+.battlelog .bl-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.battlelog .bl-tip,.battlelog small,.battlelog .bl-empty p{font-size:13px;color:var(--muted)}
+.battlelog .bl-tip{margin:9px 0 14px}
+.battlelog [role=status],.battlelog summary{color:var(--gold)}
+.battlelog .bl-danger,.battlelog .bl-error,.battlelog .bl-loss{color:#f29d86}
+.battlelog .bl-win{color:#a0dcb0}
+.battlelog .bl-draw{color:var(--gold)}
+.battlelog .bl-banner .bl-draw{color:#f2d597}
+.battlelog .bl-stats{display:grid;grid-template-columns:repeat(5,1fr);padding:20px 0;text-align:center;border-block:1px solid var(--brass);background:var(--grain),var(--plate)}
+.battlelog .bl-stats div+div{border-left:1px solid var(--hair)}
+.battlelog strong{font:600 clamp(21px,3vw,30px)/1.35 var(--serif);color:var(--gold);font-variant-numeric:tabular-nums}
+.battlelog small{display:block}
+.battlelog .bl-empty{text-align:center;border:1px solid var(--line);margin:22px 0;padding:clamp(20px,5vw,52px) 16px;background:var(--panel)}
+.battlelog .bl-empty b{font:600 21px/2 var(--serif)}
+.battlelog .bl-log{display:grid;grid-template-columns:50px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;margin:9px 0;padding:16px;border:1px solid var(--line);background:var(--grain),var(--panel)}
+.battlelog .bl-log:hover{background-color:var(--hover);border-color:var(--brass)}
+.battlelog .bl-log .mark{width:50px;aspect-ratio:1}
+.battlelog .bl-log b{display:block;font:600 18px/1.6 var(--serif);margin:3px 0}
+.battlelog .bl-log em{font:400 13px/1 var(--sans);padding:0 5px;color:var(--muted)}
+.battlelog .bl-result{color:var(--gold);display:grid;text-align:right;font-size:13px}
+.battlelog [data-bl-edit]{display:grid;gap:15px;padding:clamp(14px,3vw,30px);border:1px solid var(--hair);background:var(--panel);border-top-color:var(--brass)}
+.battlelog details{min-width:0}
+.battlelog [hidden],.battlelog .bl-error:empty{display:none}
+.battlelog summary{cursor:pointer;min-height:38px;padding:8px 0;font-size:14px}
+.battlelog pre{padding:12px 14px;background:var(--bg);white-space:pre-wrap;overflow:auto;max-height:40vh;font:14px/1.65 var(--sans);color:var(--word)}
+.battlelog .bl-banner{isolation:isolate;border:1px solid var(--hair);border-block-color:var(--brass);padding:18px clamp(14px,3vw,32px);text-shadow:0 1px 4px #000}
+.battlelog .bl-banner::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#0f0e0c55,#0f0e0cbf)}
+.battlelog .bl-caption{display:flex;align-items:center;gap:12px;font-size:13px;color:#dacbaa}
+.battlelog .bl-caption h3{color:#fff4df;margin:0;font-size:21px}
+.battlelog .bl-caption .mark{width:46px;height:46px}
+.battlelog .bl-score{display:grid;align-items:center;text-align:center;gap:14px;grid-template-columns:1fr auto 1fr;padding:10px 0}
+.battlelog .bl-score b{font:600 clamp(17px,2.3vw,26px)/1.5 var(--serif)}
+.battlelog .bl-score strong{font-size:clamp(32px,4.6vw,56px);color:#ffe2a4}
+.battlelog .bl-verdict{text-align:center;letter-spacing:.09em;font-size:14px}
+.battlelog .bl-rounds{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.battlelog .bl-rounds .act6{flex-direction:column;gap:0;min-width:90px;font-size:13px;padding:7px 12px}
+.battlelog .bl-rounds span{font:600 17px/1.35 var(--serif)}
+.battlelog .bl-active{background:var(--soft);border-color:var(--brass);box-shadow:inset 0 -2px var(--gold)}
+.battlelog .bl-side,.battlelog .bl-hand{padding:16px;border:1px solid var(--line);border-top:2px solid var(--brass);background:var(--panel)}
+.battlelog .bl-side+.bl-side,.battlelog .bl-hand+.bl-hand{border-top-color:#98706b}
+.battlelog .bl-side h3{margin:0 0 8px}
+.battlelog .bl-count,.battlelog .bl-final{padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:14px;color:var(--muted)}
+.battlelog .bl-count+.bl-count,.battlelog .bl-final+.bl-final{border-top:1px solid var(--line)}
+.battlelog .bl-count>div{display:grid;grid-template-columns:42px 80px 42px;gap:6px}
+.battlelog .bl-count .act6{font-size:22px;padding:0}
+.battlelog .bl-count input{text-align:center;font:600 20px/1.35 var(--serif);appearance:textfield;padding:4px}
+.battlelog .bl-count input::-webkit-inner-spin-button{appearance:none}
+.battlelog .bl-final b{color:var(--fg);font:600 21px var(--serif)}
+.battlelog .bl-notes{white-space:pre-wrap;color:var(--word);padding:12px 0}
+.battlelog .bl-card{padding:12px;border-left:2px solid var(--brass);background:var(--rail);margin:10px 0}
+.battlelog .bl-card .bl-actions:not(:empty){padding-top:10px}
+.battlelog .bl-bottom{padding:12px 0;margin:24px 0;border-top:1px solid var(--hair)}
+.battlelog dialog{width:min(420px,92vw);padding:22px;border:1px solid var(--brass);background:var(--panel);color:var(--fg)}
+.battlelog dialog::backdrop{background:#070706bc}
+.battlelog dialog h3{margin-top:0}
+.battlelog dialog p{margin:10px 0 18px}
+.battlelog dialog .bl-actions{justify-content:flex-end}
+@media(max-width:760px){
+ .battlelog .bl-count{flex-direction:column;align-items:stretch}
+ .battlelog .bl-count>div{grid-template-columns:40px 1fr 40px;gap:4px}
+ .battlelog .bl-count .act6{min-height:44px}
+ .battlelog .bl-pair{gap:8px}
+ .battlelog :is([data-bl-edit],.bl-deckedit) .bl-pair{grid-template-columns:minmax(0,1fr)}
+ .battlelog .bl-side,.battlelog .bl-hand{padding:10px}
+ .battlelog .bl-log{grid-template-columns:minmax(0,1fr) auto;padding:12px;gap:8px}
+ .battlelog .bl-log .mark{display:none}
+ .battlelog .bl-log b{font-size:16px}
+ .battlelog .bl-score{gap:7px}
+ .battlelog .bl-score strong{font-size:28px}
+ .battlelog .bl-stats{grid-template-columns:repeat(4,1fr) 1.4fr;padding:13px 0}
+ .battlelog .bl-stats strong{font-size:19px}
+ .battlelog .bl-hand .act6{padding-inline:8px}
+ .battlelog .bl-bar .act6{padding-inline:10px}
+}
+@media(max-width:375px){
+ .battlelog .bl-count>div{grid-template-columns:33px 1fr 33px}
+ .battlelog .bl-count input{font-size:17px}
+ .battlelog .bl-count .act6{font-size:18px}
+ .battlelog .bl-score strong{font-size:23px}
+}

@@ -382,7 +382,8 @@ try{
  const raw=JSON.parse(localStorage.getItem(rosterKey)||'null')
  if(raw?.lists?.[raw.active]){raw.lists.forEach(readMission6);armies=raw}
 }catch{saveError=true;showNotice('无法读取已存军队，本次编辑不落盘。')}
-const force=()=>armies.lists[armies.active],det=()=>force().dets[force().at]
+let draftView6
+const force=()=>draftView6??armies.lists[armies.active],det=()=>force().dets[force().at]
 const allRows=()=>force().dets.flatMap(d=>d.rows)
 function keep(){
  if(saveError)return
@@ -394,7 +395,8 @@ const opt6=(v,n,b)=>`<option value="${esc(v)}" ${String(v)===String(b)?'selected
 const field=(s,x)=>`<label class="field6"><span>${esc(s)}</span>${x}</label>`
 const btn6=(id,s,ic='',cls='')=>`<button class="act6 ${cls}" data-run="${esc(id)}">${ic?icon(ic,16):''}${esc(s)}</button>`
 const link6=(id,s,ic='',cls='')=>`<a class="act6 ${cls}" href="#${id}">${ic?icon(ic,16):''}${esc(s)}</a>`
-const inArmy=(e,fac)=>!fac||e.fac===fac||e.fac==='Common'&&[...foes,...allies].includes(fac)
+const commonFactions6=[...foes,...allies,'Blackshields'].filter(f=>factions[f])
+const inArmy=(e,fac)=>!fac||e.fac===fac||e.fac==='Common'&&commonFactions6.includes(fac)
 const facOpts=(selected,blank='全部派系')=>opt6('',blank,selected)+Object.entries(factions).map(([k,v])=>opt6(k,v,selected)).join('')
 const policy=org.policy
 const hasTag=(e,t)=>e.roster.tags.includes(t)
@@ -949,12 +951,12 @@ function plan(){
   const rank=e=>lured(e,d)?2:+(e.fac==='Common')
   const t=chartIndex(d),{slots,used,primes,best,kept}=slotsOf(d),mine=cards.filter(e=>inDet(e,d)&&!(off&&e.roster.side===off)).sort((x,y)=>rank(x)-rank(y))
   return {id:String(i),t:t.typ+' · '+t.cn,sub:d.rows.length+' 个单位',sum:sum6(d.rows)+' 分',place:1,head:1,note:t.note,
-   tools:`<button class="conf6 ${opened==='d'+i?'on':''} ${badAt('detset:'+i)?'bad6':''}" data-run="detset:${i}"><small>分队设置</small><span>${esc([factions[factionOf(d)]||'未限定派系',i&&!d.fac?'沿用主力':''].filter(Boolean).join('　·　'))}</span>${icon('next',13)}</button>`,
+   tools:(i?'':draftTools6(a))+`<button class="conf6 ${opened==='d'+i?'on':''} ${badAt('detset:'+i)?'bad6':''}" data-run="detset:${i}"><small>分队设置</small><span>${esc([factions[factionOf(d)]||'未限定派系',i&&!d.fac?'沿用主力':''].filter(Boolean).join('　·　'))}</span>${icon('next',13)}</button>`,
    parts:Object.keys({...slots,...used}).map(k=>({id:k,t:roles[k],lim:`${used[k]||0} / ${slots[k]||0}${best[k]?`　◆ ${primes[k]||0} / ${best[k]}`:''}`,bad:(used[k]||0)>(slots[k]||0),
     rows:d.rows.map((r,j)=>roleOf(r,d)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>(e.role===k||seatFor(e,d,k))&&named6(e,d,k)&&!barred(e,d)&&!(kept[k]?.left<=0&&!kept[k].ens.includes(e.en))).map(e=>offer6(e,d,k))}))}
  }
  return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">◆ 为优选位。自动检查分数、编制、换装数量和前置条件。自动分配的装备可逐件指定。部署及临场选择请核对任务原文。</p>',
-  top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download'),
+  top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download')+(saveError||!allRows().length?'':journalLink('battles','开始对战',armies.active)),
   conf:[{at:'fac',t:'主力派系',v:factions[a.fac]||'未选择'},{at:'side',t:'阵营',v:a.side||'未选'},{at:'limit',t:'分数上限',v:num6(a.limit)+' 分'},...armyChoices(a).map(([k,s])=>({at:k,t:s.label,v:choiceSpec(s).values[a[k]]||'未选'}))],
   blocks:a.dets.map(block),tail:`<div class="tools6">${btn6('adddet','增设分队','plus')}</div>${lack()}`,
   opts:()=>r?editor6(r,i,j):opened==='+'?addPanel():opened[0]==='d'&&a.dets[opened.slice(1)]?detPanel(+opened.slice(1)):confPanel()}
@@ -1040,7 +1042,7 @@ const ownOf=id=>owned.filter(r=>r.id===id)
 const ownSum=rows=>rows.reduce((s,r)=>({pts:s.pts+price6(r)*r.n,squads:s.squads+r.n,models:s.models+nModels(r)*r.n}),{pts:0,squads:0,models:0})
 const num6=n=>n.toLocaleString('zh-CN')
 function addOwn(id){
- const e=byID[id],fac=e.fac!=='Common'?e.fac:[ownFind.fac,force().fac].find(isLegion)||''
+ const e=byID[id],fac=e.fac!=='Common'?e.fac:[ownFind.fac,force().fac].find(f=>commonFactions6.includes(f))||''
  const same=owned.find(r=>r.id===id&&r.fac===fac&&!r.note&&!Object.keys(r.count).length)
  if(same)same.n++
  else owned.push({id,fac,n:1,adj:0,count:{},note:'',prime:'',extra:''})
@@ -1066,11 +1068,16 @@ function keepBrief(){
  const key=storagePrefix+'liber-cn-mine-v1'
  try{localStorage.setItem(key,JSON.stringify(briefOf()))}catch{localStorage.removeItem(key)}
 }
+const stockCard6=e=>JSON.stringify([e.fac,e.en])
+function listSnapshot6(a){
+ const previous=draftView6
+ try{draftView6=a;return armyText6(false)}finally{draftView6=previous}
+}
 function briefOf(){
  const text=rows=>{const s=ownSum(rows);return num6(s.pts)+' 分　·　'+num6(s.squads)+' 队　·　'+num6(s.models)+' 个模型'}
  return {list:'军表',
-  lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],none:!a.fac&&!rows.length}}),
-  own:{t:text(owned),n:ownSum(owned).models,f:[...Object.keys(factions),''].map(f=>[factions[f]||'军团通用',owned.filter(r=>r.fac===f)]).filter(x=>x[1].length).map(([n,rows])=>[n,text(rows)])}}
+  lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],text:rows.length?listSnapshot6(a):'',none:!a.fac&&!rows.length}}),
+  own:{items:owned.map(r=>{const e=byID[r.id];return {card:stockCard6(e),name:e.t,fac:factions[e.fac]||'军团通用',models:nModels(r)*r.n,detail:[factions[r.fac],ownInfo(r)].filter(Boolean).join(' · ')}}),t:text(owned),n:ownSum(owned).models,f:[...Object.keys(factions),''].map(f=>[factions[f]||'军团通用',owned.filter(r=>r.fac===f)]).filter(x=>x[1].length).map(([n,rows])=>[n,text(rows)])}}
 }
 function ownRow(r,i){
  const e=byID[r.id],openNow=ownOpen===i
@@ -1079,9 +1086,9 @@ function ownRow(r,i){
 function ownEditor(r,i){
  const e=byID[r.id]
  return `<div class="edit6" data-own="${i}"><div class="hint6">以下为每队的配置。基础 ${e.pt} 分　·　${esc(e.cnComp)}</div>
- <div class="tools6">${e.fac==='Common'?field('所属军团',`<select data-ownset="fac">${opt6('','未指定',r.fac)+[...foes,...allies].filter(f=>factions[f]).map(f=>opt6(f,factions[f],r.fac)).join('')}</select>`):''}${field('备注',`<input data-ownset="note" placeholder="涂装进度、存放位置等" value="${esc(r.note)}" maxlength="420">`)}</div>
+ <div class="tools6">${e.fac==='Common'?field('所属军团',`<select data-ownset="fac">${opt6('','未指定',r.fac)+commonFactions6.map(f=>opt6(f,factions[f],r.fac)).join('')}</select>`):''}${field('备注',`<input data-ownset="note" placeholder="涂装进度、存放位置等" value="${esc(r.note)}" maxlength="420">`)}</div>
  ${optionSource6(e)}${modelEditor6(r)}${groupsFor(r).map((g,k)=>option6(g,k,r)).join('')}
- <div class="tools6">${btn6('deploy:'+i,'加入当前军表','plus','solid6')}${r.n>1?btn6('ownsplit:'+i,'分出一队另行配置','list'):''}${photoInput(e)}${btn6('owndrop:'+i,'移出收藏','close')}</div></div>`
+ <div class="tools6">${btn6('deploy:'+i,'加入当前军表','plus','solid6')}${r.n>1?btn6('ownsplit:'+i,'分出一队另行配置','list'):''}${photoInput(e)}${ownError?'':journalLink('purchases','登记购买',stockCard6(e))}${btn6('owndrop:'+i,'移出收藏','close')}</div></div>`
 }
 function ownList(){
  const facs=[...Object.keys(factions),''].filter(f=>owned.some(r=>r.fac===f))
@@ -1090,7 +1097,7 @@ function ownList(){
 function ownedPage(){
  return bar('owned')+`<div class="inside catalog desk6"><div class="head6"><div><div class="kicker">登记你手里有的模型，算出数量和分数</div><h1>我的收藏</h1></div><div id="ownsum">${ownMeter()}</div></div>
  ${ownError?'<p class="warn6">本地保存不可用，本次修改在关闭页面后会丢失。</p>':''}
- <div class="tools6"><input id="ownq" type="search" placeholder="查找要添加的单位，中英文均可" aria-label="查找要添加的单位" value="${esc(ownFind.q)}">${field('派系',`<select id="ownfac">${facOpts(ownFind.fac,'选择派系')}</select>`)}</div>
+ <div class="tools6"><input id="ownq" type="search" placeholder="查找要添加的单位，中英文均可" aria-label="查找要添加的单位" value="${esc(ownFind.q)}">${field('派系',`<select id="ownfac">${facOpts(ownFind.fac,'选择派系')}</select>`)}${journalLink('purchases','购买记录')}</div>
  <div id="ownhit">${ownHits()}</div><div id="ownlist">${ownList()}</div>
  <p class="hint6">分数按单位基础分与所选换装累计，不含优选增益等军表内的调整。收藏保存在此浏览器本机。</p>${backupBox()}</div>`
 }
@@ -1146,7 +1153,7 @@ function update6(r){
  const box=document.querySelector('#opts6 [data-code]');box.querySelector('[data-cost]').textContent=price6(r)+' 分'
  box.querySelectorAll('[data-tally]').forEach(n=>n.outerHTML=tally6(groupsFor(r)[n.dataset.tally],+n.dataset.tally,r))
 }
-function download6(){
+function armyText6(review){
  const a=force(),parts=[a.name+'　|　'+sum6(allRows())+' / '+a.limit+' 分',[a.side,factions[a.fac]].filter(Boolean).join('　'),'荷鲁斯之乱 · 黑暗纪年第三版']
  for(const [k,s] of armyChoices(a))if(a[k])parts.push(s.label+'　'+choiceSpec(s).values[a[k]])
  for(const d of a.dets){
@@ -1165,8 +1172,12 @@ function download6(){
    if(r.adj||r.note)parts.push('  '+(r.adj?'手调 '+sign6(r.adj)+'　':'')+r.note)
   }
  }
- parts.push('','核对提示',...warnings(),'请另核对换装互斥、分队资格和军书例外。')
- saveFile((a.name.replace(/[\\/:*?"<>|]/g,'_')||'我的军队')+'.txt','\uFEFF'+parts.join('\r\n'),'text/plain')
+ if(review)parts.push('','核对提示',...warnings(),'请另核对换装互斥、分队资格和军书例外。')
+ return parts.join('\r\n')
+}
+function download6(){
+ const a=force()
+ saveFile((a.name.replace(/[\\/:*?"<>|]/g,'_')||'我的军队')+'.txt','\uFEFF'+armyText6(true),'text/plain')
 }
 function saveFile(name,text,type){
  const link=document.createElement('a')
@@ -1221,7 +1232,7 @@ function parseBackup(data){
   const out=row(r)
   if(!out)return null
   const fac=byID[out.id].fac
-  return {...out,fac:fac!=='Common'?fac:isLegion(r.fac)?facOf(r.fac):'',n:int(r.n,1,9999)}
+  return {...out,fac:fac!=='Common'?fac:commonFactions6.includes(r.fac)?facOf(r.fac):'',n:int(r.n,1,9999)}
  }).filter(Boolean)
  const lists=data.armies.lists.map(a=>{
   const dets=a.dets.map(d=>{
@@ -1307,6 +1318,7 @@ document.addEventListener('click',ev=>{
  }
  if(deskRun(act,v,ev))return
  if(act==='export')return download6()
+ if(act==='draft6'||act==='stock6')return startDraft6(act==='stock6')
  if(act==='detset'||act==='adddet'){select(act==='adddet'?'+':'d'+i);return showIn('opts',{})}
  if(act==='undo'){if(recentRemove){armies=recentRemove.armies;recentRemove=null;opened=''}return redraw6()}
  const gone=t=>{recentRemove={t,armies:structuredClone(armies)}}

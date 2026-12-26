@@ -103,10 +103,10 @@ def build(folder=None, portal=None):
     else:
         media, data = "", read(ROOT / "demo.js")
     if portal:
-        page = page.replace('<body', f'<body data-portal="{html.escape(portal)}"', 1)
+        page = page.replace('<body', f'<body data-journal="hh" data-portal="{html.escape(portal)}"', 1)
     page = page.replace('<link rel="stylesheet" href="style.css">',
                         "<style>" + read(ROOT / "style.css") + "</style>")
-    for script in ("browse.js", "roster.js", "models6.js", "transport6.js", "missions6.js", "app.js"):
+    for script in ("browse.js", "roster.js", "models6.js", "transport6.js", "missions6.js", "draft6.js", "app.js"):
         page = page.replace(f'<script src="{script}"></script>',
                             "<script>" + read(ROOT / script) + "</script>")
     page = page.replace('<script src="demo.js"></script>',
