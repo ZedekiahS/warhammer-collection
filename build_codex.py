@@ -109,19 +109,67 @@ def journals40(folder, data):
             if buy.get("b"):
                 cards[u["k"]]["base"] = buy["b"][:2]
         catalog = extra["boxes40"]
+        # Stock can include loose parts, sealed boxes and display models. None are army cards.
+        goods = catalog.pop("goods", {})
+        if goods:
+            data["goods40"] = goods
+            factions["NA"] = "其他收藏"
+            for k, g in goods.items():
+                if (not k.startswith("@") or k in cards or g["kind"] not in ("part", "box", "display")
+                        or g["f"] not in factions or not g["n"].strip()):
+                    raise ValueError(f"实物条目有误: {k}")
+                cards[k] = dict(g, f=factions[g["f"]])
+        products = {u["k"]: u for u in data["units"] if u.get("buy")}
+        for a in catalog.get("assemble", []):
+            u = products[a["u"]]
+            keys = {f"{i}:{x[1]}" for i, g in enumerate(u.get("opt", [])) for x in g["i"]}
+            if not a["slots"] or u["buy"]["s"][0][2] != 1 or any(
+                    not s["parts"] or not s["n"] or any(
+                        goods.get(k, {}).get("kind") != "part" or (v and v not in keys)
+                        for k, v in s["parts"].items()) for s in a["slots"]):
+                raise ValueError(f"组装部件或换装项目无效: {u['n']}")
+        if "assemble" in catalog:
+            data["assemble40"] = catalog.pop("assemble")
+        for team in catalog.get("mixed", []):
+            u, needs = products[team["u"]], team["needs"]
+            if not needs or team["u"] in needs or any(
+                    k not in products or type(n) is not int or n <= 0 for k, n in needs.items()):
+                raise ValueError(f"小队的来源模型无效: {u['n']}")
+            if "kit" in team:
+                if goods.get(team["kit"], {}).get("kind") != "part" or len(needs) != 1:
+                    raise ValueError(f"改装套件或本体无效: {u['n']}")
+                if "spare" in team:
+                    k, n = next(iter(needs.items()))
+                    if goods.get(team["spare"], {}).get("kind") != "display" or any(
+                            s[2] != n + 1 for s in products[k]["buy"]["s"]):
+                        raise ValueError(f"改装后保留的模型与原编制不符: {u['n']}")
+            elif len(needs) < 2 or sum(needs.values()) != u["buy"]["s"][0][2]:
+                raise ValueError(f"混编小队与单位组成不符: {u['n']}")
+        if "mixed" in catalog:
+            data["mixed40"] = catalog.pop("mixed")
         seen, codes = {"custom"}, set()
         for b in catalog["boxes"]:
+            ids = [code.upper() for code in b.get("codes", [])]
             if (not isinstance(b["id"], str) or not b["id"] or b["id"] in seen or not b["slots"]
-                    or not b["url"].startswith("https://") or codes.intersection(b.get("codes", []))
+                    or not b["url"].startswith("https://") or codes.intersection(ids)
+                    or len(ids) != len(set(ids)) or any(not c or c != c.strip() for c in ids)
+                    or b.get("status", "") not in ("", "old", "preview")
                     or ("mapping" in b and not b["mapping"].startswith("https://"))
                     or not b["n"].strip() or len(b["n"]) > 140):
                 raise ValueError(f"盒装编号、名称或来源有误: {b['id']}")
             seen.add(b["id"])
-            codes.update(b.get("codes", []))
-            for s in b["slots"]:
-                if (not s["units"] or type(s["models"]) is not int or not 1 <= s["models"] <= 9999
-                        or any(k not in cards for k in s["units"])):
-                    raise ValueError(f"盒装内容与本版单位不匹配: {b['id']} {s}")
+            codes.update(ids)
+            for build in [b, *b.get("variants", [])]:
+                if not build["slots"] or not build["n"].strip():
+                    raise ValueError(f"空拼装方案: {b['id']}")
+                for s in build["slots"]:
+                    piece = any(goods.get(k, {}).get("kind") in ("part", "box") for k in s["units"])
+                    n = s.get("pieces") if piece else s["models"]
+                    if (not s["units"] or type(n) is not int or not 1 <= n <= 9999
+                            or any(k not in cards for k in s["units"])
+                            or (piece and s["models"] != 0) or (not piece and "pieces" in s)
+                            or (any(k in goods for k in s["units"]) and len(s["units"]) != 1)):
+                        raise ValueError(f"盒装内容与本版单位不匹配: {b['id']} {s}")
         catalog["cards"] = cards
     if "missions40" in extra:
         m = extra["missions40"]

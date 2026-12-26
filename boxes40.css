@@ -1,6 +1,13 @@
 #purchases .kit40{border:1px solid var(--hair);border-top:2px solid var(--brass);background:var(--panel);margin-bottom:14px;padding:clamp(14px,2vw,22px)}
 #purchases .kit40 [hidden],#purchases .kit40-return[hidden],#purchases .buy-link[hidden]{display:none}
 #purchases .kit40-search h3{margin-bottom:10px}
+#purchases .kit40-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
+#purchases .kit40 select,#purchases .kit40-preview li>div{min-width:0;max-width:100%}
+#purchases .kit40 .kit40-side{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;margin:5px 0 0}
+#purchases .kit40 .kit40-side select{margin:0}
+#purchases .kit40 em{color:var(--muted);font:normal 12px/1.4 var(--sans);margin-left:8px;white-space:nowrap}
+#purchases .kit40 [data-kit-more]{justify-content:center;color:var(--gold)}
+#purchases .kit40-preview{overflow-wrap:anywhere}
 #purchases .kit40 input{margin:6px 0}
 #purchases .kit40 small{display:block;font-weight:400}
 #purchases .kit40 p,#purchases .kit40 label{font-size:14px;color:var(--muted);margin:6px 0}

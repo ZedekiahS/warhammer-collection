@@ -22,7 +22,7 @@ function validPurchase(b){
  return true
 }
 
-function showPurchases(root,logs,save,stock,link={}){
+function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
  root.id='purchases'
  const gameName=k=>GAMES.find(g=>g.k===k)?.n||'通用'
  const byKey=new Map(stock.map(x=>[x.key,x]))
@@ -58,7 +58,7 @@ function showPurchases(root,logs,save,stock,link={}){
     <select aria-label="按游戏筛选购买记录">${games('全部游戏',filter)}</select></div>
    <div class="buy-list"></div>
    <dialog aria-labelledby="buy-confirm"><h3 id="buy-confirm">删除购买记录？</h3><p></p>
-    <label hidden class="kit40-return"><input type="checkbox"> 同时撤回这笔购买入库的模型（仅限未修改的整批）</label>
+    <label hidden class="kit40-return"><input type="checkbox"> 同时撤回本笔入库的模型和配件（仅限未修改的整批）</label>
     <div class="buy-actions">${button('keep','取消')}${button('remove','确认删除','buy-delete')}</div></dialog>`
   selected('new').onclick=()=>edit()
   if(kits)selected('kit').onclick=()=>edit(null,{},true)
@@ -74,7 +74,7 @@ function showPurchases(root,logs,save,stock,link={}){
    return `<article class="buy-row" data-record="${esc(b.id)}">
     <div class="buy-item"><small>${esc(codes)}${b.date?'　·　'+esc(b.date):''}</small>
      <h3>${esc(b.name)} <span>× ${num(b.qty)} ${b.unit}</span></h3>
-     ${b.kit40?`<small>${b.kit40.id==='custom'?'自填清单':'已登记盒装'}　<a class="more" href="40k.html#owned">查看 40K 收藏 ›</a></small>`:''}${b.channel?`<p>${esc(b.channel)}</p>`:''}${b.note?`<p class="buy-note">${esc(b.note)}</p>`:''}</div>
+     ${b.kit40?`<small>${[b.kit40.id==='custom'?'自填清单':'已登记盒装',kitSummary40(b)].filter(Boolean).join(' · ')}　<a class="more" href="40k.html#owned">查看 40K 收藏 ›</a></small>`:''}${b.channel?`<p>${esc(b.channel)}</p>`:''}${b.note?`<p class="buy-note">${esc(b.note)}</p>`:''}</div>
     <div class="buy-cost">${b.cents===null?'<small>未记金额</small>':esc(money(b.currency,b.cents))}</div>
     <div class="buy-actions">${kitOf40(b)?button('again','再买一笔'):''}${button('edit','编辑')}${button('delete','删除')}</div>
     ${linked?`<details><summary>已关联 ${b.links.length} 张卡 · ${num(count(b.links,'models'))} 个模型</summary><ul>${linked}</ul></details>`:''}</article>`
@@ -98,6 +98,7 @@ function showPurchases(root,logs,save,stock,link={}){
    if(el.dataset.buy==='again')return edit(null,{copy:b},true)
    if(el.dataset.buy==='edit')return edit(b)
    if(el.dataset.buy==='delete'){
+    if(kitOf40(b)&&!beginKit())return
     dialog.querySelector('p').textContent='将删除「'+b.name+'」及其购买关联，收藏和军表保留。'
     const option=dialog.querySelector('.kit40-return'),undo=option.querySelector('input')
     option.hidden=!kitOf40(b);undo.checked=false
@@ -106,7 +107,7 @@ function showPurchases(root,logs,save,stock,link={}){
      dialog.close()
      const receipt=!option.hidden&&undo.checked?{old:b}:null
      if(!replace(b,null,receipt))return
-     if(receipt)return afterKit('已删除购买并撤回对应模型。')
+     if(receipt)return afterKit('已删除购买并撤回对应库存。')
      ledger('购买记录已删除。')
     }
     dialog.showModal()
@@ -122,6 +123,7 @@ function showPurchases(root,logs,save,stock,link={}){
   window.scrollTo(0,0)
  }
  function edit(old,from={},kit=!!kitOf40(old)){
+  if(kit&&!beginKit())return
   const used=allocated(old),source=byKey.get(from.key),open=!!source&&source.game===from.game
   const room=x=>Math.max(0,(byKey.get(x.key)?.models||0)-(used.get(x.key)||0))
   const cap=x=>Math.max(room(x),old?.links.find(y=>y.key===x.key)?.models||0)
@@ -136,7 +138,9 @@ function showPurchases(root,logs,save,stock,link={}){
   root.innerHTML=`<div class="buy-head"><h2>${old?'编辑购买':'登记购买'}</h2>${button('back','返回清单')}</div>
    <form class="buy-edit">
     ${kit?`<section class="kit40">
-     <div class="kit40-search"><h3>40K 盒装库</h3><label>检索 ${catalog40.boxes.length} 款盒装<input type="search" placeholder="输入中英文盒名、兵种名、版本或条码" aria-label="查找 40K 盒装"></label>
+    <div class="kit40-search"><h3>40K 盒装库</h3><label>检索 ${catalog40.boxes.length} 款商品<input type="search" placeholder="中英文盒名、兵种、版本、货号或条码" aria-label="查找 40K 盒装"></label>
+     <div class="kit40-filters"><select data-kit-fac aria-label="筛选派系"><option value="">全部派系</option></select>
+     <select data-kit-type aria-label="筛选商品"><option value="">全部商品</option><option value="now">现行商品</option><option value="kit">可入库单位</option><option value="part">零件与升级包</option><option value="display">展示模型</option><option value="old">旧版商品</option><option value="box">待清点整盒</option><option value="preview">预告款</option><option value="model">散模或改装 · 按单位</option></select></div>
      <div class="kit40-results"></div><button type="button" data-custom40 class="act6">没找到？自填盒内清单</button></div><div class="kit40-preview"></div>
      ${old?'':button('manual','切换到手动登记')}</section>`:kits&&!old&&!open?button('use-kit','选择 40K 盒装并自动入库'):''}
     <div class="buy-grid">
@@ -229,7 +233,10 @@ function showPurchases(root,logs,save,stock,link={}){
    if(!validPurchase(item)||(!kit&&links.some(x=>x.models>cap(x)))){warning.textContent='请检查金额、日期和关联模型数量。';return}
    const sync=kit&&(!old||old.qty!==item.qty||JSON.stringify(old.kit40)!==JSON.stringify(item.kit40))
    if(!replace(old,item,sync?{old,next:item}:null))return
-   if(sync)return afterKit('已保存「'+item.name+'」，本笔共 '+num(count(item.links,'models'))+' 个模型，已同步至 40K 收藏。')
+   if(sync){
+    const n=count(item.links,'models'),what=[n&&num(n)+' 个模型',kitSummary40(item)].filter(Boolean).join(' · ')
+    return afterKit('已保存「'+item.name+'」，本笔共 '+what+'，已同步至 40K 收藏。')
+   }
    search=filter='';ledger(old?'购买记录已更新。':'购买记录已保存。')
    root.scrollIntoView({block:'start'})
   }

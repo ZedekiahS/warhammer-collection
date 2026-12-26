@@ -70,14 +70,24 @@ function journalPage(me,all,page,game,ref){
  me.append(status,root)
  let saved,data,owned40
  try{
-  const game40=GAMES.find(g=>g.k==='40k')
-  if(page==='purchases'&&catalog40&&game40)owned40=localStorage.getItem(game40.own)
   saved=localStorage.getItem(archiveKey)
   data=saved===null?{version:1,purchases:[],battles:[]}:JSON.parse(saved)
   if(!validArchive(data))throw Error('invalid journal')
  }catch{
   status.textContent='无法读取购买或对战记录，未覆盖原数据。请检查浏览器的存储权限或备份。'
   return
+ }
+ // Assembly in another tab before the editor opens is part of our starting inventory.
+ // A later change still has to fail the comparison in changeKit40.
+ function beginKit(){
+  try{
+   owned40=localStorage.getItem(GAMES.find(g=>g.k==='40k').own)
+   return true
+  }catch{
+   status.textContent='无法读取 40K 收藏。请检查浏览器的存储权限。'
+   status.scrollIntoView({block:'nearest'})
+   return false
+  }
  }
  function save(next=data,receipt){
   status.textContent=''
@@ -123,6 +133,7 @@ function journalPage(me,all,page,game,ref){
   for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,name:l.n,fac:l.f,text:l.text,points:l.p?l.p.join(' / ')+' 分':l.u})
   // Count interchangeable models by card, so reorganising squads never creates another purchase.
   for(const item of g.own.items||[]){
+   if(item.models===0)continue
    const key=g.k+'/'+item.card,existing=stock.get(key)
    if(!existing)stock.set(key,{...item,game:g.k,key})
    else{existing.models+=item.models;existing.detail+='；'+item.detail}
@@ -138,7 +149,7 @@ function journalPage(me,all,page,game,ref){
  }
  if(game)history.replaceState(null,'','#'+page)
  if(isBattle)showBattles(root,data.battles,()=>save(),teams,link)
- else showPurchases(root,data.purchases,receipt=>save(data,receipt),[...stock.values()],link)
+ else showPurchases(root,data.purchases,receipt=>save(data,receipt),[...stock.values()],link,beginKit)
 }
 
 function journalBackup(root,data,save){
