@@ -12,7 +12,7 @@
 //                 u: {unit: category}, no: {unit: notes}, ud: {unit: dynasties}, reg: units that may have detachments, me: mercenaries, al: ['faction|list'],
 //                 r: [{q: category or '*', u: units, lo, hi, per: points, w: other units, wq, each:1 per other unit, gen:1 as general, mnt:1 mounted,
 //                      item: carried by the general, opt: [unit, option], r: formats}], dy: [{k, n, r, types: [n, per], mt: [mounts, general, n per 1000], up}]}
-//  unit.buy      p points per model, a / z fewest and most models, ld, sh may use a magic shield, pool, t notes, like: units counted together,
+//  unit.buy      p points per model, a / z fewest and most models, ld, sh may use a magic shield, pool, t notes, like: units counted together, armyUnique across allied lists,
 //                d [units, least, most] detachments, free:1 of any size, dt [least, most, 1 = times the parent, one per n models], dc usable as a detachment
 //  unit.fl       C character, N named, W war machine, S swarm or war beast, K monster, D detachment only, R regimental unit
 //  unit.kit      [{q: c command, e weapons, a armour, o options, m mounts, l lores, i magic items, t: title, i: options}]
@@ -63,7 +63,10 @@ function poolOf(u){
  return shelves.get(id)
 }
 const holding=(r,en)=>Object.keys(r.g).some(k=>k.includes('~')&&k.slice(k.indexOf('~')+1).toLowerCase()===en)
+// An allied character's post belongs to its own list. A mercenary's native command options do not transfer.
+const leadSlot=(a,r)=>!r.to&&r.e!=='M'&&(r.e==='A'?allyOf(a)?.h:hostOf(a))?.u[r.u]===0
 const suits=(r,x,c)=>openTo(x.i,c)&&(!x.i.need||!!x.i.free?.includes(c.c)||holding(r,x.i.need))
+ &&(!c.a||x.key!=='c:General'&&!(x.i.bsb&&r.e==='M')||leadSlot(c.a,r))
 // The collection leaves out what is decided per army: generals, lores and magic items.
 const shown=(u,x,c)=>!(c.child&&x.q==='c')&&!(c.own&&('li'.includes(x.q)||x.q==='c'&&has(u,'C')))
 const lored=(u,xs)=>![...kitOf(u).values()].some(x=>x.q!=='l'&&x.i.wiz!=null)||xs.some(x=>x.i.wiz!=null)
@@ -328,7 +331,7 @@ function rankPlace(a,x){
  const u=units.get(x.u),src=from[offer.to]?.(a,u)?offer.to:sources(a,u)[0]
  x.e=src;const c=sceneIn(a,x);fill(x,c,!Object.keys(x.g).length)
  const lord=kitOf(u).get('c:General')
- if(lord&&src!=='M'&&openTo(lord.i,c)&&!a.rows.some(r=>r.e===src&&r.g['c:General'])){x.g['c:General']=1;fill(x,c,true,'c:General')}
+ if(lord&&suits(x,lord,c)&&!a.rows.some(r=>r.e===src&&r.g['c:General']&&leadSlot(a,r))){x.g['c:General']=1;fill(x,c,true,'c:General')}
  return {M:'佣兵',A:'盟军'}[src]||''
 }
 
@@ -402,8 +405,8 @@ function rankWarnings(a){
   if(p[1]&&s<Math.ceil(lim*p[1]/100))cat(i,`${A.cats[i]} ${num(s)} 分，至少需要 ${num(Math.ceil(lim*p[1]/100))} 分（${p[1]}%）。`)
  })
  // General, battle standard and the number of units
- const lords=xs=>xs.filter(x=>x.xs.some(y=>y.key==='c:General')),led=lords(mine),gen=led[0]
- const ld=x=>(x.u.buy.ld||0)+(x.xs.some(y=>y.i.ld)?1:0),may=x=>{const o=kitOf(x.u).get('c:General');return !x.r.to&&!!o&&openTo(o.i,x.c)&&!x.items.some(y=>y.i[4].noLord)}
+ const lords=xs=>xs.filter(x=>x.xs.some(y=>y.key==='c:General'&&!y.lost)),led=lords(mine),gen=led[0]
+ const ld=x=>(x.u.buy.ld||0)+(x.xs.some(y=>y.i.ld)?1:0),may=x=>{const o=kitOf(x.u).get('c:General');return !!o&&suits(x.r,o,x.c)&&!x.items.some(y=>y.i[4].noLord)}
  if(!led.length){const x=mine.find(x=>x.r.e===''&&may(x));if(x)at(x,'还没有指定主将。');else cat(0,'还没有指定主将。')}
  if(led.length>1)at(led[1],`只能有 1 名主将，现有 ${led.length} 名。`)
  if(led.length===1){const top=Math.max(...mine.filter(x=>x.r.e===''&&may(x)).map(ld));if(ld(gen)&&ld(gen)<top)at(gen,`主将必须是领导力最高的角色：${gen.u.n} 为 ${ld(gen)}，军中最高为 ${top}。`)}
@@ -412,6 +415,7 @@ function rankWarnings(a){
  const few=m.few||3,solid=rows.filter(x=>!x.r.to&&!x.u.buy.feature&&!has(x.u,'C')&&!has(x.u,'S')&&(m.few||!has(x.u,'W'))).length
  if(solid<few)cat(1,`至少需要 ${few} 支非角色单位，不计虫群、战兽${m.few?'':'和战争机器'}，现有 ${solid} 支。`)
  for(const en of new Set(rows.filter(x=>has(x.u,'N')).map(x=>x.u.en))){const xs=rows.filter(x=>x.u.en===en);if(xs.length>1)at(xs[1],`${xs[0].u.n} 是具名角色，只能带 1 名。`)}
+ for(const x of guests)if(x.u.buy.armyUnique&&mine.some(y=>y.u===x.u))at(x,`${x.u.n} 在主军与盟军中合计只能有 1 个。`)
  if(h.bm&&!m.pts)conf('slot-Q',`「${h.n}」只用于${A.modes.find(x=>x.pts).n}。`)
  if(m.pts&&(lim<m.pts[0]||lim>m.pts[1]))conf('size',`${m.n}使用 ${m.pts.join(' 至 ')} 分的军队。`)
  listLimits(a,h,dy,m,mine,led,lim,rare,cat,at)
@@ -443,7 +447,8 @@ function rankWarnings(a){
   const {r,u,xs,items,c}=x,tags=new Map()
   rankChecks(x,rows,at)
   for(const y of xs){
-   if(y.lost)at(x,`${u.n} 的「${y.i.n}」在当前军表或赛制中不可用${y.i.need?'，或缺少所需的「'+([...poolOf(u).values()].find(i=>i[1].toLowerCase()===y.i.need)?.[0]||y.i.need)+'」':''}。`)
+   if(y.lost&&y.key==='c:General'&&!leadSlot(a,r))at(x,`${u.n} 不能担任主将，必须从所属军表的角色栏中选择。`)
+   else if(y.lost)at(x,`${u.n} 的「${y.i.n}」在当前军表或赛制中不可用${y.i.need?'，或缺少所需的「'+([...poolOf(u).values()].find(i=>i[1].toLowerCase()===y.i.need)?.[0]||y.i.need)+'」':''}。`)
    if(y.i.x){const t=[y.at,y.i.x,y.up].join('|');tags.set(t,[...(tags.get(t)||[]),y])}
    if(y.i.st){const [lo,hi]=y.i.st;if(y.n<lo||hi&&y.n>hi)at(x,`${u.n} 的「${y.i.n}」选了 ${y.n} 个，${hi&&y.n>hi?'最多 '+hi:'至少 '+lo} 个。`)}
    if(y.i.cap)cap(x,y.i,r.u+y.key,`${u.n}的「${y.i.n}」`)
@@ -496,8 +501,14 @@ function rankWarnings(a){
  }
  if(m.same){
   const more=Math.max(0,Math.floor((lim-m.step[0])/m.step[1])),alike=(x,y)=>x.cat===y.cat&&(x.r.u===y.r.u||y.u.buy.like!=null&&within(y.u.buy.like,x.r.u))
-  for(const x of mine)if(!x.r.to&&x.cat>=0&&x.cat<5&&![...h.r,...(dy?.r||[])].some(l=>l.q===x.cat&&(l.hi||l.lo)&&within(l.u,x.r.u))){
-   const n=mine.filter(y=>!y.r.to&&alike(x,y)).length,max=m.same[x.cat]+more;if(n>max)at(mine.findLast(y=>!y.r.to&&alike(x,y)),`${x.u.n} 有 ${n} 支，${m.n}中同一${A.cats[x.cat]}单位最多 ${max} 支。`)}
+  // Matched Play FAQ 1.5.3: a minimum (1+) alone no longer lifts the repeat limit.
+  const limits=[...h.r,...(dy?.r||[])].filter(l=>(!l.r||l.r.includes(m.k))&&(l.hi!=null||l.w!=null||l.mnt||l.opt))
+  const counted=new Set()
+  for(const x of mine)if(!x.r.to&&x.cat>=0&&x.cat<5&&!counted.has(x)&&!(has(x.u,'C')&&has(x.u,'N'))&&!limits.some(l=>(l.q===x.cat||l.q==='*'&&x.cat<4)&&within(l.u,x.r.u))){
+   const group=mine.filter(y=>!y.r.to&&alike(x,y)),max=m.same[x.cat]+more
+   for(const y of group)counted.add(y)
+   if(group.length>max)at(group.at(-1),`${x.u.n} 有 ${group.length} 支，${m.n}中同一${A.cats[x.cat]}单位最多 ${max} 支。`)
+  }
  }
  special(a.fac,h,mine,gen,w)
  if(fund)contingent(a,fund,guests,lords,w,x=>may(x)?ld(x):0)
@@ -592,7 +603,7 @@ function formatText(a){
  if(m.one)t.push(`单个单位的分数上限：${group(m.one,v=>v+'%（'+num(pct(lim,v))+' 分）')}${m.named?'':'，不计具名角色'}`)
  if(m.wiz)t.push(m.wiz.map(([l,p])=>`${l} 级法师每 ${num(p)} 分 1 名`).join('，'))
  if(m.half)t.push('单个单位不超过全军模型数的一半')
- if(m.same){const more=Math.max(0,Math.floor((lim-m.step[0])/m.step[1]));t.push(`同名单位上限：${group(m.same,v=>v+more+' 支')}，军表另有数量限制的除外`)}
+ if(m.same){const more=Math.max(0,Math.floor((lim-m.step[0])/m.step[1]));t.push(`同名单位上限：${group(m.same,v=>v+more+' 支')}，不计具名角色和分遣队。军表另有限制时优先使用，只有最低数量要求（如 1+）时仍受上述上限约束`)}
  if(m.once)t.push('「每 1,000 分 0-X」的单位和选项合计只能选 1 项')
  return t.length?`${m.n}：${t.join('；')}。`:`${m.n}：按军表的百分比和数量限制组建，至少 3 支非角色单位，不计虫群、战兽和战争机器。`
 }

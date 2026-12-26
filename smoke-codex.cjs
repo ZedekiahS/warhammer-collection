@@ -122,6 +122,38 @@ async function boardingAlternatives(page) {
   assert.deepEqual(result,[[['0/0','40 分'],['0/1','60 分']],true,true,true])
 }
 
+// Complete a hand-picked split squad without replacing its setup. The second
+// card is mandatory and the two halves have distinct landing locations.
+async function boardingCompletion(page) {
+  const result=await page.evaluate(()=>{
+    const f=facs.get('lamp')
+    const make=(k,n,fl,pts)=>({k,n:k,en:k,f:f.id,r:'夜巡',fk:[],fl,buy:{t:[1],s:[[String(n),n+' 人',n,[pts]]]},
+      load:{names:['队员'],sizes:{[n]:[[n]]},stock:[['lamp']]}})
+    const foot=make('beacons',6,'B',251),chief=make('warden',1,'C',170)
+    const d={en:'Watchfire',ba:{groups:[{keys:[foot.k],need:[chief.k],max:1},{keys:[chief.k],max:1}],
+      sizes:{beacons:['6'],warden:['1']},split:{beacons:{6:{first:3}}},e:[],limits:[],bearers:[]}}
+    for(const u of [foot,chief])units.set(u.k,u)
+    A.patrol={k:'ba',pts:500,enh:2,common:[]}
+    f.dets.push(d)
+    try{
+      const a={...blankArmy(1),fac:f.id,size:'ba',dets:[patrolKey(d)],zones:1}
+      const r=addRow(a,{...fresh(foot,a),first:[2,3,5],entry:[0,1],note:'west'})
+      const before=JSON.stringify(a),next=patrolDraft(a,null,true)
+      const saved=readArmies({lists:[next],active:0},new Set(),new Set()).lists[0]
+      const out=[JSON.stringify(a)===before,saved.rows[0].first,saved.rows[0].note,saved.rows[1].w,total(saved),
+        patrolLanding(saved).parts.map(x=>[x.z,x.pts]),warnings(saved)]
+      saved.rows[0].entry=[1,1]
+      r.w=true
+      return [...out,warnings(saved).some(t=>t.includes('入口 1')),patrolDraft(a,null,true)===null]
+    }finally{
+      for(const u of [foot,chief])units.delete(u.k)
+      f.dets.pop()
+      delete A.patrol
+    }
+  })
+  assert.deepEqual(result,[true,[2,3,5],'west',true,421,[[0,126],[1,126],[1,170]],[],true,true])
+}
+
 // Passenger links belong to the army. An attached leader contributes its own seat cost.
 async function transport(browser,url) {
   const page=await browser.newPage({viewport:{width:1500,height:920}})
@@ -815,6 +847,7 @@ async function test() {
     await boarding(page)
     await boardingPresets(page)
     await boardingAlternatives(page)
+    await boardingCompletion(page)
     await muster(page)
     await squad(page)
     await regiment(page)

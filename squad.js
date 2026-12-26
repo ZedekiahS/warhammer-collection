@@ -45,9 +45,50 @@ const omenOf=(a,r)=>omenTargets(a,r).find(x=>r.e==='ally:'+x.id)
 function issuedWeapon(a,r){
  const g=teamOf(a).grant
  if(!g||!a.dets.includes(g.item)||!g.allow.includes(r.u))return ''
+ if(units.get(r.u).buy.grenade?.personal===g.item)return ''
  const specific=g.better?.[r.u],own=specific&&(!specific.loads.length||specific.loads.includes(r.s))
  const [n,,atk,hit,dmg,traits]=own?specific.profile:g.profile,plus=g.attackBonus?.includes(r.u)
  return [(own?'沿用原配':'装备增配')+' · '+n,'攻击 '+(+atk+(plus?1:0))+(plus?'（含 +1）':''),'命中 '+hit,'伤害 '+dmg,traits,own&&g.balance?'平衡':'',g.shared?'全队每场共 '+g.shared+' 次':''].filter(Boolean).join('　')
+}
+// Personal access never consumes one of the selected team's grenades. The
+// adaptive allowance is shared by all copies of that particular operative.
+function grenadeInfo(a,r){
+ const {grenade:g,noGrenade:deny}=units.get(r.u).buy,lines=[]
+ if(g){
+  const source=g.shared?'同类特工每转折点共用，各 1 次':'自带手雷'
+  const items=g.hit?[g.items.slice(0,2).join('、')+'（命中 '+g.hit+'）',...g.items.slice(2)]:g.items
+  lines.push(source+' · '+items.join('、')+'，不扣全队额度。'+(g.note||''))
+ }
+ const shots=a.dets.includes('EXPLOSIVE GRENADES'),actions=a.dets.some(k=>['UTILITY GRENADES','ADDITIONAL UTILITY GRENADES','PSYK-OUT GRENADES'].includes(k))
+ const restricted=[]
+ if(shots&&(deny==='both'||deny==='weapon'))restricted.push('爆炸手雷')
+ if(actions&&(deny==='both'||deny==='action'))restricted.push('战术手雷')
+ if(restricted.length)lines.push('不能使用全队的'+restricted.join('、')+'。')
+ return lines.join(' ')
+}
+// Only count starting models relevant to the opponent's Kill Op. Retain
+// every model for composition, deployment and inventory. Tac Ops are
+// secret, so the briefing shows eligible cards without saving a selection.
+function approvedOps(a){
+ const {ops}=A,{types,aspects}=teamOf(a)
+ if(!ops||!types)return ''
+ const ignored=a.rows.filter(r=>units.get(r.u).buy.ignoreKill)
+ const size=a.rows.length-ignored.length,limits=ops.grades[size],allowed=types.slice()
+ const info=[`我方 ${a.rows.length} 名特工，对手按 ${size} 名计算击杀行动。`]
+ if(ignored.length)info.push('不计入击杀的特工 · '+[...new Set(ignored.map(r=>units.get(r.u).n))].join('、')+'。')
+ if(limits)info.push('对手达到击杀等级 1–5 所需的累计失能人数 · '+limits.join(' / ')+'。')
+ else info.push('当前人数超出 5–14 名计分表范围。')
+ if(aspects){
+  const counts=Object.entries(aspects).map(([kw,[deck,keys]])=>({kw,deck,n:a.rows.filter(r=>keys.includes(r.u)).length}))
+  const top=Math.max(...counts.map(x=>x.n))
+  info.push(counts.map(x=>x.kw+' '+x.n+' 名').join('，')+'。可选人数最多的支派对应的原型，并列时可任选其一。')
+  if(top)allowed.push(...counts.filter(x=>x.n===top).map(x=>x.deck))
+  if(top===a.rows.length&&top)info.push('全队同一支派，每种支派战技每转折点限两次。')
+ }
+ const cards=allowed.map(deck=>'<p><b>'+esc(deck)+'</b></p>'+ops.decks[deck].map(([name,t])=>
+  '<details><summary>'+esc(name)+'</summary><div class="ruletext note6">'+text(t)+'</div></details>').join('')).join('')
+ return '<details class="note6" data-ops><summary>核准任务 2026 · 击杀计数 '+size+' 名 · 可用战术行动 '+(allowed.length*3)+' 张</summary>'+
+  info.map(t=>'<p class="hint6">'+esc(t)+'</p>').join('')+'<p class="hint6">秘密选一张战术行动。展开可查阅，选择不记入公开名单。</p>'+cards+'</details>'
 }
 function astralTarget(a,r){
  const s=teamOf(a).astral,opts=s?.targets[r.u]
@@ -120,7 +161,8 @@ function runeResult(a){
 }
 function teamInfo(a,r){
  const {pick,demote,warrant,omen,steps,stock,cloak,extraKit}=teamOf(a),info=[loadout(r),describe(r)]
- info.push(issuedWeapon(a,r),astralTarget(a,r)?.n,deployment(a,r))
+ info.push(issuedWeapon(a,r),grenadeInfo(a,r),astralTarget(a,r)?.n,deployment(a,r))
+ if(units.get(r.u).buy.ignoreKill)info.push('不计入对手的击杀行动')
  if(extraKit?.by===r.u){
   const item=bonusItem(a,extraKit)
   info.push(extraKit.title+' · '+(item?'加选「'+item.n+'」':extraKit.hint))
@@ -178,6 +220,10 @@ function teamHint(a){
  return lines.map(t=>`<p class="hint6">${esc(t)}</p>`).join('')+'<p class="hint6">自动检查名额、每种特工和武器的上限，以及装备数量。装备选项按编制清单列出。</p>'
 }
 function teamNotes(a,r){
+ const grenades=grenadeInfo(a,r)
+ return (grenades?'<p class="hint6">'+esc(grenades)+'</p>':'')+operativeNotes(a,r)
+}
+function operativeNotes(a,r){
  const {stim,omen,deploy}=teamOf(a),weapon=issuedWeapon(a,r)
  if(weapon||deploy)return [weapon,deploy&&(!deploy.only||deploy.only===r.u)?deploy.hint:''].filter(Boolean).map(t=>`<p class="hint6">${esc(t)}</p>`).join('')
  if(omen?.by===r.u)return `<div class="ruletext note6"><b>凶兆</b>${text(omen.t)}</div>`
@@ -270,7 +316,7 @@ function pickTeam(a,id){
 }
 function teamMeter(a){
  const {gs}=seat(a),used=gs.reduce((n,g)=>n+Math.ceil(g.used),0),n=gs.reduce((n,g)=>n+g.n,0),kit=extrasOf(a).filter(x=>!x.ploy).length
- return `<div class="meter6"><div><strong>${a.rows.length}</strong> 名特工</div><span>名额 <b class="${used>n?'warn6':''}">${used}/${n}</b>　·　装备 <b class="${kit>kitMax(a)?'warn6':''}">${kit}/${kitMax(a)}</b></span><div class="track6"><i style="width:${Math.min(100,100*used/n)}%"></i></div></div>`
+ return `<div class="meter6"><div><strong>${a.rows.length}</strong> 名特工</div><span>名额 <b class="${used>n?'warn6':''}">${used}/${n}</b>　·　装备 <b class="${kit>kitMax(a)?'warn6':''}">${kit}/${kitMax(a)}</b></span><div class="track6"><i style="width:${Math.min(100,100*used/n)}%"></i></div></div>`+approvedOps(a)
 }
 // Equipment and the ploys that take the place of an operative, ticked in the options column
 function extraGroups(a){

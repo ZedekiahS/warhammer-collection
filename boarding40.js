@@ -12,6 +12,12 @@ const patrolSizes=(a,u)=>rosterSizes(u).filter(x=>patrolAllowed(a,u).includes(x[
 const patrolSplit=(a,r)=>patrolRules(a)?.split[r.u]?.[r.s]
 const isCharacter40=r=>has(units.get(r.u),'C')
 const patrolChief=(a,u)=>(!has(u,'N')||patrolRules(a)?.losePack?.includes(u.k))&&(has(u,'C')||!a.rows.some(isCharacter40))
+function patrolChiefConflict(p,u){
+ if(!has(u,'C')||!has(u,'N')||p.losePack?.includes(u.k))return ''
+ const alone=p.groups.some(g=>g.others===0&&g.keys.includes(u.k))
+ if(!alone&&Object.keys(p.sizes).some(k=>has(units.get(k),'C')&&(!has(units.get(k),'N')||p.losePack?.includes(k))))return ''
+ return u.n+' 是角色且不能担任军阀。'+(alone?'它不能与其他角色同编。':'本分队没有其他合资格的角色。')+'编入后无法指定合法军阀。'
+}
 const patrolFirst=(r,s)=>{
  const xs=bodies40(r)
  if(s.platform)xs.sort((a,b)=>+(b.type===s.platform)-+(a.type===s.platform))
@@ -24,6 +30,7 @@ function patrolEnh(a){
 }
 function patrolRead(r){
  const out={}
+ if(Array.isArray(r.entry))out.entry=r.entry.slice(0,2).map(n=>Number.isInteger(n)&&n>=0&&n<=99?n:null)
  if(Array.isArray(r.first))out.first=[...new Set(r.first.slice(0,64).map(id=>int(id,1,999999)))]
  if(r.secondToken)out.secondToken=true
  if(r.gun)out.gun=String(r.gun).slice(0,200)
@@ -31,7 +38,7 @@ function patrolRead(r){
  return out
 }
 function patrolEdit(a,r,d,el){
- if(d.set==='s'||d.set==='mix'){delete r.first;delete r.chief;delete r.secondToken}
+ if(d.set==='s'||d.set==='mix'){delete r.first;delete r.chief;delete r.secondToken;delete r.entry}
  if(d.set==='e')delete r.gun
  if(d.set==='gun')r.gun=el.value
  if(d.set==='chief')r.chief=+el.value
@@ -53,9 +60,12 @@ function patrolGroupNote(g){
  const names=ks=>ks.map(k=>units.get(k).n).join('、')
  return [g.per?'每支'+names(g.per)+'提供下列各一支的名额':'',g.need?'需先编入'+names(g.need):'',g.others===0?'不能有其他角色':g.others===1?'需恰好另有一个角色单位':'',g.distinct?'同一单位卡不可重复':''].filter(Boolean).join('。')
 }
-function patrolChecks(a,quick=false){
+function patrolChecks(a,quick=false,missing){
  const p=patrolRules(a),rows=a.rows,w=[],chars=rows.filter(isCharacter40)
  const on=(r,t)=>w.push(quick?t:spot('open:'+r.id,t))
+ // The builder can repair a shortfall by adding one of these cards. Every
+ // other error remains a hard stop, including a player's locked warlord.
+ const need=(r,ks,t)=>missing&&ks?.length?missing.push(ks):on(r,t)
  const conf=t=>w.push(quick?t:spot('conf:det',t))
  if(!p||a.dets.length!==1){conf('请为跳帮巡逻队选择一个本派系的跳帮分队。');return w}
  const of=ks=>rows.filter(r=>ks.includes(r.u)),count=ks=>of(ks).length,names=ks=>ks.map(k=>units.get(k).n).join('、')
@@ -69,9 +79,11 @@ function patrolChecks(a,quick=false){
    continue
   }
   if(!ss.includes(r.s))on(r,u.n+' 允许的起始人数为 '+patrolSizes(a,u).map(s=>s[2]).join(' 或 ')+'。')
-  if(p.escort?.[r.u]&&!count(p.escort[r.u]))on(r,u.n+' 需要可率领的单位「'+names(p.escort[r.u])+'」。')
+  const conflict=patrolChiefConflict(p,u)
+  if(conflict)on(r,conflict)
+  if(p.escort?.[r.u]&&!count(p.escort[r.u]))need(r,p.escort[r.u],u.n+' 需要可率领的单位「'+names(p.escort[r.u])+'」。')
   if(has(u,'E')&&rows.some(x=>r!==x&&units.get(x.u).en===u.en))on(r,'史诗英雄「'+u.n+'」只能编入一次。')
-  if(p.protect?.includes(r.u)&&!count(p.hosts))on(r,u.n+' 必须加入一支指挥小队。')
+  if(p.protect?.includes(r.u)&&!count(p.hosts))need(r,p.hosts,u.n+' 必须加入一支指挥小队。')
  }
  for(const [i,g] of p.groups.entries()){
   const cur=of(g.keys),max=patrolGroupMax(a,g)
@@ -79,21 +91,27 @@ function patrolChecks(a,quick=false){
   if(!g.each&&cur.length>max)on(cur.at(-1),patrolGroupTitle(g,i)+' 合计 '+cur.length+' 支，上限 '+max+' 支。')
   if(g.each||g.distinct)for(const id of new Set(cur.map(r=>r.u))){
    const n=count([id]),cap=patrolLimit(a,g)
-   if(n>cap)on(cur.findLast(r=>r.u===id),units.get(id).n+' 共 '+n+' 支，上限 '+cap+' 支。'+(g.per?patrolGroupNote(g):''))
+   if(n>cap)need(cur.findLast(r=>r.u===id),g.distinct?null:g.per,units.get(id).n+' 共 '+n+' 支，上限 '+cap+' 支。'+(g.per?patrolGroupNote(g):''))
   }
-  if(g.need&&!count(g.need)||g.others!=null&&chars.filter(r=>!g.keys.includes(r.u)).length!==g.others)on(cur[0],units.get(cur[0].u).n+' · '+patrolGroupNote(g))
+  const other=chars.filter(r=>!g.keys.includes(r.u)).length
+  if(g.need&&!count(g.need))need(cur[0],g.need,units.get(cur[0].u).n+' · '+patrolGroupNote(g))
+  if(g.others!=null&&other!==g.others)need(cur[0],other<g.others?Object.keys(p.sizes).filter(k=>!g.keys.includes(k)&&has(units.get(k),'C')):null,units.get(cur[0].u).n+' · '+patrolGroupNote(g))
  }
- for(const [left,right] of p.limits)if(count(left)>count(right))on(of(left).at(-1),names(left)+' 合计不可超过 '+names(right)+' 的数量，当前 '+count(left)+' / '+count(right)+'。')
+ for(const [left,right] of p.limits)if(count(left)>count(right))need(of(left).at(-1),right,names(left)+' 合计不可超过 '+names(right)+' 的数量，当前 '+count(left)+' / '+count(right)+'。')
  for(const [x,y,n] of p.rivals||[])if(rows.some(r=>has(units.get(r.u),x))&&rows.some(r=>has(units.get(r.u),y)))conf(n+' 部队不能同时编入。')
  for(const [xs,ys] of A.exclusive||[])if(count(xs)&&count(ys))on(of(ys)[0],which(a,of(xs)[0])+' 与 '+which(a,of(ys)[0])+' 不能同时编入。')
  const chapters=new Set([p.chapter,...rows.flatMap(r=>units.get(r.u).fk.filter(c=>A.chapters?.[c]))].filter(Boolean))
  if(chapters.size>1)conf('跳帮部队必须来自同一战团，当前有 '+[...chapters].map(c=>A.chapters?.[c]).join('、')+'。')
  for(const [c,ks,t] of A.ban||[])if(chapters.has(c)&&count(ks))on(of(ks)[0],t)
  const lords=rows.filter(r=>r.w),must=rows.filter(r=>has(units.get(r.u),'M'))
- if(rows.length&&lords.length!==1)on(lords[1]||rows.find(r=>patrolChief(a,units.get(r.u)))||rows[0],'跳帮行动须指定一位军阀。有角色时必须由角色担任。')
+ if(rows.length&&lords.length!==1){
+  const able=rows.find(r=>patrolChief(a,units.get(r.u)))
+  need(lords[1]||able||rows[0],!lords.length&&!able?Object.keys(p.sizes).filter(k=>patrolChief(a,units.get(k))):null,'跳帮行动须指定一位军阀。有角色时必须由角色担任。')
+ }
  for(const r of lords)if(!patrolChief(a,units.get(r.u)))on(r,which(a,r)+' 不能在当前编制下担任军阀。')
  for(const r of must)if(!r.w)on(r,which(a,r)+' 必须担任军阀。')
  if(quick)return w
+ if(a.zones)for(const t of patrolLanding(a).issues)conf(t)
  const pts=total(a)
  if(pts>limitOf(a))conf('跳帮巡逻队超出 '+(pts-limitOf(a))+' 分。')
  const picked=rows.filter(r=>r.e)
@@ -118,47 +136,62 @@ function patrolChecks(a,quick=false){
  return [...new Set([...w,...gearWarnings(a)])]
 }
 
+function patrolLeader(a,locked){
+ if(locked)return
+ const chief=a.rows.find(v=>has(units.get(v.u),'M'))||a.rows.find(v=>patrolChief(a,units.get(v.u)))
+ for(const r of a.rows)r.w=r===chief
+}
+// Repair prerequisites before spending on optional units. Try the smallest
+// affordable supporting squads first and backtrack on any incompatible pick.
+function patrolSupport(a,available,locked){
+ patrolLeader(a,locked)
+ const missing=[]
+ if(total(a)>limitOf(a)||patrolChecks(a,true,missing).length)return false
+ if(!missing.length)return !patrolChecks(a).length
+ for(const x of available){
+  if(!missing[0].includes(x.u.k)||x.pts+total(a)>limitOf(a))continue
+  addRow(a,{...fresh(x.u,a),s:x.s})
+  if(patrolSupport(a,available,locked))return true
+  a.rows.pop();a.next--
+ }
+ return false
+}
 // Try different first units, then fill under the same caps as manual lists.
 // The result is a starting roster, not a promise to maximise the points spent.
-function patrolDraft(a,required){
+function patrolDraft(a,required,keep=false){
  const p=patrolRules(a)
  if(!p)return null
  const picks=Object.keys(p.sizes).filter(k=>!p.alias?.[k]).flatMap(k=>{
   const u=units.get(k)
   return patrolSizes(a,u).map(s=>({u,s:s[0],pts:s[3][0],hero:has(u,'C'),leg:u.leg}))
  }).sort((x,y)=>Number(!!x.leg)-Number(!!y.leg)||y.pts-x.pts)
- const available=picks.filter(x=>!x.leg)
+ const available=picks.filter(x=>!x.leg&&!patrolChiefConflict(p,x.u))
  const anchor=required&&available.find(x=>x.u.k===required.u&&x.s===required.s)
  if(required&&!anchor)return null
+ const base=keep?structuredClone(a):{...a,rows:[],next:1}
+ const locked=base.rows.some(r=>r.w)
+ if(anchor)for(let i=0;i<(required.copies||1);i++)addRow(base,{...fresh(anchor.u,base),s:anchor.s,g:required.g||{}})
+ if(base.rows.length&&!patrolSupport(base,available.slice().reverse(),locked))return null
  const troops=available.filter(x=>!x.hero)
  const starters=[...troops.filter(x=>has(x.u,'B')),...troops.filter(x=>!has(x.u,'B')),...available.filter(x=>x.hero)]
  let best=null,score=-1
  for(const seed of [...starters.slice(0,12),...available.filter(x=>x.hero).slice(0,8),null]){
-  const next={...a,rows:[],next:1},order=seed?[seed,...available]:available
-  if(anchor){
-   for(let i=0;i<(required.copies||1);i++){
-    const row=addRow(next,{...fresh(anchor.u,next),s:anchor.s,g:required.g||{}})
-    row.w=i===0
-   }
-   if(total(next)>limitOf(a)||patrolChecks(next).length)return null
-  }
+  const next=structuredClone(base),order=seed?[seed,...available]:available
   for(let pass=0;pass<7;pass++){
    const n=next.rows.length
    for(const x of order){
     if(next.rows.length>15||x.pts+total(next)>limitOf(a))continue
     const r=addRow(next,{...fresh(x.u,next),s:x.s})
-    const chief=next.rows.find(v=>has(units.get(v.u),'M'))||next.rows.find(v=>patrolChief(next,units.get(v.u)))
-    for(const v of next.rows)v.w=v===chief
+    patrolLeader(next,locked)
     if(total(next)>limitOf(a)||patrolChecks(next,true).length||plan40(r).issues.length){
      next.rows.pop();next.next--
-     const restore=next.rows.find(v=>has(units.get(v.u),'M'))||next.rows.find(v=>patrolChief(next,units.get(v.u)))
-     for(const v of next.rows)v.w=v===restore
+     patrolLeader(next,locked)
     }
    }
    if(next.rows.length===n||total(next)===limitOf(a))break
   }
   const value=total(next)-(troops.length&&next.rows.every(isCharacter40)?limitOf(a):0)
-  if(value>score&&!patrolChecks(next).length){best=next;score=value}
+  if((!best||value>score)&&!patrolChecks(next).length){best=next;score=value}
   if(score===limitOf(a))break
  }
  return best
@@ -174,20 +207,92 @@ function patrolBoard(a){
   const rows=a.rows.filter(r=>g.keys.includes(r.u)),cap=patrolGroupMax(a,g),max=patrolLimit(a,g)
   const entries=g.keys.map(k=>{
    const u=units.get(k),ss=patrolSizes(a,u)
-   return offered(a,u,{max,sub:[ss.map(s=>s[2]).join('/')+' 人',...u.fk.filter(c=>A.chapters?.[c]).map(c=>A.chapters?.[c]),u.leg?G.legWord:'',p.alias?.[k]?'旧名待核对':'',u.en].filter(Boolean).join(' · ')})
+   return offered(a,u,{max,sub:[ss.map(s=>s[2]).join('/')+' 人',...u.fk.filter(c=>A.chapters?.[c]).map(c=>A.chapters?.[c]),u.leg?G.legWord:'',p.alias?.[k]?'旧名待核对':'',patrolChiefConflict(p,u),u.en].filter(Boolean).join(' · ')})
   })
   parts.push({id:String(i),t:patrolGroupTitle(g,i),lim:g.each?'每种 ≤ '+cap:rows.length+' / '+cap,note:patrolGroupNote(g),bad:!g.each&&rows.length>cap||entries.some(x=>x.have>max),rows:rows.map(r=>armyRow(a,r)),units:entries})
  }
  if(invalid.length)parts.push({id:'?',t:'不在当前征召表中',bad:true,rows:invalid.map(r=>armyRow(a,r))})
  return [{id:'',t:d?.n||'请先选择跳帮分队',place:1,parts}]
 }
+// First deployment only. The mission supplies the number of usable entry
+// zones. A saved choice belongs to the boarding squad, not a numbered model.
+function patrolLanding(a){
+ const p=patrolRules(a),rule=p.entry||{},pair=rule.together,parts=[],issues=[]
+ const zones=Array.from({length:a.zones},()=>[])
+ for(const r of a.rows){
+  if(p.protect?.includes(r.u)&&a.rows.some(v=>p.hosts.includes(v.u)))continue
+  const s=patrolSplit(a,r),first=s&&patrolFirst(r,s),n=costOf(a,r)
+  const type=rule.asCharacter?.[r.u],chief=type!=null&&bodies40(r).find(b=>b.type===type)
+  const guard=p.hosts?.includes(r.u)&&a.rows.find(v=>p.protect.includes(v.u))
+  for(let i=0;i<(s?2:1);i++){
+   const flex=chief&&(!s||first.includes(chief.id)===(i===0))
+   const solo=rule.alone?.includes(r.u),hero=isCharacter40(r)
+   const order=solo?5:r.u===pair?.host?0:pair?.guests.includes(r.u)?4:flex?3:hero?2:1
+   const label=which(a,r)+(s?' · 第'+(i+1)+'队':'')+(guard?' + '+which(a,guard):'')
+   const role=solo?'独占':flex?'可按角色':hero?'角色':'非角色'
+   const pts=s?Math.ceil(n/2):n+(guard?costOf(a,guard):0)
+   parts.push({r,i,label,role,pts,order,flex,solo,hero,z:r.entry?.[i]??null})
+  }
+ }
+ function problem(xs){
+  if(xs.length<2)return ''
+  const single=xs.find(x=>x.solo)
+  if(single)return single.label+' 必须独占入口区。'
+  let left=xs
+  if(pair&&xs.some(x=>x.r.u===pair.host)){
+   const extra=new Set(pair.guests)
+   left=xs.filter(x=>!extra.delete(x.r.u))
+  }
+  if(left.length>2||left.filter(x=>x.hero).length>1||left.filter(x=>!x.hero&&!x.flex).length>1)
+   return '最多容纳 1 支角色和 1 支非角色单位。'
+  return ''
+ }
+ for(const x of parts)if(x.z){
+  if(x.z>a.zones)issues.push(x.label+' 指定的入口 '+x.z+' 已超出地图范围。')
+  else zones[x.z-1].push(x)
+ }
+ for(const x of parts.filter(x=>x.z==null).sort((x,y)=>x.order-y.order)){
+  const fits=ys=>!problem([...ys,x])
+  // Kroot companions use a Carnivore zone before taking a zone on their own.
+  let idx=pair?.guests.includes(x.r.u)?zones.findIndex(ys=>ys.some(y=>y.r.u===pair.host)&&fits(ys)):-1
+  if(idx<0)idx=zones.findIndex(ys=>!ys.length)
+  if(idx<0)idx=zones.findIndex(fits)
+  x.z=idx+1
+  if(idx>=0)zones[idx].push(x)
+ }
+ zones.forEach((xs,i)=>{
+  const t=problem(xs)
+  if(t)issues.push('入口 '+(i+1)+'（'+xs.map(x=>x.label).join('、')+'）'+t)
+ })
+ return {parts,issues}
+}
+const patrolZoneName=z=>z?'入口 '+z:'预备队'
+function patrolLandingPicker(a){
+ if(!a.rows.length)return ''
+ const count=field('首轮部署可用入口区数量 · 按任务图填写',`<input type="number" min="0" max="99" placeholder="填写后预排" data-army="zones" value="${a.zones||''}">`)
+ if(!a.zones)return count
+ const {parts}=patrolLanding(a),n=parts.filter(x=>x.z>0).length
+ const fields=parts.map(({r,i,label,pts,role,z})=>{
+  const v=r.entry?.[i]??-1
+  const opts=Array.from({length:a.zones+1},(_,j)=>opt(j,patrolZoneName(j),v))
+  if(v>a.zones)opts.push(opt(v,'入口 '+v+'（超出）',v))
+  return field(esc(label)+' · '+role+' · '+pts+' 分',`<select data-army="entry" data-id="${r.id}" data-part="${i}">${opt(-1,v<0?'自动 · '+patrolZoneName(z):'自动',v)}${opts.join('')}</select>`)
+ }).join('')
+ return count+`<details class="bundle6" open><summary>入口预排 · 上场 ${n} / ${parts.length}　预备 ${parts.length-n}</summary>
+ <p class="hint6">先保留指定位置，再按分组自动排入。每区各限一支角色与非角色单位，分队特例另计。拆分后每队分数向上取整，建军仍按原价。任务地图、额外入口与实际增援方式请在对局时确认。</p>
+ <div class="tools6">${fields}</div>${act('resetentries','恢复全部自动预排')}</details>`
+}
+function patrolLandingText(a){
+ if(!a.zones)return []
+ return ['','入口预排 · '+a.zones+' 个入口区',...patrolLanding(a).parts.map(x=>patrolZoneName(x.z)+' · '+x.label+' · '+x.role+' · '+x.pts+' 分')]
+}
 function patrolPicker(a){
  const ds=patrolDets(facs.get(a.fac)),d=patrolDet(a)
  const pick=field('跳帮分队',`<select data-army="patrol">${opt('','请选择一个分队',d?'1':'')}${ds.map(t=>opt(patrolKey(t),t.n+' · '+t.en,a.dets[0])).join('')}</select>`)
  if(!d)return spotted('det',pick)
  const p=d.ba,link='f/'+a.fac+'/det/'+facs.get(a.fac).dets.indexOf(d)
- return spotted('det',pick+`<div class="tools6">${act('draft',a.rows.length?'另建自动军表':'自动建军','plus','solid6')}${jump(link,'分队规则','book')}</div>
- <p class="hint6">用初始装备和非传奇单位生成一份不超过 500 分的参考军表，自动指定军阀。${a.rows.length?'当前军表会保留。':''}</p>`+patrolTable(d))
+ return spotted('det',pick+`<div class="tools6">${a.rows.length?act('completepatrol','保留已选并补齐','plus','solid6'):''}${act('draft',a.rows.length?'另建自动军表':'自动建军','plus',a.rows.length?'':'solid6')}${jump(link,'分队规则','book')}</div>
+ <p class="hint6">${a.rows.length?'补齐会保留已选配置与指定军阀，优先补足前置单位。另建会从空表开始。两者都会保留原表。':'自动指定军阀。'}新增单位使用初始装备，跳过传奇单位，总分不超过 500 分。</p>`+patrolLandingPicker(a)+patrolTable(d))
 }
 function patrolChanges(c){
  if(!c||!Object.keys(c).length)return ''
@@ -272,7 +377,7 @@ function patrolInfo(a,r,full=false){
  }
  return bits.filter(Boolean).join('　·　')
 }
-function startPatrol(a,v,fill){
+function startPatrol(a,v,fill,keep=false){
  const [id,index,i,j]=v.split('/'),f=facs.get(id),source=f?.dets?.[index]
  const match=source?.ba?.review?.[i],option=match?.options?.[j]
  if(i!=null&&!option)return
@@ -281,10 +386,13 @@ function startPatrol(a,v,fill){
  let next=fill?a:{...blankArmy(armies.lists.length+1),size:A.patrol.k,fac:id,dets:[patrolKey(d)],name:d.n+' · 跳帮巡逻队'}
  if(fill||option){
   const picked=option?.u||match?.unit||match?.alternative
-  next=patrolDraft(next,option&&{...option,u:picked})
+  next=patrolDraft(next,option&&{...option,u:picked},keep)
+  if(keep&&!next)return notice('保留当前选择时无法补齐。请检查军表提示、军阀人选和前置单位所需分数。')
   if(!next)return notice('当前分队未找到可自动完成的编组，请按征召表手动添加。')
+  if(keep&&next.rows.length===a.rows.length&&a.rows.some(r=>r.w))return notice('未找到可追加的合法单位，已保留原军表。')
   if(match?.proxy)next.rows[0].note='替代模型 · '+match.old
-  if(match)next.name=(d.n+' · '+units.get(picked).n+' '+(armies.lists.length+1)).slice(0,54)
+  if(keep)next.name=a.name.slice(0,40)+' · 补齐 '+(armies.lists.length+1)
+  else if(match)next.name=(d.n+' · '+units.get(picked).n+' '+(armies.lists.length+1)).slice(0,54)
   else if(a.rows.length)next.name=(patrolDet(a).n+' · 跳帮 '+(armies.lists.length+1)).slice(0,54)
  }
  if(fill&&!a.rows.length)Object.assign(a,next)

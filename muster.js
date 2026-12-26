@@ -53,6 +53,7 @@ function readArmies(raw,lost,changed){
   if(new Set(rows.map(r=>r.id)).size<rows.length)throw Error('duplicate id')
   const size=scored?(a.size==='x'||musterSizes().some(s=>s.k===a.size)?a.size:usualSize):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
   const out={name:String(a.name||'未命名'+W.army).slice(0,54),size,limit:int(a.limit,1,999999),fac,dets:[...new Set(a.dets)].filter(d=>patrol(a)?patrolDets(facs.get(fac)).some(t=>patrolKey(t)===d):detOf(fac,d)),rows,next:Math.max(int(a.next,1,1e9),1,...rows.map(r=>r.id+1))}
+  if(patrol(out)&&a.zones>0)out.zones=int(a.zones,1,99)
   if(fac)mode.tidy?.(out)
   return out
  })
@@ -574,7 +575,7 @@ function exportText(){
  const a=army(),f=facs.get(a.fac),w=warnings(a)
  if(!scored)return download(a.name+'.txt','\uFEFF'+exportTeam(a).join('\r\n'),'text/plain')
  const line=r=>`${units.get(r.u).n}（${units.get(r.u).en}） ${costOf(a,r)} 分\r\n    ${rowInfo(a,r)}${units.get(r.u).load?'　'+summary40(r):''}${patrol(a)&&patrolSplit(a,r)?'\r\n    '+patrolInfo(a,r,true):''}`
- download(a.name+'.txt','\uFEFF'+[`${a.name}　|　${total(a)} / ${limitOf(a)} 分`,`${G.title} ${G.edition}　${f.n}　${sizeRule(a)?.n||'自定义分数'}`,...(mode.text?mode.text(a):['分队：'+(patrolDet(a)?.n||detsOf(a).map(d=>`${d.n}（${d.tag}）`).join('；')||'未选择'),'',...a.rows.map(line)]),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','分数数据更新于 '+G.updated].join('\r\n'),'text/plain')
+ download(a.name+'.txt','\uFEFF'+[`${a.name}　|　${total(a)} / ${limitOf(a)} 分`,`${G.title} ${G.edition}　${f.n}　${sizeRule(a)?.n||'自定义分数'}`,...(mode.text?mode.text(a):['分队：'+(patrolDet(a)?.n||detsOf(a).map(d=>`${d.n}（${d.tag}）`).join('；')||'未选择'),'',...a.rows.map(line),...(patrolDet(a)?patrolLandingText(a):[])]),...(w.length?['','待核对：',...w.map(x=>'- '+x)]:[]),'','分数数据更新于 '+G.updated].join('\r\n'),'text/plain')
 }
 function redraw(){save();drawNav();inPlace(()=>{$('main').innerHTML=page==='owned'?ownedPage():page==='lists'?listsPage():benchPage()})}
 // Refresh figures in place so that the field being edited keeps its focus.
@@ -617,6 +618,8 @@ function run(b,ev){
  if(!['edit','ownedit','undo','backup','restore','text'].includes(act_))undo=null
  switch(act_){
  case 'patrol':case 'draft':return startPatrol(a,v,act_==='draft')
+ case 'completepatrol':return startPatrol(a,v,true,true)
+ case 'resetentries':for(const r of a.rows)delete r.entry;break
  case 'resplit':delete row.first;break
  case 'clearstandard':row.to=0;delete row.ride;delete row.split;delete row.extraSeats;delete row.character;break
  case 'fac':chooseFac(a,v);freshOffer();save();return page==='army'?redraw():go('army')
@@ -674,6 +677,7 @@ function edit(ev){
   if(d.army==='size'){
    const was=patrol(a);a.size=el.value
    if(patrol(a)!==was){
+    delete a.zones;for(const r of a.rows)delete r.entry
     a.dets=[];openRow=0;freshOffer()
     if(!patrol(a))for(const r of a.rows)if(units.get(r.u).boardingSizes?.some(x=>x[0]===r.s)){
      const fallback=units.get(r.u).buy.s.find(x=>x[2]>=models(r))||units.get(r.u).buy.s[0]
@@ -683,6 +687,15 @@ function edit(ev){
    }
   }
   if(d.army==='patrol'){a.dets=el.value?[el.value]:[];freshOffer()}
+  if(d.army==='zones'){
+   a.zones=int(el.value,0,99)
+   if(!a.zones)for(const r of a.rows)delete r.entry
+  }
+  if(d.army==='entry'){
+   const r=a.rows.find(x=>x.id===+d.id)
+   r.entry??=[]
+   r.entry[+d.part]=el.value==='-1'?null:+el.value
+  }
   if(d.army==='limit'){a.limit=int(el.value,1,999999);save();if($('rows6'))drawDesk();return}
   if(d.army==='fac'){chooseFac(a,el.value);freshOffer()}
   if(d.army==='det')a.dets=el.checked?[...a.dets,el.value]:a.dets.filter(x=>x!==el.value)
