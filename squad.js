@@ -69,9 +69,9 @@ function grenadeInfo(a,r){
 // Only count starting models relevant to the opponent's Kill Op. Retain
 // every model for composition, deployment and inventory. Tac Ops are
 // secret, so the briefing shows eligible cards without saving a selection.
-function approvedOps(a){
+function teamOpBrief(a){
  const {ops}=A,{types,aspects}=teamOf(a)
- if(!ops||!types)return ''
+ if(!ops||!types)return
  const ignored=a.rows.filter(r=>units.get(r.u).buy.ignoreKill)
  const size=a.rows.length-ignored.length,limits=ops.grades[size],allowed=types.slice()
  const info=[`我方 ${a.rows.length} 名特工，对手按 ${size} 名计算击杀行动。`]
@@ -85,6 +85,12 @@ function approvedOps(a){
   if(top)allowed.push(...counts.filter(x=>x.n===top).map(x=>x.deck))
   if(top===a.rows.length&&top)info.push('全队同一支派，每种支派战技每转折点限两次。')
  }
+ return {id:a.fac,size,allowed,info}
+}
+function approvedOps(a){
+ const brief=teamOpBrief(a)
+ if(!brief)return ''
+ const {size,allowed,info}=brief,{ops}=A
  const cards=allowed.map(deck=>'<p><b>'+esc(deck)+'</b></p>'+ops.decks[deck].map(([name,t])=>
   '<details><summary>'+esc(name)+'</summary><div class="ruletext note6">'+text(t)+'</div></details>').join('')).join('')
  return '<details class="note6" data-ops><summary>核准任务 2026 · 击杀计数 '+size+' 名 · 可用战术行动 '+(allowed.length*3)+' 张</summary>'+
@@ -548,5 +554,6 @@ const teamSet=(a,d,el,r)=>{
  if(d.army==='slot')a.dets=[...a.dets.filter(x=>!x.startsWith(d.slot+':')),...(el.value?[el.value]:[])]
  if(d.set==='wave'){if(+el.value)r.wave=+el.value;else delete r.wave}
 }
-const teams={det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
+const teams={operation:a=>{const b=teamOpBrief(a);if(b)return {id:b.id,size:b.size,allowed:b.allowed}},
+ det:(id,en)=>[...extras(id),...teamPicks(facs.get(id))].find(x=>x.en===en),slots:teamSlots,set:teamSet,joins:(a,u)=>a.fac&&planOf(a)[2].some(s=>s[2].some(e=>e[0]===u.k))?{}:null,warn:teamWarnings,meter:teamMeter,picker:extraPicker,conf:extraConf,board:teamBoard,
  fields:teamFields,info:teamInfo,hint:teamHint,notes:teamNotes,run:teamRun,copy:(a,r)=>delete r.autoKit}

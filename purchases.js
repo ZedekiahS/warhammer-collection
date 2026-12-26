@@ -35,7 +35,8 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
  const selected=k=>find('[data-buy="'+k+'"]')
  const stat=(v,t)=>`<div><strong>${v}</strong><span>${t}</span></div>`
  const count=(rows,key)=>rows.reduce((n,r)=>n+r[key],0)
- const kits=!!catalog40?.boxes.length&&GAMES.some(g=>g.k==='40k')
+ const available=GAMES.filter(g=>kitCatalogs.get(g.k)?.boxes.length),kits=available.length>0
+ const defaultGame=k=>available.some(g=>g.k===k)?k:available.some(g=>g.k==='40k')?'40k':available[0]?.k
  let search='',filter=''
  function allocated(skip){
   const used=new Map()
@@ -52,7 +53,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   return saved
  }
  function ledger(note=''){
-  root.innerHTML=`<div class="buy-head"><h2>购买记录</h2><div class="buy-actions">${kits?button('kit','＋ 购入 40K 盒装','solid6'):''}${button('new','＋ 登记购买',kits?'':'solid6')}</div></div>
+  root.innerHTML=`<div class="buy-head"><h2>购买记录</h2><div class="buy-actions">${kits?button('kit','＋ 购入盒装','solid6'):''}${button('new','＋ 登记购买',kits?'':'solid6')}</div></div>
    <p class="buy-status" role="status">${esc(note)}</p>
    <div class="buy-tools"><input type="search" aria-label="搜索购买记录" placeholder="搜索品名、模型、渠道或备注" value="${esc(search)}">
     <select aria-label="按游戏筛选购买记录">${games('全部游戏',filter)}</select></div>
@@ -74,7 +75,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
    return `<article class="buy-row" data-record="${esc(b.id)}">
     <div class="buy-item"><small>${esc(codes)}${b.date?'　·　'+esc(b.date):''}</small>
      <h3>${esc(b.name)} <span>× ${num(b.qty)} ${b.unit}</span></h3>
-     ${b.kit40?`<small>${[b.kit40.id==='custom'?'自填清单':'已登记盒装',kitSummary40(b)].filter(Boolean).join(' · ')}　<a class="more" href="40k.html#owned">查看 40K 收藏 ›</a></small>`:''}${b.channel?`<p>${esc(b.channel)}</p>`:''}${b.note?`<p class="buy-note">${esc(b.note)}</p>`:''}</div>
+     ${b.kit40?`<small>${[b.kit40.id==='custom'?'自填清单':'已登记盒装',kitSummary40(b)].filter(Boolean).join(' · ')}　<a class="more" href="${esc(kitGame(b.game).href)}#owned">查看 ${esc(kitLabel(b.game))} 收藏 ›</a></small>`:''}${b.channel?`<p>${esc(b.channel)}</p>`:''}${b.note?`<p class="buy-note">${esc(b.note)}</p>`:''}</div>
     <div class="buy-cost">${b.cents===null?'<small>未记金额</small>':esc(money(b.currency,b.cents))}</div>
     <div class="buy-actions">${kitOf40(b)?button('again','再买一笔'):''}${button('edit','编辑')}${button('delete','删除')}</div>
     ${linked?`<details><summary>已关联 ${b.links.length} 张卡 · ${num(count(b.links,'models'))} 个模型</summary><ul>${linked}</ul></details>`:''}</article>`
@@ -88,7 +89,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
    list.innerHTML=rows.length?`<div class="buy-stats">${stat(num(rows.length),'笔购买')}${boxes?stat(num(boxes),'盒装数量'):''}${loose?stat(num(loose),'散件数量'):''}${prices}</div>
     ${rows.map(card).join('')}`:
     `<div class="buy-empty"><h3>${logs.length?'没有匹配的购买记录':'还没有购买记录'}</h3>
-    ${logs.length?button('clear','清除筛选'):`<p>${kits?'从 40K 盒装库选购可自动入库。':''}手动登记盒装与散件可关联已有收藏，不会重复加模型。</p>`}</div>`
+    ${logs.length?button('clear','清除筛选'):`<p>${kits?'从盒装库选购可自动加入对应游戏的收藏。':''}手动登记盒装与散件可关联已有收藏，不会重复加模型。</p>`}</div>`
    if(selected('clear'))selected('clear').onclick=()=>{search=filter='';ledger()}
   }
   list.onclick=e=>{
@@ -98,7 +99,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
    if(el.dataset.buy==='again')return edit(null,{copy:b},true)
    if(el.dataset.buy==='edit')return edit(b)
    if(el.dataset.buy==='delete'){
-    if(kitOf40(b)&&!beginKit())return
+    if(kitOf40(b)&&!beginKit(b.game))return
     dialog.querySelector('p').textContent='将删除「'+b.name+'」及其购买关联，收藏和军表保留。'
     const option=dialog.querySelector('.kit40-return'),undo=option.querySelector('input')
     option.hidden=!kitOf40(b);undo.checked=false
@@ -123,7 +124,8 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   window.scrollTo(0,0)
  }
  function edit(old,from={},kit=!!kitOf40(old)){
-  if(kit&&!beginKit())return
+  const target=defaultGame(old?.game||from.copy?.game||from.game||filter)
+  if(kit&&!beginKit(target))return
   const used=allocated(old),source=byKey.get(from.key),open=!!source&&source.game===from.game
   const room=x=>Math.max(0,(byKey.get(x.key)?.models||0)-(used.get(x.key)||0))
   const cap=x=>Math.max(room(x),old?.links.find(y=>y.key===x.key)?.models||0)
@@ -133,16 +135,18 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   }
   if(open&&room(source))add(source)
   const entry=old||{name:open?source.name:'',qty:1,unit:'盒',game:from.game||filter,date:'',channel:'',currency:'CNY',cents:null,note:''}
-  if(kit&&!old)entry.game='40k'
+  if(kit&&!old)entry.game=target
   const codes=[...new Set(['CNY','HKD','TWD','USD','GBP','EUR','JPY','AUD','CAD','SGD','NZD','KRW',entry.currency])]
   root.innerHTML=`<div class="buy-head"><h2>${old?'编辑购买':'登记购买'}</h2>${button('back','返回清单')}</div>
    <form class="buy-edit">
     ${kit?`<section class="kit40">
-    <div class="kit40-search"><h3>40K 盒装库</h3><label>检索 ${catalog40.boxes.length} 款商品<input type="search" placeholder="中英文盒名、兵种、版本、货号或条码" aria-label="查找 40K 盒装"></label>
+    <div class="kit40-search"><div class="kit40-top"><h3>${esc(kitLabel(target))} 盒装库</h3>
+     ${!old&&available.length>1?`<label class="kit40-switch">入库游戏<select data-kit-game>${available.map(g=>option(g.k,kitLabel(g.k),target)).join('')}</select></label>`:''}</div>
+     <label>检索 ${kitCatalogs.get(target).boxes.length} 款商品<input type="search" placeholder="中英文盒名、兵种、版本、货号或条码" aria-label="查找 ${esc(kitLabel(target))} 盒装"></label>
      <div class="kit40-filters"><select data-kit-fac aria-label="筛选派系"><option value="">全部派系</option></select>
      <select data-kit-type aria-label="筛选商品"><option value="">全部商品</option><option value="now">现行商品</option><option value="kit">可入库单位</option><option value="part">零件与升级包</option><option value="display">展示模型</option><option value="old">旧版商品</option><option value="box">待清点整盒</option><option value="preview">预告款</option><option value="model">散模或改装 · 按单位</option></select></div>
      <div class="kit40-results"></div><button type="button" data-custom40 class="act6">没找到？自填盒内清单</button></div><div class="kit40-preview"></div>
-     ${old?'':button('manual','切换到手动登记')}</section>`:kits&&!old&&!open?button('use-kit','选择 40K 盒装并自动入库'):''}
+     ${old?'':button('manual','切换到手动登记')}</section>`:kits&&!old&&!open?button('use-kit','选择盒装并自动入库'):''}
     <div class="buy-grid">
      <label class="buy-wide">品名<input name="product" ${kit?'readonly':''} required maxlength="140" placeholder="盒装名称或散件名称" value="${esc(entry.name)}"></label>
      <label>所属游戏<select name="game" ${kit?'disabled':''}>${games('通用 / 跨游戏',entry.game)}</select></label>
@@ -164,15 +168,18 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
     <div class="buy-save"><span class="warn6" role="alert"></span>${button('cancel','取消')}<button class="act6 solid6" type="submit">${kit?(old?'保存并同步库存':'保存并加入收藏'):'保存记录'}</button></div>
    </form>`
   const form=find('form'),fields=form.elements,searchBox=find('.buy-tools input'),gameBox=find('.buy-tools select')
-  const picker=kit?kitChooser40(form,old,from.copy):null
-  function switchEntry(useKit){
+  const picker=kit?kitChooser40(form,old,from.copy,logs):null
+  const selector=find('[data-kit-game]')
+  if(selector)selector.onchange=()=>switchEntry(true,selector.value)
+  function switchEntry(useKit,key=fields.game.value){
    const values=Object.fromEntries(['qty','currency','price','channel','date','note','product'].map(k=>[k,fields[k].value]))
-   edit(null,{game:'40k'},useKit)
+   const query=find('.kit40-search input')?.value??values.product
+   edit(null,{game:key||target},useKit)
    const next=find('form').elements
    for(const [k,v] of Object.entries(values))if(k!=='product'||!useKit)next[k].value=v
    if(useKit){
     const search=find('.kit40-search input')
-    search.value=values.product
+    search.value=query
     search.dispatchEvent(new Event('input'))
    }
   }
@@ -228,14 +235,14 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
     const rows=picker.plan()
     if(!rows){warning.textContent='请先选择盒装并核对数量。';return}
     item.kit40=picker.recipe()
-    item.links=kitLinks40(rows)
+    item.links=kitLinks40(rows,item.game)
    }else if(old?.kit40)item.kit40=old.kit40
    if(!validPurchase(item)||(!kit&&links.some(x=>x.models>cap(x)))){warning.textContent='请检查金额、日期和关联模型数量。';return}
    const sync=kit&&(!old||old.qty!==item.qty||JSON.stringify(old.kit40)!==JSON.stringify(item.kit40))
    if(!replace(old,item,sync?{old,next:item}:null))return
    if(sync){
     const n=count(item.links,'models'),what=[n&&num(n)+' 个模型',kitSummary40(item)].filter(Boolean).join(' · ')
-    return afterKit('已保存「'+item.name+'」，本笔共 '+what+'，已同步至 40K 收藏。')
+    return afterKit('已保存「'+item.name+'」，本笔共 '+what+'，已同步至 '+kitLabel(item.game)+' 收藏。')
    }
    search=filter='';ledger(old?'购买记录已更新。':'购买记录已保存。')
    root.scrollIntoView({block:'start'})
@@ -244,7 +251,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   root.scrollIntoView({block:'start'})
   if(!kit)fields.product.focus({preventScroll:true})
  }
- if(link.kit&&kits)edit(null,{},true)
+ if(link.kit&&kits)edit(null,link,true)
  else if(link.game||link.key)edit(null,link)
  else ledger()
 }

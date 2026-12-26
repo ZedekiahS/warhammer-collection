@@ -67,17 +67,15 @@ const readOwned=(raw,lost,changed)=>raw.map(r=>{
  const good=supply40(r?.u)
  const x=good?{u:r.u,s:good.kind,loose:true,note:'',g:{}}:readRow(r,changed)
  if(!x){lost.add(r.u);return null}
- if(G.id==='40k'){
-  if(typeof r.lot40==='string'&&r.lot40.length<=100)x.lot40=r.lot40
-  if(r.loose===true)x.loose=true
- }
+ if(typeof r.lot40==='string'&&r.lot40.length<=100)x.lot40=r.lot40
+ if(r.loose===true&&scored)x.loose=true
  return {...x,n:int(r.n,1,9999)}
 }).filter(Boolean)
 let lastStock40
 const detOf=(fac,en)=>!facs.has(fac)?undefined:mode.det?mode.det(fac,en):facs.get(fac).dets?.find(d=>d.m&&d.en===en)
 try{
  const raw=localStorage.getItem(ownKey)
- if(G.id==='40k')lastStock40=raw
+ lastStock40=raw
  const lost=new Set(),a=JSON.parse(localStorage.getItem(armyKey)||'null'),o=JSON.parse(raw||'[]')
  if(a)armies=readArmies(a,lost)
  owned=readOwned(o,lost)
@@ -86,13 +84,13 @@ try{
 function save(){
  if(unsaved)return
  try{
-  if(G.id==='40k'&&lastStock40!==localStorage.getItem(ownKey)){
-   unsaved=true;notice('另一页面已更新 40K 收藏，本次修改未保存。请刷新后核对。');return
+  if(lastStock40!==localStorage.getItem(ownKey)){
+   unsaved=true;notice('另一页面已更新收藏，本次修改未保存。请刷新后核对。');return
   }
   localStorage.setItem(armyKey,JSON.stringify(armies))
   const data=JSON.stringify(owned)
   localStorage.setItem(ownKey,data)
-  if(G.id==='40k')lastStock40=data
+  lastStock40=data
  }
  catch{unsaved=true;notice('浏览器存储不可用，请导出备份')}
  saveBrief()
@@ -521,6 +519,7 @@ function ownHits(){
  return `<p class="hint6">${hit.length} 个${W.unit}${hit.length>30?'，显示前 30 个，可输入名称缩小范围':''}</p>`+hit.slice(0,30).map(u=>`<div class="ownhit6"><a href="#u/${u.k}">${esc(u.n)}<small>${esc(u.en)}　·　${esc(facs.get(u.f).n)}　·　${esc(u.r)}</small></a>${cost(u)}${ownBtn(u)}</div>`).join('')
 }
 const ownPrice=r=>scored&&!units.get(r.u).buy.own?num(ownSum([r]).pts)+' 分':''
+const assemblySizes=u=>A.cats?[[String(u.buy.a),'',models(fresh(u))]]:u.buy.s
 function ownRow(r,i){
  const u=stockUnit(r)
  if(supply40(r.u))return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>${goodLabel40[u.kind]} · 不参与建军</small>
@@ -529,7 +528,7 @@ function ownRow(r,i){
  if(r.loose){
   const n=owned.filter(x=>x.loose&&x.u===r.u).reduce((s,x)=>s+x.n,0)
   return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>散模</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small>${esc(ownInfo(r))}</small>
-  <div class="tools6">${u.buy.s.filter(s=>s[2]<=n).map(s=>act('assemble40:'+i+'|'+s[0],'凑成 '+s[2]+' 人队','plus')).join('')}</div></div><b>${r.n} 个</b>${act('owndrop:'+i,'移出收藏')}</div></section>`
+  <div class="tools6">${assemblySizes(u).filter(s=>s[2]<=n).map(s=>act('assemble40:'+i+'|'+s[0],'凑成 '+s[2]+' 人队','plus')).join('')}</div></div><b>${r.n} 个</b>${act('owndrop:'+i,'移出收藏')}</div></section>`
  }
  return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>${esc(u.r)}</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一个" ${r.n<2?'disabled':''}>−</button><b>${r.n} ${scored?'支':'个'}</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一个">＋</button></div></div><b data-cost>${ownPrice(r)}</b>${act('ownedit:'+i,openOwn===i?'收起':'编辑')}</div>
  ${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}<div class="tools6">${act('deploy:'+i,'加入当前'+W.list,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${unsaved?'':journalLink('purchases','登记购买',u.k)}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
@@ -628,8 +627,8 @@ function ownedPage(){
 }
 // The personal page (me.js) has no game data, so every save leaves it a summary: names, points and counts.
 const brief=()=>({list:W.list,
- lists:armies.lists.map((a,i)=>({i,n:a.name,f:facs.get(a.fac)?.n||'',u:`${a.rows.length} ${W.n}${W.unit}`,p:scored?[total(a),limitOf(a)]:null,text:a.fac&&a.rows.length?armyText(a,false):'',none:!a.fac&&!a.rows.length})),
- own:{items:owned.map(r=>{const u=stockUnit(r);return {card:r.u,name:u.n,fac:facs.get(u.f)?.n||'其他收藏',models:ownSum([r]).models,detail:ownInfo(r)}}),
+ lists:armies.lists.map((a,i)=>({i,n:a.name,f:facs.get(a.fac)?.n||'',u:`${a.rows.length} ${W.n}${W.unit}`,p:scored?[total(a),limitOf(a)]:null,operation:a.fac&&a.rows.length?mode.operation?.(a):undefined,text:a.fac&&a.rows.length?armyText(a,false):'',none:!a.fac&&!a.rows.length})),
+ own:{items:owned.map(r=>{const u=stockUnit(r);return {card:r.u,name:u.n,fac:facs.get(u.f)?.n||'其他收藏',models:ownSum([r]).models,pts:ownSum([r]).pts,detail:ownInfo(r)}}),
   t:ownText(owned),n:ownSum(owned).models,f:stockFac.map(f=>[f.n,owned.filter(r=>stockUnit(r).f===f.id)]).filter(x=>x[1].length).map(([n,rows])=>[n,ownText(rows)])}})
 // When it cannot be made or stored it is removed, so that the personal page never shows an outdated one.
 function saveBrief(){if(!unsaved)try{localStorage.setItem(mineKey,JSON.stringify(brief()))}catch{localStorage.removeItem(mineKey)}}
@@ -801,7 +800,7 @@ function run(b,ev){
  }
  case 'assemble40':{
   const [i,s]=v.split('|'),unit=units.get(owned[i].u),parts=owned.filter(x=>x.loose&&x.u===unit.k)
-  let need=unit.buy.s.find(x=>x[0]===s)[2]
+  let need=assemblySizes(unit).find(x=>x[0]===s)[2]
   if(need>parts.reduce((n,r)=>n+r.n,0))return
   removed('散模编队')
   for(const x of parts){const n=Math.min(x.n,need);x.n-=n;need-=n;if(!need)break}
@@ -909,14 +908,14 @@ function edit(ev){
 document.addEventListener('input',edit);document.addEventListener('change',edit)
 
 // A receipt can arrive while this game is open in another tab or the browser's back cache.
-if(G.id==='40k'){
+{
  const syncStock40=()=>{
   if(unsaved)return
   try{
    const raw=localStorage.getItem(ownKey)
    if(raw===lastStock40)return
    const lost=new Set(),latest=readOwned(JSON.parse(raw||'[]'),lost)
-   if(lost.size)throw Error('unknown 40K card')
+   if(lost.size)throw Error('unknown stock card')
    owned=latest;lastStock40=raw;openOwn=-1;undo=beforeImport=null
   }catch{unsaved=true;notice('无法读取另一页面的收藏更改，未覆盖数据。请刷新后核对。');return}
   render()

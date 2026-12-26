@@ -1,0 +1,25 @@
+.battlelog .op-pack{margin:18px 0;padding:clamp(12px,2vw,22px);background:var(--grain),var(--plate);border:1px solid var(--brass);box-shadow:inset 0 0 0 3px #0003}
+.battlelog .op-pack fieldset{padding:0;margin:0;min-width:0;border:0}
+.battlelog .op-pack h3{margin:6px 0 14px;font:600 22px/1.4 var(--serif);color:var(--fg)}
+.battlelog .op-pack h4{font:600 19px/1.4 var(--serif);margin:0 0 8px}
+.battlelog .op-head{display:flex;flex-wrap:wrap;gap:5px 12px;justify-content:space-between;align-items:baseline;padding:7px 0;margin:5px 0 11px;color:var(--gold);border-bottom:1px solid var(--hair)}
+.battlelog .op-head span{font-size:13px;font-variant-numeric:tabular-nums}
+.battlelog .op-side{padding:clamp(10px,1.5vw,18px);border:1px solid var(--hair);border-top:2px solid #719ca7;background:var(--rail)}
+.battlelog .op-side+.op-side{border-top-color:#b06754}
+.battlelog .op-text{white-space:pre-line;font-size:14px;line-height:1.8;margin:10px 0;color:var(--fg)}
+.battlelog .op-detail{margin:10px 0;padding:9px 12px;border:1px solid var(--hair);background:var(--panel)}
+.battlelog .op-detail summary{cursor:pointer;font-size:14px;line-height:1.6}
+.battlelog .op-detail[open]>summary{margin-bottom:10px}
+.battlelog .op-pack .op-layout{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.battlelog .op-layout svg{max-height:none;background:#191c21;border:1px solid var(--brass);font:600 24px var(--sans)}
+.battlelog .op-layout .op-axis{stroke:#efd7a6;stroke-width:1.8;stroke-dasharray:7 7;opacity:.66}
+.battlelog .op-layout a{white-space:nowrap}
+@media(max-width:740px){.battlelog .op-pack .op-layout{grid-template-columns:minmax(0,1fr)}}
+.battlelog .op-pack label{margin:8px 0}
+.battlelog label.op-check{display:flex;align-items:center;gap:10px;margin:4px 0;padding:7px 8px;color:var(--fg);cursor:pointer;font-size:14px;line-height:1.55;background:#0002;border-left:2px solid transparent}
+.battlelog label.op-check:has(:checked){border-color:var(--gold);background:#b7995918;color:var(--gold)}
+.battlelog label.op-check input{width:18px;height:18px;min-height:0;flex:none;margin:2px 0;accent-color:var(--gold)}
+.battlelog .op-codes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.battlelog .op-pack .bl-error:empty{margin:0}
+.battlelog [data-battle][hidden]{display:none}
+@media(max-width:660px){.battlelog .op-pack .bl-pair{grid-template-columns:minmax(0,1fr);gap:10px}.battlelog .op-pack .ops40-select{flex-wrap:wrap}.battlelog .op-detail{padding:8px}}

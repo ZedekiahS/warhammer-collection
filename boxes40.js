@@ -1,35 +1,55 @@
 // The catalog contains verified physical counts. Card price bands describe playable squads.
 const catalog40=JOURNALS.boxes40
-const products40=new Map(catalog40?.boxes.map(b=>[b.id,b]))
-function boxById40(id,build=0){
- const box=products40.get(id)
+// The game is part of a receipt's identity. A shared barcode never writes to two games.
+const kitCatalogs=new Map(Object.entries({...JOURNALS.catalogs,...catalog40&&{'40k':catalog40}}))
+const kitIndex=new Map([...kitCatalogs].map(([game,c])=>[game,new Map(c.boxes.map(b=>[b.id,b]))]))
+const kitGame=key=>GAMES.find(g=>g.k===key)
+const kitLabel=key=>key==='40k'?'40K':kitGame(key)?.n
+function boxById40(id,build=0,game='40k'){
+ const box=kitIndex.get(game)?.get(id)
  if(build===0)return box
  const variant=box?.variants?.[build-1]
  if(Number.isInteger(build)&&variant)return {...box,slots:variant.slots,build}
 }
 function kitOf40(p){
- const k=p?.kit40
- if(!k||!catalog40)return
- if(k.id!=='custom')return boxById40(k.id,k.build)
- if(!k.choices.every(u=>catalog40.cards[u]?.sizes))return
- return {id:'custom',n:p.name,slots:k.choices.map((u,i)=>({models:k.models[i],units:[u]}))}
+ const k=p?.kit40,catalog=kitCatalogs.get(p?.game??'40k')
+ if(!k||!catalog)return
+ if(k.id!=='custom')return boxById40(k.id,k.build,p.game)
+ if(!k.choices.every(u=>catalog.cards[u]?.sizes))return
+ const source=boxById40(k.source,0,p.game)
+ return {id:'custom',n:p.name,...source&&{source:source.id,codes:source.codes,en:source.en},slots:k.choices.map((u,i)=>({models:k.models[i],units:[u]}))}
 }
 function validKit40(p){
  const k=p.kit40
  if(k===undefined)return true
- if(!k||p.game!=='40k'||p.unit!=='盒'||typeof k.id!=='string'||!k.id||!Array.isArray(k.choices)||!k.choices.length||!k.choices.every(v=>typeof v==='string'&&v.length>0))return false
+ if(!k||!['40k','hh','aos','tow','kt'].includes(p.game)||p.unit!=='盒'||typeof k.id!=='string'||!k.id||!Array.isArray(k.choices)||!k.choices.length||!k.choices.every(v=>typeof v==='string'&&v.length>0))return false
+ if(k.weapons!==undefined&&(p.game!=='kt'||!Array.isArray(k.weapons)||k.weapons.length!==k.choices.length||
+  !k.weapons.every((s,i)=>typeof s==='string'&&(!s||kitCatalogs.get('kt')?.cards[k.choices[i]]?.loadouts?.some(v=>v[0]===s)))))return false
+ if(k.source!==undefined&&(k.id!=='custom'||typeof k.source!=='string'||!k.source||k.source.length>140))return false
  if(k.id==='custom')return Array.isArray(k.models)&&k.models.length===k.choices.length&&
   k.models.every(n=>Number.isInteger(n)&&n>=1&&n<=9999)&&new Set(k.choices).size===k.choices.length
- const box=boxById40(k.id,k.build)
- return !products40.has(k.id)||!!box&&box.slots.length===k.choices.length&&box.slots.every((s,i)=>s.units.includes(k.choices[i]))
+ const box=boxById40(k.id,k.build,p.game)
+ return !kitIndex.get(p.game)?.has(k.id)||!!box&&box.slots.length===k.choices.length&&box.slots.every((s,i)=>s.units.includes(k.choices[i]))
+}
+function boxGear(card,mount){
+ if(!mount)return card.gear
+ const gear={...card.gear}
+ for(const k of Object.keys(gear))if(k.startsWith('m:'))delete gear[k]
+ gear['m:'+mount]=1
+ return gear
 }
 function kitRows40(p){
- const {choices}=p.kit40,box=kitOf40(p)
+ const {choices,weapons}=p.kit40,box=kitOf40(p),game=p.game??'40k'
+ const cards=kitCatalogs.get(game)?.cards
  if(!box||!choices.length||choices.length!==box.slots.length||!Number.isInteger(p.qty)||p.qty<1||p.qty>9999)return
  const rows=[],groups40=[]
  for(const [i,slot] of box.slots.entries()){
-  const u=choices[i],c=catalog40.cards[u]
+  const u=choices[i],c=cards[u]
   if(!slot.units.includes(u)||!c)return
+  if(game==='hh'&&slot.fitted){
+   rows.push({u,s:slot.fitted,n:p.qty,note:'',lot40:p.id})
+   continue
+  }
   if(c.kind){
    rows.push({u,s:c.kind,loose:true,n:(slot.pieces||slot.models)*p.qty,g:{},note:'',lot40:p.id})
    continue
@@ -37,17 +57,35 @@ function kitRows40(p){
   // A single optional leader can stay with the rest of its squad instead.
   const prev=groups40.at(-1)
   if(slot.join&&prev?.u===u)prev.models+=slot.models
-  else groups40.push({u,models:slot.models,physical:slot.physical})
+  else groups40.push({u,models:slot.models,physical:slot.physical,mount:slot.mount,weapon:weapons?.[i]||u===slot.units[0]&&slot.weapon})
  }
- for(const {u,models,physical} of groups40){
+ for(const {u,models,physical,mount,weapon} of groups40){
   if(!Number.isInteger(models)||models<1||models>9999)return
-  const sizes=catalog40.cards[u].sizes.slice().sort((a,b)=>b[1]-a[1])
+  const card=cards[u],sizes=card.sizes.slice().sort((a,b)=>b[1]-a[1])
+  const gear=boxGear(card,mount)
   const note=physical?'实物为'+physical:''
   // Preserve separate squads in the box, even when both slots share a datasheet.
   const add=(s,n,loose=false)=>{
-   const row=rows.find(r=>r.u===u&&r.s===s&&r.note===note&&!!r.loose===loose)
+   const row=rows.find(r=>r.u===u&&r.s===s&&r.note===note&&!!r.loose===loose&&(loose||sameGear(r.g,gear)))
    if(row)row.n+=n
-   else rows.push({u,s,n,g:{},note,lot40:p.id,...loose&&{loose:true}})
+   else rows.push({u,s,n,g:{...!loose&&gear},note,lot40:p.id,...loose&&{loose:true}})
+  }
+  if(game==='kt'){
+   if(weapon&&!card.loadouts?.some(l=>l[0]===weapon))return
+   add(weapon||sizes[0][0],models*p.qty)
+   continue
+  }
+  if(card.ranks){
+   const [max,each]=card.ranks,min=+sizes[0][0]
+   let left=Math.floor(models/each)
+   // Spread models over whole regiments when one would exceed the upper limit.
+   const count=Math.min(Math.ceil(left/max),Math.floor(left/min))
+   for(let i=count;i;i--){
+    const n=Math.min(max,Math.floor(left/i))
+    add(String(n),p.qty);left-=n
+   }
+   if(left||models%each)add(String(min),(left*each+models%each)*p.qty,true)
+   continue
   }
   // Prefer an exact assembly (e.g. 2 + 2 over 3 plus a lone model).
   const groups=[{count:0}]
@@ -63,7 +101,14 @@ function kitRows40(p){
   }
   if(models>used)add(sizes.at(-1)[0],(models-used)*p.qty,true)
  }
- return rows.every(r=>r.n<=9999)?rows:null
+ if(!rows.every(r=>r.n<=9999))return null
+ if(game==='hh')return rows.map(r=>{
+  const card=cards[r.u]
+  if(card.kind)return {id:r.u,fac:'@',n:r.n,adj:0,count:{},note:'',prime:'',extra:'',s:r.s,lot40:p.id,loose:true}
+  const size=card.sizes.find(x=>x[0]===r.s)
+  return {id:card.id,fac:card.side,n:r.n,adj:0,count:{...!r.loose&&size[3]},note:r.note,prime:'',extra:'',lot40:p.id,...r.loose&&{loose:true}}
+ })
+ return rows
 }
 const kind40={part:'配件',box:'待清点',display:'展示模型'}
 const extras40=v=>[v.part&&num(v.part)+' 件配件',v.box&&num(v.box)+' 盒待清点'].filter(Boolean)
@@ -94,46 +139,86 @@ function stock40(rows){
 function kitSummary40(p){
  const totals={}
  for(const s of kitOf40(p)?.slots||[])if(s.pieces){
-  const kind=catalog40.cards[s.units[0]].kind
+  const kind=kitCatalogs.get(p.game).cards[s.units[0]].kind
   totals[kind]=(totals[kind]||0)+s.pieces*p.qty
  }
  return extras40(totals).join(' · ')
 }
-function kitLinks40(rows){
+const sameGear=(a={},b={})=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k])
+function sameLotRow(r,x,game){
+ if(r.n!==x.n||!!r.loose!==!!x.loose||(r.note||'')!==x.note||r.mix||Object.keys(r.pins||{}).length)return false
+ if(game==='hh')return r.id===x.id&&r.s===x.s&&r.fac===x.fac&&sameGear(r.count,x.count)&&!r.adj&&!r.prime&&!r.extra&&!r.cult&&!r.heterodox
+ return r.u===x.u&&r.s===x.s&&sameGear(r.g,x.g)
+}
+// Reuse the game's own summary for edited rows. Only freshly assembled rows have default gear.
+function kitStock(rows,game,prior=new Map()){
+ if(game==='40k')return stock40(rows)
+ const {cards}=kitCatalogs.get(game),items=[],groups=new Map()
+ const ids=game==='hh'?new Map(Object.entries(cards).map(([k,c])=>[c.id??k,c])):null
+ const init=()=>({n:0,squads:0,pts:0}),sum=init()
+ const display=x=>[game!=='kt'&&Number.isFinite(x.pts)&&num(x.pts)+' 分',game!=='kt'&&num(x.squads)+' 支',num(x.n)+' 个模型',...extras40(x)].filter(Boolean).join('　·　')
+ for(const r of rows){
+  const c=ids?ids.get(r.id):cards[r.u],old=prior.get(r)
+  if(!c||!Number.isInteger(r.n)||r.n<1||r.n>9999)throw Error('原收藏中有无法识别的记录，请先打开对应游戏核对。')
+  const key=c.card||r.u||r.id
+  let item
+  if(c.kind&&r.loose&&r.s===c.kind){
+   item={card:key,name:c.n,fac:c.f,models:c.kind==='display'?r.n:0,pts:0,detail:kind40[c.kind]+' × '+r.n}
+  }else if(old?.card===key&&Number.isInteger(old.models))item=old
+  else{
+   const size=ids?c.sizes.find(s=>sameGear(s[3],r.count)):c.sizes.find(s=>s[0]===r.s)
+   const rank=c.ranks&&Number.isInteger(+r.s)&&+r.s>=1&&+r.s<=999
+   const weapon=c.loadouts?.find(w=>w[0]===r.s)
+   const mount=c.mounts&&Object.keys(c.mounts).find(k=>r.g?.['m:'+k])
+   const ride=mount&&c.mounts[mount]
+   if(!r.loose&&(!size&&!rank&&!weapon||!ids&&!sameGear(r.g,boxGear(c,mount))))throw Error('请先打开'+kitLabel(game)+'收藏更新已换装模型的摘要，再登记入库。')
+   const count=rank?+r.s*c.ranks[1]:size?.[1]||1
+   const models=r.loose?r.n:r.n*count,pts=r.loose?0:r.n*((rank?c.ranks[2]+c.ranks[3]*r.s:size?.[2]||0)+(ride?.[1]||0))
+   item={card:key,name:c.n,fac:c.f,models,pts,detail:[models+' 个模型',r.loose?'散模':weapon?.[1]||ride?.[0],r.note].filter(Boolean).join(' · ')}
+  }
+  if(!groups.has(item.fac))groups.set(item.fac,init())
+  for(const v of [sum,groups.get(item.fac)]){
+   if(c.kind==='part')v.part=(v.part||0)+r.n
+   v.n+=item.models;v.squads+=r.loose?0:r.n;v.pts+=item.pts??NaN
+  }
+  items.push(item)
+ }
+ return {items,t:display(sum),n:sum.n,f:Array.from(groups,([f,v])=>[f,display(v)]),extra:extras40(sum)}
+}
+function kitLinks40(rows,game='40k'){
  const links=new Map()
- for(const x of stock40(rows).items){
+ for(const x of kitStock(rows,game).items){
   if(!x.models)continue
-  const key='40k/'+x.card
+  const key=game+'/'+x.card
   if(links.has(key)){
    const prev=links.get(key)
    prev.models+=x.models;prev.detail+='；'+x.detail
-  }else links.set(key,{game:'40k',key,name:x.name,fac:x.fac,models:x.models,detail:x.detail})
+  }else links.set(key,{game,key,name:x.name,fac:x.fac,models:x.models,detail:x.detail})
  }
  return [...links.values()]
 }
 // Only roll back a lot that still matches its original assembly. A receipt alone is not proof
 // of ownership, in particular after importing the two independent backups in either order.
 function changeKit40(initial,old,next){
- const g=GAMES.find(x=>x.k==='40k')
- if(initial!==localStorage.getItem(g.own))throw Error('40K 收藏已在另一个页面更改，请刷新后重试。')
+ const game=(old||next).game,g=kitGame(game),label=kitLabel(game)
+ if(old&&next&&old.game!==next.game)throw Error('已有入库记录不能切换游戏。')
+ if(initial!==localStorage.getItem(g.own))throw Error(label+' 收藏已在另一个页面更改，请刷新后重试。')
  const rows=JSON.parse(initial||'[]'),lot=(old||next).id
- if(!Array.isArray(rows))throw Error('无法读取原有 40K 收藏，未写入。')
+ if(!Array.isArray(rows))throw Error('无法读取原有 '+label+' 收藏，未写入。')
  const current=rows.filter(r=>r.lot40===lot)
  if(old){
   const original=kitRows40(old)
-  if(!original||original.length!==current.length||!original.every(x=>current.some(r=>
-   r.u===x.u&&r.s===x.s&&r.n===x.n&&!!r.loose===!!x.loose&&(r.note||'')===x.note&&!r.mix&&
-   !Object.keys(r.g||{}).length&&!Object.keys(r.pins||{}).length)))
-   throw Error('这批模型已拆分、换装或移出收藏。为保留改动，请在 40K 收藏里调整数量；购买记录仍可改价或单独删除。')
+  if(!original||original.length!==current.length||!original.every(x=>current.some(r=>sameLotRow(r,x,game))))
+   throw Error('这批模型已拆分、换装或移出收藏。为保留改动，请在 '+label+' 收藏里调整数量；购买记录仍可改价或单独删除。')
  }else if(current.length)throw Error('这笔购买已入库，请刷新后检查。')
  const add=next?kitRows40(next):[]
  if(!add)throw Error('盒装版本、拼装选择或数量无法确认。')
  const keep=rows.filter(r=>r.lot40!==lot),after=[...keep,...add]
  const brief=read(g.mine)
- if(!brief&&read(g.army)?.lists?.some(l=>l.fac||l.rows.length))throw Error('请先打开 40K 军表更新摘要，再登记入库。')
- const summary={...(brief||{list:'军表',lists:[]}),own:stock40(after)}
+ if(!brief&&read(g.army)?.lists?.some(l=>l.fac||rowsOf(l).length))throw Error('请先打开 '+label+' 军表更新摘要，再登记入库。')
+ const prior=brief?.own?.items,previous=new Map(rows.map((r,i)=>[r,prior?.[i]]))
+ const summary={...(brief||{list:game==='kt'?'名单':'军表',lists:[]}),own:kitStock(after,game,previous)}
  // Keep the full equipment descriptions produced by the game for untouched models.
- const prior=brief?.own?.items
  if(prior?.length===rows.length){
   let i=0
   rows.forEach((r,j)=>{
@@ -145,10 +230,11 @@ function changeKit40(initial,old,next){
  return [[g.own,JSON.stringify(after)],[g.mine,JSON.stringify(summary)]]
 }
 
-function kitChooser40(form,old,copy){
+function kitChooser40(form,old,copy,logs){
+ const game=form.elements.game.value,catalog=kitCatalogs.get(game),index=kitIndex.get(game)
  const panel=form.querySelector('.kit40'),e=form.elements,search=panel.querySelector('[type=search]')
  const results=panel.querySelector('.kit40-results'),preview=panel.querySelector('.kit40-preview')
- const submit=form.querySelector('[type=submit]'),cards=catalog40.cards
+ const submit=form.querySelector('[type=submit]'),cards=catalog.cards
  const norm=s=>s.toLowerCase().normalize('NFKD').replace(/\p{M}|[\s'’·:：()（）,，-]/gu,'')
  const filters=panel.querySelector('[data-kit-type]'),faction=panel.querySelector('[data-kit-fac]')
  const entries=[],codes=new Map(),allFac=new Set()
@@ -156,28 +242,32 @@ function kitChooser40(form,old,copy){
   allFac.add(u.f)
   return {k,u,q:norm([u.n,u.en,u.f,u.sub].join(' '))}
  })
- for(const box of catalog40.boxes){
+ for(const box of catalog.boxes){
   const slots=[box,...box.variants||[]].flatMap(b=>b.slots)
   const units=slots.flatMap(s=>s.units.map(k=>cards[k]))
-  const fac=new Set(units.map(u=>u.f))
+  const hints=(box.hintCards||[]).map(k=>cards[k])
+  const fac=new Set([...units,...hints].map(u=>u.f))
   for(const name of fac)allFac.add(name)
   const q=norm([box.n,box.en,box.alias,...box.codes||[],...slots.map(s=>s.physical),
-   ...units.flatMap(u=>[u.n,u.en,u.f,u.sub])].filter(Boolean).join(' '))
+   ...[...units,...hints].flatMap(u=>[u.n,u.en,u.f,u.sub])].filter(Boolean).join(' '))
   const type=units.some(u=>!u.kind)?'kit':units.some(u=>u.kind==='display')?'display':units[0].kind
   const entry={box,fac,q,title:norm(box.n+box.en),type,
    subjects:[box.n.replace(/^战斗(?:巡逻队|部队) · /,''),box.en.replace(/^combat patrol:\s*/i,'')].map(norm)}
   for(const code of box.codes||[])codes.set(code.toUpperCase(),entry)
   entries.push(entry)
  }
+ const types=new Set(entries.flatMap(x=>[x.type,x.box.status||'now']))
+ for(const option of [...filters.options])if(option.value&&option.value!=='model'&&!types.has(option.value))option.remove()
  for(const name of [...allFac].sort((a,b)=>a.localeCompare(b,'zh-CN')))faction.add(new Option(name,name))
  const source=old||copy
- let box=kitOf40(source),choices=source?.kit40.choices.slice()||[]
+ let box=kitOf40(source),choices=source?.kit40.choices.slice()||[],weapons=source?.kit40.weapons?.slice()||[]
  if(copy)e.product.value=copy.name
- const recipe=()=>box?{id:box.id,choices,...box.build&&{build:box.build},...box.id==='custom'&&{models:box.slots.map(s=>s.models)}}:null
- const plan=()=>box&&box.status!=='preview'&&kitRows40({kit40:recipe(),qty:Number(e.qty.value),id:old?.id||'new'})
+ const recipe=()=>box?{id:box.id,choices,...box.build&&{build:box.build},...box.id==='custom'&&{models:box.slots.map(s=>s.models)},
+  ...box.source&&{source:box.source},...weapons.some(Boolean)&&{weapons:choices.map((_,i)=>weapons[i]||'')}}:null
+ const plan=()=>box&&box.status!=='preview'&&kitRows40({game,kit40:recipe(),qty:Number(e.qty.value),id:old?.id||'new'})
  const labels={old:'旧版',preview:'预告'}
- function choose(b){
-  box=b;choices=box.slots.map(s=>s.units[0]);e.product.value=b.n
+ function choose(b,priorWeapons){
+  box=b;choices=box.slots.map(s=>s.units[0]);weapons=priorWeapons?.slice()||[];e.product.value=b.n
   render()
   if(b.id==='custom'){
    const count=preview.querySelector('[data-models]')
@@ -238,20 +328,22 @@ function kitChooser40(form,old,copy){
   if(!target)return
   if(box?.status==='preview'){target.textContent='预告款 · 暂未开放入库';return}
   if(!rows){target.textContent=choices.length?'请核对拼装选项及数量，每项最多登记 9,999 支或件。':'请添加至少一种模型。';return}
-  const inv=stock40(rows),loose=rows.reduce((n,r)=>n+(r.loose&&!cards[r.u].kind?r.n:0),0)
+  const inv=kitStock(rows,game),loose=rows.reduce((n,r)=>n+(r.loose&&!cards[r.u??r.id]?.kind?r.n:0),0)
   const desc=[inv.n&&num(inv.n)+' 个模型',...inv.extra].filter(Boolean).join(' · ')
   target.innerHTML=`${old?'本笔合计':'将加入收藏'} <b>${desc}</b> · ${num(e.qty.value)} 盒${loose?`，含 ${loose} 个未满编散模`:''}`
  }
  filters.onchange=faction.onchange=list
  function custom(){
   const lines=choices.map((k,i)=>{
-   const u=cards[k]
-   return `<li><div><b>${esc(u.n)}</b><small>${esc(u.f)} · ${esc(u.en)} ${esc(u.sub||'')}</small></div>
+   const u=cards[k],tip=catalog.manual?.[k]
+   return `<li><div><b>${esc(u.n)}</b><small>${esc(u.f)} · ${esc(u.en)} ${esc(u.sub||'')}</small>
+     ${tip?`<small>${esc(tip.note)} <a class="more" href="${esc(tip.url)}" target="_blank" rel="noopener noreferrer">${esc(tip.label)} ↗</a></small>`:''}${loadout(k,i)}</div>
     <input type="number" min="1" max="9999" required data-models="${i}" value="${box.slots[i].models}" aria-label="每盒${esc(u.n)}模型数">
     <button type="button" class="act6" data-take="${i}">移除</button></li>`
   }).join('')
   preview.innerHTML=`<div class="kit40-top"><b>自填盒内清单</b>${old?'':'<button type="button" class="act6" data-change-kit>返回盒装库</button>'}</div>
-   <p>按每盒实际模型数填写，整队采用默认装备，未满编的散模也会入库。保存后可在这笔购买上点「再买一笔」。</p>
+   ${index.get(box.source)?.hintCards?'<p>'+esc(index.get(box.source).note)+'</p>':''}
+   <p>${box.source?'保留原盒编号 '+esc(box.source)+'，下次选中同款可沿用本次清单。':''}按每盒实际模型数填写，未满编的散模也会入库。保存后可在这笔购买上点「再买一笔」。</p>
    <ul class="kit40-custom">${lines}</ul><label>添加模型<input type="search" placeholder="搜索单位或派系，中英文均可"></label>
    <div class="kit40-results"></div><div class="kit40-total" aria-live="polite"></div>`
   const find=preview.querySelector('[type=search]'),hits=preview.querySelector('.kit40-results')
@@ -275,8 +367,14 @@ function kitChooser40(form,old,copy){
   }
   for(const el of preview.querySelectorAll('[data-models]'))el.oninput=()=>{box.slots[+el.dataset.models].models=+el.value;totals()}
   for(const el of preview.querySelectorAll('[data-take]'))el.onclick=()=>{
-   choices.splice(+el.dataset.take,1);box.slots.splice(+el.dataset.take,1);render()
+   choices.splice(+el.dataset.take,1);weapons.splice(+el.dataset.take,1);box.slots.splice(+el.dataset.take,1);render()
   }
+ }
+ function loadout(k,i){
+  const options=cards[k].loadouts
+  if(!options)return ''
+  const slot=box.slots[i],preferred=weapons[i]||k===slot.units[0]&&slot.weapon
+  return `<label class="kit40-side">装备<select data-kit-weapon="${i}" aria-label="第 ${i+1} 项装备">${options.map(([v,label])=>`<option value="${esc(v)}" ${v===preferred?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`
  }
  function render(){
   panel.querySelector('.kit40-search').hidden=!!box
@@ -290,6 +388,7 @@ function kitChooser40(form,old,copy){
   }
   if(box.id==='custom')custom()
   else{
+   const previous=logs.find(p=>p.game===game&&p.kit40?.source===box.id&&kitOf40(p))
    const parts=box.slots.some(s=>s.pieces),shelf=box.slots.every(s=>cards[s.units[0]].kind)
    const lines=box.slots.map((s,i)=>{
     const u=cards[choices[i]],groups=new Map()
@@ -308,39 +407,45 @@ function kitChooser40(form,old,copy){
      }).join('')}</select>`
     const armies=groups.get(u.en)
     const side=armies.length===1?'':`<label class="kit40-side">归属<select data-kit-side="${i}" aria-label="${esc(u.n)}的归属">${armies.map(k=>option(k,[cards[k].f,cards[k].sub].filter(Boolean).join(' · '))).join('')}</select></label>`
-    return `<li><div>${title}${side}<small>${s.physical?'实物为'+esc(s.physical)+'，按 '+esc(u.n)+' 入库 · ':''}${u.kind?kind40[u.kind]+' · ':''}${side?'':esc(u.f)+' · '}${esc(u.en)}${u.sub&&!side?' · '+esc(u.sub):''}</small></div><strong>× ${s.pieces||s.models}</strong></li>`
+    return `<li><div>${title}${side}${loadout(choices[i],i)}<small>${s.fitted?esc(s.fitted)+' · ':''}${s.mount?esc(u.mounts[s.mount][0])+' · ':''}${s.physical?'实物为'+esc(s.physical)+'，按 '+esc(u.n)+' 入库 · ':''}${u.kind?kind40[u.kind]+' · ':''}${side?'':esc(u.f)+' · '}${esc(u.en)}${u.sub&&!side?' · '+esc(u.sub):''}</small></div><strong>× ${s.pieces||s.models}</strong></li>`
    }).join('')
    preview.innerHTML=`<div class="kit40-top"><div><b>${esc(box.n)}</b><small>${esc(box.en)}</small></div>${old?'':'<button class="act6" type="button" data-change-kit>重选</button>'}</div>
-   ${box.variants?`<label>整盒拼装方案<select data-kit-build>${[products40.get(box.id),...box.variants].map((v,i)=>`<option value="${i}" ${i===(box.build||0)?'selected':''}>${esc(v.n)}</option>`).join('')}</select></label>`:''}
+   ${box.variants?`<label>整盒拼装方案<select data-kit-build>${[index.get(box.id),...box.variants].map((v,i)=>`<option value="${i}" ${i===(box.build||0)?'selected':''}>${esc(v.n)}</option>`).join('')}</select></label>`:''}
    <p>${labels[box.status]?labels[box.status]+' · ':''}每盒内容${box.slots.some(s=>s.units.length>1)||box.variants?' · 多盒沿用同一拼装选择':''}</p>
    <ul>${lines}</ul>
    ${box.note?`<p>${esc(box.note)}</p>`:''}
    <div class="kit40-total" aria-live="polite"></div>
    ${shelf&&cards[choices[0]].kind==='box'?'<p>这款旧盒缺少可靠的分项清单，整盒保留在收藏中。确认实物后可在购买记录里编辑并清点。</p>':
-    `<p>${shelf?'':'整队按单位卡默认配置入库，可在收藏中调整装备。'}${parts?'配件单独计数，可在 40K 收藏中查看。':''}${box.slots.some(s=>cards[s.units[0]].kind==='display')?'展示模型只计入收藏人数。':''}</p>`}
-   ${shelf&&cards[choices[0]].kind!=='part'?'<button type="button" class="act6" data-unpack>按实物清点 · 自填盒内清单</button>':''}
+    `<p>${shelf?'':'整队按单位卡默认配置入库，可在收藏中调整装备。'}${parts?'配件单独计数，可在本游戏收藏中查看。':''}${box.slots.some(s=>cards[s.units[0]].kind==='display')?'展示模型只计入收藏人数。':''}</p>`}
+   ${game==='40k'&&shelf&&cards[choices[0]].kind!=='part'?'<button type="button" class="act6" data-unpack>按实物清点 · 自填盒内清单</button>':''}
+    ${previous?'<button type="button" class="act6" data-reuse-kit>沿用上次实物清单</button>':''}
    <details><summary>来源与编号</summary>
-   <a class="more" target="_blank" rel="noopener noreferrer" href="${esc(box.url)}">${box.url===catalog40.source?'查看商品目录':box.status==='preview'?'查看官方预告':'核对盒装内容'} ↗</a>
+   <a class="more" target="_blank" rel="noopener noreferrer" href="${esc(box.url)}">${box.url===catalog.source?'查看商品目录':box.status==='preview'?'查看官方预告':'核对盒装内容'} ↗</a>
    ${box.mapping?`<a class="more" target="_blank" rel="noopener noreferrer" href="${esc(box.mapping)}">核对代用规则 ↗</a>`:''}
    ${box.codes?.length?`<p>货号及条码　${box.codes.map(esc).join(' · ')}</p>`:''}</details>`
    const build=preview.querySelector('[data-kit-build]')
-   if(build)build.onchange=()=>choose(boxById40(box.id,Number(build.value)))
+   if(build)build.onchange=()=>choose(boxById40(box.id,Number(build.value),game))
    const unpack=preview.querySelector('[data-unpack]')
-   if(unpack)unpack.onclick=()=>startCustom(e.product.value)
+   if(unpack)unpack.onclick=()=>startCustom(e.product.value,box.id)
+   if(previous)preview.querySelector('[data-reuse-kit]').onclick=()=>choose(kitOf40(previous),previous.kit40.weapons)
    for(const sel of preview.querySelectorAll('[data-kit-choice],[data-kit-side]'))sel.onchange=()=>{
     const field=sel.hasAttribute('data-kit-side')?'data-kit-side':'data-kit-choice',index=sel.getAttribute(field)
-    choices[+index]=sel.value
+    choices[+index]=sel.value;weapons[+index]=''
     render()
     preview.querySelector(`[${field}="${index}"]`).focus({preventScroll:true})
    }
   }
+  for(const select of preview.querySelectorAll('[data-kit-weapon]'))select.onchange=()=>{
+   weapons[+select.dataset.kitWeapon]=select.value;totals()
+  }
   if(!old)preview.querySelector('[data-change-kit]').onclick=()=>{box=null;e.product.value='';render()}
   totals()
  }
- function startCustom(name){
-  box={id:'custom',slots:[]};choices=[]
+ function startCustom(name,source){
+  choices=index.get(source)?.hintCards?.slice()||[]
+  box={id:'custom',slots:choices.map(k=>({units:[k],models:''})),source};weapons=[]
   e.product.value=name.trim().slice(0,140)
-  render();preview.querySelector('[type=search]').focus()
+  render();preview.querySelector(choices.length?'[data-models]':'[type=search]').focus()
  }
  panel.querySelector('[data-custom40]').onclick=()=>startCustom(search.value)
  search.oninput=list

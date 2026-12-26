@@ -95,7 +95,7 @@ def local_data(folder):
     return "\n".join(assets), ";\n".join(lines)
 
 
-def build(folder=None, portal=None):
+def build(folder=None, portal=None, boxes=False):
     page = read(ROOT / "index.html")
     if folder:
         media, data = local_data(folder)
@@ -103,6 +103,11 @@ def build(folder=None, portal=None):
     else:
         media, data = "", read(ROOT / "demo.js")
     if portal:
+        if boxes:
+            page = page.replace('<body', '<body data-boxes', 1)
+            if isinstance(boxes, Path):
+                goods = json.loads(read(boxes)).get("goods", {})
+                data += ";\nconst shelfGoods6=" + json.dumps(goods, ensure_ascii=False).replace("<", "\\u003c")
         page = page.replace('<body', f'<body data-journal="hh" data-portal="{html.escape(portal)}"', 1)
     page = page.replace('<link rel="stylesheet" href="style.css">',
                         "<style>" + read(ROOT / "style.css") + "</style>")
@@ -120,5 +125,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, help="Trusted local archive directory")
     parser.add_argument("--portal", help="Address of the game selection page to link in the menu")
+    parser.add_argument("--boxes", nargs="?", const=True, type=Path, help="Link to the box catalog and optionally read its HH parts list")
     options = parser.parse_args()
-    build(options.data, options.portal)
+    build(options.data, options.portal, options.boxes)

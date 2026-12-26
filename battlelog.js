@@ -11,7 +11,7 @@ function validBattle(b){
  const round=n=>Number.isInteger(n)&&n>=1&&n<=b.rounds.length
  return pair(b.decks,cards=>Array.isArray(cards)&&cards.every(c=>typeof c?.title==='string'&&c.title.trim()&&!/[\r\n]/.test(c.title)
   &&(c.draw===undefined||round(c.draw))&&(c.result===undefined?c.at===undefined:['done','drop'].includes(c.result)&&round(c.draw)&&round(c.at)&&c.draw<=c.at))
-  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)
+  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)&&operations.valid(b)
 }
 
 function showBattles(root,logs,save,teams,link={}){
@@ -19,8 +19,8 @@ function showBattles(root,logs,save,teams,link={}){
  root.classList.add('battlelog')
  const sides=['我方','对手'],results={win:'胜',draw:'平',loss:'负'},round=()=>({score:[0,0],cp:[null,null],note:''})
  const game=k=>GAMES.find(g=>g.k===k)
- const score=b=>sides.map((_,i)=>b.rounds.reduce((n,r)=>n+r.score[i],0))
- const result=b=>{const [x,y]=score(b);return b.override||(x===y?'draw':x>y?'win':'loss')}
+ const score=operations.totals
+ const result=b=>{const [x,y]=score(b);return b.override||operations.decision(b)||(x===y?'draw':x>y?'win':'loss')}
  const btn=(k,t,cl='',more='')=>`<button type="button" class="act6 ${cl}" data-battle="${k}" ${more}>${t}</button>`
  const opt=(k,t,on)=>`<option value="${esc(k)}"${on?' selected':''}>${esc(t)}</option>`
  const options=k=>GAMES.map(g=>opt(g.k,g.n,k===g.k)).join('')
@@ -39,7 +39,7 @@ function showBattles(root,logs,save,teams,link={}){
   const stat=(v,t)=>`<div><strong>${v}</strong><small>${t}</small></div>`
   const cards=xs=>xs.map(({b,i})=>`<button type="button" class="bl-log g-${b.game}" data-battle="open/${i}">
    <i class="mark" aria-hidden="true"></i><span><small>${gameLabel(b)}</small><b>${esc(b.name)} <em>对阵</em> ${esc(b.opponent)}</b>
-   <small>${esc(b.mission||livePack40(b)?.title||'未填写任务')} · 第 ${b.rounds.length} 回合</small></span><span class="bl-result"><strong>${totals(b)}</strong>
+   <small>${esc(b.mission||livePack40(b)?.title||'未填写任务')} · 第 ${b.rounds.length} ${operations.turnWord(b)}</small></span><span class="bl-result"><strong>${totals(b)}</strong>
    ${b.done?'<span class="bl-'+result(b)+'">'+(b.override?'手动判定 · ':'')+results[result(b)]+'</span>':'继续计分 ›'}</span></button>`).join('')
   root.innerHTML=heading('对战记录',`<select data-bl-filter aria-label="按游戏筛选">${opt('','全部游戏',!filter)}${options(filter)}</select>`+btn('new','新建对战','solid6'))
    +`<div class="bl-stats">${stat(finished.length,'已结束')}${stat(n('win'),'胜')}${stat(n('draw'),'平')}${stat(n('loss'),'负')}${stat(rate,'胜率')}</div>
@@ -110,19 +110,19 @@ function showBattles(root,logs,save,teams,link={}){
    copy.onclick=()=>{e.deck1.value=e.deck0.value;deckTools()}
   }
   listTeams(preset.i)
-  const missions=setupMission40(form,current)
+  const missions=setupMission40(form,current),ops=operations.setup(form,current,chosen,logs)
   deckTools()
   e.deck0.oninput=e.deck1.oninput=deckTools
-  e.game.onchange=()=>{e.name.value='';error('');listTeams();missions.sync();deckTools()}
+  e.game.onchange=()=>{e.name.value='';error('');listTeams();missions.sync();ops.sync();deckTools()}
   form.onsubmit=ev=>{
    ev.preventDefault()
    const team=chosen()
    const b={...old,game:e.game.value,date:e.date.value,name:e.name.value.trim(),opponent:e.opponent.value.trim(),mission:e.mission.value.trim(),
     fac:team?.fac||'',points:team?.points||'',text:team?.text||'',decks:[]}
    if(!b.name||!b.opponent)return error('请填写双方名称。')
-   const issue=missions.apply(b)
+   const issue=missions.apply(b)||ops.apply(b)
    if(issue)return error(issue)
-   if(!b.ops40)for(let i=0;i<2;i++){
+   if(!b.ops40&&!b.ops)for(let i=0;i<2;i++){
     const titles=e['deck'+i].value.split('\n').map(s=>s.trim()).filter(Boolean)
     if(new Set(titles).size!==titles.length)return error(sides[i]+'牌堆有重复牌名，请保留一张。')
     const prior=new Map(old.decks[i].map(c=>[c.title,c]))
@@ -134,7 +134,7 @@ function showBattles(root,logs,save,teams,link={}){
   }
  }
  function counter(r,i,k){
-  const title=k==='score'?'本回合得分':'回合末 CP 余额',label=sides[i]+title,v=r[k][i]
+  const title=k==='score'?(logs[index].ops?'额外分 / 修正':'本回合得分'):'回合末 CP 余额',label=sides[i]+title,v=r[k][i]
   const step=(n,t)=>btn('step/'+k+'/'+i+'/'+n,t,'',`aria-label="${label}${n===1?'增加':'减少'}一"`)
   return `<div class="bl-count"><span>${title}</span><div>${step(-1,'−')}<input type="number" step="1" min="${k==='score'?-999999:0}" max="999999" aria-label="${label}" data-value="${k}" data-side="${i}" value="${v??''}" placeholder="—">${step(1,'＋')}</div></div>`
  }
@@ -151,27 +151,28 @@ function showBattles(root,logs,save,teams,link={}){
   const b=logs[index],r=b.rounds[turn],latest=turn===b.rounds.length-1,hasCards=b.decks.some(d=>d.length)
   const ending=b.done?btn('resume','恢复编辑','solid6'):btn('end','结束对战','solid6')
   const bar=btn('back','全部记录')+(!b.done?btn('edit','编辑设置'):'')+ending
-  const panel=i=>`<section class="bl-side"><h3>${sides[i]}</h3>${['score','cp'].map(k=>b.done?`<div class="bl-final"><span>${k==='score'?'本回合得分':'回合末 CP'}</span><b>${r[k][i]??'—'}</b></div>`:counter(r,i,k)).join('')}</section>`
-  const summary=b.done?`<span class="bl-${result(b)}">我方${{win:'获胜',draw:'平局',loss:'落败'}[result(b)]}</span> · ${b.override?'手动判定':'按总分判定'}`:'进行中 · 第 '+b.rounds.length+' 回合'
+  const word=operations.turnWord(b),noCP=b.ops&&['hh','tow'].includes(b.game),progress=operations.progress(b)
+  const panel=i=>`<section class="bl-side"><h3>${sides[i]}</h3>${(noCP?['score']:['score','cp']).map(k=>b.done?`<div class="bl-final"><span>${k==='score'?(b.ops?'额外分 / 修正':'本回合得分'):'回合末 CP'}</span><b>${r[k][i]??'—'}</b></div>`:counter(r,i,k)).join('')}</section>`
+  const summary=b.done?`<span class="bl-${result(b)}">我方${{win:'获胜',draw:'平局',loss:'落败'}[result(b)]}</span> · ${b.override?'手动判定':operations.judge(b)+operations.endLabel(b)}`:'进行中 · 第 '+b.rounds.length+' '+word
   root.innerHTML=heading(b.done?'对战战报':'战场计分',bar)
    +`<div class="bl-banner strip g-${b.game}"><div class="bl-caption"><i class="mark" aria-hidden="true"></i><div>${gameLabel(b)}<h3>${esc(b.mission||livePack40(b)?.title||'未填写任务')}</h3></div></div>
     <div class="bl-score"><b>${esc(b.name)}</b><strong data-total>${totals(b)}</strong><b>${esc(b.opponent)}</b></div>
     <div class="bl-verdict">${summary}</div></div>
     ${snapshot(b)}
-    <div class="bl-rounds" aria-label="计分回合">${b.rounds.map((x,j)=>btn('round/'+j,`第 ${j+1} 回合 <span data-round="${j}">${x.score.join(' − ')}</span>`,j===turn?'bl-active':'',`aria-pressed="${j===turn}"`)).join('')}
-    ${b.done||b.ops40&&b.rounds.length>=5?'':btn('next',b.ops40?'＋ 新战斗轮':'＋ 新回合')}</div>
+    <div class="bl-rounds" aria-label="计分回合">${b.rounds.map((x,j)=>btn('round/'+j,`第 ${j+1} ${word} <span data-round="${j}">${operations.points(b,j).join(' − ')}</span>`,j===turn?'bl-active':'',`aria-pressed="${j===turn}"`)).join('')}
+    ${b.done||b.ops&&(!operations.live(b)||b.rounds.length>=operations.cap(b))||!b.ops&&!progress.next?'':btn('next',b.ops40?'＋ 新战斗轮':b.ops?'＋ 新'+word:'＋ 新回合','',progress.next?'':'hidden')}</div>
     <div class="bl-pair">${panel(0)}${panel(1)}</div>
-    ${b.done?'':`<p class="bl-tip">得分按回合累加。CP 只记录余额，可留空。新回合沿用上回合余额，不自动增减。<span role="status"></span></p>`}
-    ${b.done?(r.note?'<p class="bl-notes">'+esc(r.note)+'</p>':''):field('第 '+(turn+1)+' 回合笔记',`<textarea rows="2" placeholder="目标、判定或关键行动" data-value="note">${esc(r.note)}</textarea>`)}
-    ${b.ops40?missionBoard40(b,turn,btn):hasCards?'<h3>自定义任务牌</h3><p class="bl-tip">'+(!b.done&&!latest?'牌堆显示整场当前状态。切到最新回合可抽牌和处理手牌。':'完成和弃置只作记录，分数由双方填写。')+'</p><div class="bl-pair">'+hand(b,0)+hand(b,1)+'</div>':''}
+    ${b.done?'':`<p class="bl-tip">${b.ops?'下方任务分自动累加。此处只填修正分或额外奖励。'+(noCP?'':b.game==='kt'?'CP 初始为 2，之后沿用上轮余额，增减手动记录。':'每轮单独记录 CP。'):'得分按回合累加。CP 只记录余额，可留空。新回合沿用上回合余额，不自动增减。'}<span role="status"></span></p>`}
+    ${b.done?(r.note?'<p class="bl-notes">'+esc(r.note)+'</p>':''):field('第 '+(turn+1)+' '+word+'笔记',`<textarea rows="2" placeholder="目标、判定或关键行动" data-value="note">${esc(r.note)}</textarea>`)}
+    ${b.ops?operations.board(b,turn):b.ops40?missionBoard40(b,turn,btn):hasCards?'<h3>自定义任务牌</h3><p class="bl-tip">'+(!b.done&&!latest?'牌堆显示整场当前状态。切到最新回合可抽牌和处理手牌。':'完成和弃置只作记录，分数由双方填写。')+'</p><div class="bl-pair">'+hand(b,0)+hand(b,1)+'</div>':''}
     <div class="bl-bottom"><span class="bl-tip">${b.done?'恢复编辑后可修正分数及判定。':'记录保存在当前浏览器。'}</span>${btn('delete','删除记录','bl-danger')}</div>
     <dialog data-bl-dialog></dialog>`
  }
  function confirmAction(remove){
   const b=logs[index],d=root.querySelector('dialog')
   d.innerHTML=remove?`<h3>删除这场对战？</h3><p>${esc(b.name)} 对阵 ${esc(b.opponent)} 的军表快照、计分及抽牌记录将一并删除。此操作无法撤销。</p>`:
-   `<h3>结束对战</h3><p>我方总分 ${num(score(b)[0])} · 对手总分 ${num(score(b)[1])}</p>
-   ${field('胜负判定',`<select name="override">${opt('','按总分判定',!b.override)}${Object.entries(results).map(([k,v])=>opt(k,'手动判定 · 我方'+v,k===b.override)).join('')}</select>`)}
+   `<h3>结束对战</h3><p>我方总分 ${num(score(b,true)[0])} · 对手总分 ${num(score(b,true)[1])}</p>${operations.endInfo(b)}
+   ${field('胜负判定',`<select name="override">${opt('',operations.judge(b),!b.override)}${Object.entries(results).map(([k,v])=>opt(k,'手动判定 · 我方'+v,k===b.override)).join('')}</select>`)}
    <p class="bl-tip">认输或任务另有胜负条件时，可手动判定。</p>`
   d.innerHTML+=`<div class="bl-actions">${btn('close','取消')}${remove?btn('remove','确认删除','bl-danger'):btn('finish','保存战报','solid6')}</div>`
   d.showModal()
@@ -187,11 +188,13 @@ function showBattles(root,logs,save,teams,link={}){
   const changed={...b,rounds}
   if(!store(changed)){desk();return}
   root.querySelector('[data-total]').textContent=totals(changed)
-  root.querySelector('[data-round="'+turn+'"]').textContent=r.score.join(' − ')
+  root.querySelector('[data-round="'+turn+'"]').textContent=operations.points(changed,turn).join(' − ')
+  if(changed.ops&&changed.game==='aos'&&k==='score'&&turn<changed.rounds.length-1)desk()
   root.querySelector('[role=status]').textContent=' 已保存'
  }
  root.oninput=ev=>editRound(ev.target)
  root.onchange=({target:el})=>{
+  if(el.matches('[data-op]'))return operations.amend(root,logs[index],turn,el,store)
   if(el.matches('[data-bl-filter]')){filter=el.value;home();return}
   if(el.matches('input[data-value]')){
    if(!el.validity.valid)el.reportValidity()
@@ -221,7 +224,9 @@ function showBattles(root,logs,save,teams,link={}){
   if(action==='finish'){b.override=dialog.querySelector('select').value;b.done=true;dialog.close()}
   else if(action==='resume')b.done=false
   else if(action==='next'){
-   const r=round();r.cp=b.rounds.at(-1).cp.slice();b.rounds.push(r)
+   if(!operations.progress(b).next)return
+   const r=round();if(!b.ops||b.game!=='aos')r.cp=b.rounds.at(-1).cp.slice();b.rounds.push(r)
+   operations.record(b)
   }else if(action==='deal40'||action==='pay40'||action==='swap40'){
    if(turn!==b.rounds.length-1||!playMission40(b,i,action,j))return
   }else if(action==='draw'){

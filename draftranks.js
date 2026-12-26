@@ -381,6 +381,7 @@ function growRegiments(a,stock,first,needs){
  return changed
 }
 function draftRanks(original,inventory,regroup=false){
+ if(inventory)inventory=inventory.filter(r=>!r.loose)
  const result=rankPlan(original,inventory,regroup)
  // Keeping complete regiments can be more efficient than splitting early.
  if(!regroup||!inventory?.length||result.next&&total(result.next)===limitOf(original))return result

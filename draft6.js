@@ -263,6 +263,7 @@ function growDraft6(original){
  }
 }
 function draftArmy6(source,stock){
+ if(stock)stock=stock.filter(r=>!r.loose)
  if(!source.fac)return {issue:'请先选择主力派系。'}
  const previous=draftView6
  try{

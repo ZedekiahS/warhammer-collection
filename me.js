@@ -68,7 +68,7 @@ function journalPage(me,all,page,game,ref){
  const status=document.createElement('p'),root=document.createElement('div')
  status.className='warn6';status.setAttribute('role','alert')
  me.append(status,root)
- let saved,data,owned40
+ let saved,data,kitSnapshot
  try{
   saved=localStorage.getItem(archiveKey)
   data=saved===null?{version:1,purchases:[],battles:[]}:JSON.parse(saved)
@@ -79,12 +79,12 @@ function journalPage(me,all,page,game,ref){
  }
  // Assembly in another tab before the editor opens is part of our starting inventory.
  // A later change still has to fail the comparison in changeKit40.
- function beginKit(){
+ function beginKit(key){
   try{
-   owned40=localStorage.getItem(GAMES.find(g=>g.k==='40k').own)
+   kitSnapshot=localStorage.getItem(kitGame(key).own)
    return true
   }catch{
-   status.textContent='无法读取 40K 收藏。请检查浏览器的存储权限。'
+   status.textContent='无法读取 '+kitLabel(key)+' 收藏。请检查浏览器的存储权限。'
    status.scrollIntoView({block:'nearest'})
    return false
   }
@@ -98,7 +98,7 @@ function journalPage(me,all,page,game,ref){
     const text=JSON.stringify(next)
     let writes=[]
     if(receipt){
-     try{writes=changeKit40(owned40,receipt.old,receipt.next)}
+     try{writes=changeKit40(kitSnapshot,receipt.old,receipt.next)}
      catch(error){status.textContent=error.message;status.scrollIntoView({block:'nearest'});return false}
     }
     // Browser storage can run out of space between writes. Restore the previous stock and summary
@@ -130,7 +130,7 @@ function journalPage(me,all,page,game,ref){
    old.push(act(g.href+(isBattle?'#lists':'#owned'),g.n))
    continue
   }
-  for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,name:l.n,fac:l.f,text:l.text,points:l.p?l.p.join(' / ')+' 分':l.u})
+  for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,name:l.n,fac:l.f,text:l.text,operation:l.operation,points:l.p?l.p.join(' / ')+' 分':l.u})
   // Count interchangeable models by card, so reorganising squads never creates another purchase.
   for(const item of g.own.items||[]){
    if(item.models===0)continue
@@ -141,7 +141,7 @@ function journalPage(me,all,page,game,ref){
  }
  if(old.length)status.innerHTML='部分旧记录暂时无法关联。请打开对应游戏更新摘要，再回到这里。 '+old.join(' ')
  let link={}
- if(!isBattle&&game==='40k'&&ref==='new-box'&&catalog40?.boxes.length)link={kit:true}
+ if(!isBattle&&ref==='new-box'&&kitCatalogs.get(game)?.boxes.length)link={kit:true,game}
  else if(game&&ref!=null){
   const picked=isBattle?teams.find(t=>t.game===game&&String(t.i)===ref):[...stock.values()].find(s=>s.game===game&&encodeURIComponent(s.card)===ref)
   if(picked)link=isBattle?{game,i:picked.i}:{game,key:picked.key}

@@ -660,6 +660,7 @@ function regroupHost(a,u,rows){
 function hostStock(a,inventory,regroup=false){
  const stock=new Map(),byCard=new Map(),key=r=>sameRow({...r,note:''})
  for(const r of inventory){
+  if(r.loose)continue
   const u=units.get(r.u)
   if(regroup&&u.buy.s.length>1&&!u.kit?.pledge){
    if(!byCard.has(r.u))byCard.set(r.u,[])
@@ -915,6 +916,7 @@ function hostSet(a,d,el,r){
  // A leader that joins another regiment leaves its own units to the auxiliaries.
  if(d.set==='to'&&+el.value){r.w=false;for(const x of attached(a,r))x.to=mayLead(a,units.get(x.u))?-1:0}
 }
-const hosts={det:(id,key)=>picksOf(id).get(key),joins:hostJoins,cost:hostCost,extra:a=>a.dets.reduce((n,d)=>n+picksOf(a.fac).get(d).p,0),warn:hostWarnings,meter:hostMeter,hint:hostHint,picker:hostPicker,slots:hostSlots,conf:a=>[greatPlan(a),...(A.tac?[{at:'tac',t:A.tac.t+' '+cardTally(a),v:picked(a,'B').map(x=>x.n).join('、')||'未选择'}]:[])].filter(Boolean),board:hostBoard,
+const hosts={operation:a=>({cards:picked(a,'B').map(x=>x.en)}),
+ det:(id,key)=>picksOf(id).get(key),joins:hostJoins,cost:hostCost,extra:a=>a.dets.reduce((n,d)=>n+picksOf(a.fac).get(d).p,0),warn:hostWarnings,meter:hostMeter,hint:hostHint,picker:hostPicker,slots:hostSlots,conf:a=>[greatPlan(a),...(A.tac?[{at:'tac',t:A.tac.t+' '+cardTally(a),v:picked(a,'B').map(x=>x.n).join('、')||'未选择'}]:[])].filter(Boolean),board:hostBoard,
  run:hostRun,editor:hostKitEditor,read:readHost,describe:r=>units.get(r.u).kit?hostKit(r).summary.join('、'):'',
  info:hostInfo,fields:hostFields,notes:hostNotes,place,text:hostText,set:hostSet,tidy:prune,why:u=>u.by?.only?`${u.n} 只能编入${G.detWord}「${detOf(u.f,'A:'+u.by.only).n}」，请先在军队页选择该类型`:'',needs:a=>renownUnits(a).map(u=>[u[0],u[1]]),open:f=>!!f.host}
