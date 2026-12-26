@@ -620,7 +620,7 @@ function run(b,ev){
  case 'patrol':case 'draft':return startPatrol(a,v,act_==='draft')
  case 'completepatrol':return startPatrol(a,v,true,true)
  case 'draft40':return startStandard40(a)
- case 'draftowned40':return startStandard40(a,owned)
+ case 'draftowned40':return startStandard40(a,owned,$('regroup40')?.checked)
  case 'remedy40':return remedy40(a,v)
  case 'resetentries':for(const r of a.rows)delete r.entry;break
  case 'resplit':delete row.first;break

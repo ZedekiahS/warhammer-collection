@@ -10,42 +10,127 @@ function draftPost(a,r,x){
  // A royal general's wizard upgrade and the Hierophant post require each other.
  return (x.i.requires?.all||[]).every(key=>draftPost(a,r,kit.get(key)))
 }
-function draftSide(a,ally){
+// Match the choices the collection editor actually offers. A character's
+// command, lores and magic items belong to the list, unlike unit standards.
+function rankOwnedGear(r,c){
+ const u=units.get(r.u),kit=kitOf(u),g={}
+ for(const [key,n] of Object.entries(r.g)){
+  const x=kit.get(key.split('~')[0])
+  if(!shown(u,x,{own:true}))continue
+  const parent=x.up&&kit.get(x.up)
+  // List-specific versions of the same fixed menu (e.g. Marks of Chaos)
+  // can have different keys and restrictions. Match the exact sub-option.
+  if(x.q==='o'&&parent?.i.fx&&parent.i.c){
+   if(x.i.on&&x.i.k==='None')continue
+   const menu=parent.i.k.split('#')[0]
+   const y=[...kit.values()].find(y=>{
+    const p=y.up&&kit.get(y.up)
+    return p?.i.fx&&p.i.c&&y.q===x.q&&p.i.k.split('#')[0]===menu&&y.i.k===x.i.k&&(!c||openTo(p.i,c))
+   })
+   if(!y)return null
+   g[y.key]=n
+  }else g[key]=n
+ }
+ return g
+}
+const rankStockKey=r=>sameRow({...r,g:rankOwnedGear(r),note:''})
+function rankInventory(inventory){
+ const byUnit=new Map(),amount=new Map()
+ for(const o of inventory){
+  const key=rankStockKey(o)
+  if(!byUnit.has(o.u))byUnit.set(o.u,[])
+  byUnit.get(o.u).push({r:{...o,g:rankOwnedGear(o)},key})
+  amount.set(key,(amount.get(key)||0)+o.n)
+ }
+ // Each trial spends only what is on its rows, including allies and
+ // detachments. Discarding a trial releases its reservations automatically.
+ function available(a,u){
+  const entries=byUnit.get(u.k)
+  if(!entries)return []
+  const spent=new Map()
+  for(const r of a.rows)if(r.u===u.k){
+   const k=rankStockKey(r)
+   spent.set(k,(spent.get(k)||0)+1)
+  }
+  const result=[]
+  for(const {r,key} of entries){
+   const used=spent.get(key)||0
+   if(used<r.n)result.push(r)
+   spent.set(key,Math.max(0,used-r.n))
+  }
+  return result
+ }
+ function missing(a){
+  const count=new Map()
+  return a.rows.find(r=>{
+   const k=rankStockKey(r),n=(count.get(k)||0)+1
+   count.set(k,n)
+   return n>(amount.get(k)||0)
+  })
+ }
+ return {available,missing}
+}
+function draftSide(a,ally,stock){
  const y=ally&&allyOf(a),h=y?y.h:hostOf(a),dy=!y&&dynOf(a),m=y?allyMarch(a)||A.modes[0]:modeOf(a)
  const e=y?'A':'',f=facs.get(y?y.f:a.fac),fund=y&&allyBudget(a)
  const budget=fund?fund.chosen||fund.budget||fund.room:limitOf(a)
  const rules=[...h.r,...(dy?.r||[])].filter(l=>!l.r||l.r.includes(m.k))
  const pool=Object.keys(h.u).map(k=>units.get(k)).filter(u=>u?.buy&&!has(u,'D')&&(!h.ud?.[u.k]||h.ud[u.k].includes(dy?.k)))
  const cat=r=>y?alliedCategory(a,h,r):catOf(a,r),match=(q,i,r)=>r.e===e&&within(i,r.u)&&(q==='*'?cat(r)<4:cat(r)===q)
- return {e,f,h,dy,m,rules,pool,budget,match}
+ return {e,f,h,dy,m,rules,pool,budget,match,stock}
+}
+function rankOffers(a,s,us){
+ if(!s.stock)return us.map(u=>({u,price:startCost(a,u,s.e)}))
+ const offers=[]
+ for(const u of us)for(const r of s.stock.available(a,u)){
+  const row={...r,e:s.e}
+  row.g=rankOwnedGear(row,sceneIn(a,row))
+  if(row.g)offers.push({u,row,price:costOf(a,row)})
+ }
+ return offers
 }
 // Explicit mount and army-list requirements apply to the new row only.
-function rankRecruit(a,s,u,mounts){
- const r=addRow(a,rankFresh(u,a));r.e=s.e
+function rankRecruit(a,s,u,mounts,row){
+ const r=addRow(a,row||rankFresh(u,a));r.e=s.e
  const c=sceneIn(a,r),kit=kitOf(u),rules=s.rules.filter(l=>s.match(l.q,l.u,r))
- if(mounts||rules.some(l=>l.mnt)){
+ if(row){
+  fill(r,c)
+  const xs=taken(r,c)
+  if(xs.some(x=>x.lost)||rules.some(l=>l.mnt)&&!mounted(xs)||mounts&&!xs.some(x=>x.q==='m'&&mounts.includes(x.i.k)))return
+ }else if(mounts||rules.some(l=>l.mnt)){
   const ride=[...kit.values()].filter(x=>mounted([x])&&suits(r,x,c)&&(!mounts||mounts.includes(x.i.k))).sort((x,y)=>(x.i.p||0)-(y.i.p||0))[0]
   if(!ride||!draftPost(a,r,ride))return
  }
  for(const l of rules)if(!l.gen&&l.opt?.[0]===r.u&&!draftPost(a,r,kit.get(l.opt[1])))return
- fill(r,c,true)
- if(!rankChildren(a,r))return
+ if(!row)fill(r,c,true)
+ if(row&&rankStockKey(r)!==rankStockKey(row)||!rankChildren(a,r,s.stock))return
  return r
 }
-function rankChildren(a,r){
+function rankChildren(a,r,stock){
  const d=detachable(a,r)
  if(!d?.least)return true
  const kids=attached(a,r),free=units.get(r.u).buy.free
  const choices=d.ks.map(k=>units.get(k)).sort((x,y)=>x.buy.p-y.buy.p)
  for(let n=kids.length;n<d.least;n++){
-  const u=choices.find(x=>!free||!kids.some(k=>k.u===x.k))
-  if(!u)return false
-  const kid=addRow(a,rankFresh(u,a));kid.e=r.e;kid.to=r.id
-  const [min,max]=detSize(r,kid)
-  if(min>max)return false
-  kid.s=String(min);fill(kid,sceneIn(a,kid),true);kids.push(kid)
+  const offers=rankOffers(a,{stock,e:r.e},choices.filter(x=>!free||!kids.some(k=>k.u===x.k)))
+  const found=offers.find(({u,row})=>{
+   const [min,max]=detSize(r,{u:u.k})
+   return row?bodies(row)>=min&&bodies(row)<=max&&!Object.keys(row.g).some(k=>k.startsWith('c:')):min<=max
+  })
+  if(!found)return false
+  const kid=addRow(a,found.row||rankFresh(found.u,a));kid.e=r.e;kid.to=r.id
+  if(!found.row)kid.s=String(detSize(r,kid)[0])
+  fill(kid,sceneIn(a,kid),!found.row);kids.push(kid)
  }
  return true
+}
+function supplyRank(a,s,us,mounts){
+ const start=a.rows.length,next=a.next,core=u=>Number(s.h.u[u.k]===1)
+ for(const {u,row} of rankOffers(a,s,us).sort((x,y)=>core(y.u)-core(x.u)||x.price-y.price)){
+  if(rankRecruit(a,s,u,mounts,row)&&total(a)<=limitOf(a))return true
+  a.rows.length=start;a.next=next
+ }
+ return false
 }
 function requiredRanks(a,s){
  const {rules,budget,match,h,pool}=s
@@ -67,26 +152,26 @@ function requiredRanks(a,s){
   }
   if(!(need>0))continue
   if(!Number.isFinite(need)||need>budget)return false
-  const us=pool.filter(u=>within(i,u.k)&&(q==='*'||h.u[u.k]===q)).sort((x,y)=>Number(h.u[y.k]===1)-Number(h.u[x.k]===1)||startCost(a,x,s.e)-startCost(a,y,s.e))
+  const us=pool.filter(u=>within(i,u.k)&&(q==='*'||h.u[u.k]===q))
   if(!us.length)return false
-  for(let j=0;j<need;j++)if(!rankRecruit(a,s,us[0])||total(a)>limitOf(a))return false
+  for(let j=0;j<need;j++)if(!supplyRank(a,s,us))return false
  }
  return true
 }
-function* commandRanks(a,ally=false){
- const s=draftSide(a,ally),{h,f,e,pool,dy,rules,match}=s
+function* commandRanks(a,ally,stock){
+ const s=draftSide(a,ally,stock),{h,f,e,pool,dy,rules,match}=s
  const own=b=>b.rows.filter(r=>r.e===e&&!r.to)
- const officers=pool.filter(u=>h.u[u.k]===0).sort((x,y)=>startCost(a,x,e)-startCost(a,y,e))
+ const officers=pool.filter(u=>h.u[u.k]===0)
  const general=x=>x.key==='c:General',priest=x=>x.i.pr
  const serves=(b,r,role)=>taken(r,sceneIn(b,r)).some(x=>role(x)&&!x.lost)
  function* posts(base,role){
   const rows=own(base),appointed=rows.find(r=>serves(base,r,role))
   if(appointed){yield [base,appointed];return}
-  const choices=[...rows.map(r=>[units.get(r.u),r.id]),...officers.map(u=>[u])]
-  for(const [u,id] of choices){
+  const choices=[...rows.map(r=>({u:units.get(r.u),id:r.id})),...rankOffers(base,s,officers).sort((x,y)=>x.price-y.price)]
+  for(const {u,id,row} of choices){
    const x=[...kitOf(u).values()].find(role)
    if(!x)continue
-   const b=structuredClone(base),r=id?b.rows.find(z=>z.id===id):rankRecruit(b,s,u,role===general&&dy?.mt?.[1]?dy.mt[0]:null)
+   const b=structuredClone(base),r=id?b.rows.find(z=>z.id===id):rankRecruit(b,s,u,role===general&&dy?.mt?.[1]?dy.mt[0]:null,row)
    if(r&&draftPost(b,r,x)&&total(b)<=limitOf(b))yield [b,r]
   }
  }
@@ -107,8 +192,8 @@ function* commandRanks(a,ally=false){
   if(dy?.mt){
    const [ms,,per]=dy.mt,rides=r=>taken(r,sceneIn(b,r)).some(x=>x.q==='m'&&ms.includes(x.i.k))
    let need=quota(b,per,1000)-own(b).filter(r=>r!==g&&has(units.get(r.u),'C')&&rides(r)).length
-   const rider=officers.find(o=>[...kitOf(o).values()].some(x=>x.q==='m'&&ms.includes(x.i.k)&&openTo(x.i,c)))
-   while(need>0&&rider&&rankRecruit(b,s,rider,ms))need--
+   const riders=officers.filter(o=>[...kitOf(o).values()].some(x=>x.q==='m'&&ms.includes(x.i.k)&&openTo(x.i,c)))
+   while(need>0&&supplyRank(b,s,riders,ms))need--
    if(need>0)continue
   }
   // A newly appointed general may itself require a matching regiment.
@@ -119,31 +204,30 @@ function* commandRanks(a,ally=false){
 }
 // Rank plausible sizes by cost before trying the full validator. A failed
 // candidate never changes the row numbers or equipment of the working list.
-function addRegiment(a,needs,small){
- const need=needs.find(x=>x.ally)||needs[0],ally=need?.ally,s=draftSide(a,ally),{h,e,m}=s
+function addRegiment(a,needs,small,stock){
+ const need=needs.find(x=>x.ally)||needs[0],ally=need?.ally,s=draftSide(a,ally,stock),{h,e,m}=s
  const fund=ally&&allyBudget(a),left=Math.min(limitOf(a)-total(a),fund?((fund.chosen||fund.bm?fund.budget:fund.room)-fund.spent):Infinity)
  const troops=needs.find(x=>!!x.ally===!!ally&&x.troops)?.troops||0
  const target=Math.min(left,Math.floor(left/(troops||1)),Math.max(80,Math.round(s.budget/8)))
  const choices=[]
- for(const u of s.pool){
+ for(const {u,row,price:cost} of rankOffers(a,s,s.pool)){
   const cat=h.u[u.k],{a:min,z,p,feature}=u.buy
   if(!cat||cat>3||feature||has(u,'C')||need?.cat!=null&&cat!==need.cat)continue
   if(troops&&(has(u,'S')&&(!ally||m.few)||has(u,'W')&&!m.few&&!ally))continue
-  const cost=startCost(a,u,e)
   if(cost>left)continue
   const count=a.rows.filter(r=>r.u===u.k&&r.e===e).length
   const max=z||999
   const cap=m.one?Math.min(target,pct(s.budget,m.one[cat])):target
   const size=p?Math.max(min,Math.min(max,min+Math.floor((cap-cost)/p))):min
-  for(const n of new Set([size,min])){
-   const price=cost+(n-min)*p,score=small?price:Math.abs(price-target)+target*(count*.6+(cat===1&&!need?.points ? 0.18:0))
-   choices.push({u,n,score})
+  for(const n of row?[bodies(row)]:new Set([size,min])){
+   const price=row?cost:cost+(n-min)*p,score=small?price:Math.abs(price-target)+target*(count*.6+(cat===1&&!need?.points ? 0.18:0))
+   choices.push({u,row,n,score})
   }
  }
  choices.sort((x,y)=>x.score-y.score)
  const start=a.rows.length,next=a.next,points=total(a)
- for(const {u,n} of choices){
-  const r=rankRecruit(a,s,u)
+ for(const {u,row,n} of choices){
+  const r=rankRecruit(a,s,u,null,row)
   if(r){
    r.s=String(n)
    const more=[]
@@ -183,26 +267,33 @@ function expandRanks(a,first){
   plan.forEach(([r],i)=>r.s=old[i])
  }
 }
-function draftRanks(original){
+function draftRanks(original,inventory){
  const a=structuredClone(original),lim=limitOf(a),m=modeOf(a),hasAlly=a.rows.some(r=>r.e==='A')
+ const stock=inventory&&rankInventory(inventory),missing=stock?.missing(a)
+ if(inventory&&!inventory.length)return {issue:'请先把已有的角色和部队加入收藏。'}
+ if(missing)return {issue:units.get(missing.u).n+' 的收藏不足或配置不符，请核对人数、装备与逐模型分配。'}
  if(total(a)>lim)return {issue:'现有军表已经超出分数上限。'}
  if(m.pts&&(lim<m.pts[0]||lim>m.pts[1]))return {issue:m.n+'适用分数为 '+m.pts.join(' 至 ')+' 分。'}
  if(hasAlly&&!allyOf(a))return {issue:'请先选择现有盟军的军表。'}
- for(const r of [...a.rows])if(!r.to&&!rankChildren(a,r))return {issue:'请先检查'+units.get(r.u).n+'的分遣队人数。'}
- for(const ally of hasAlly?[true,false]:[false])if(!requiredRanks(a,draftSide(a,ally)))return {issue:'无法在现有预算内补足军表必选单位。'}
+ for(const r of [...a.rows])if(!r.to&&!rankChildren(a,r,stock))return {issue:'请先检查'+units.get(r.u).n+'的分遣队人数'+(stock?'和收藏数量':'')+'。'}
+ for(const ally of hasAlly?[true,false]:[false])if(!requiredRanks(a,draftSide(a,ally,stock)))return {issue:'无法在现有预算内补足军表必选单位。'}
  let issue
- for(const base of hasAlly?commandRanks(a,true):[a])for(const seed of commandRanks(base)){
+ for(const base of hasAlly?commandRanks(a,true,stock):[a])for(const seed of commandRanks(base,false,stock)){
+  const short=stock?.missing(seed)
+  if(short){issue||=units.get(short.u).n+' 的必选配置与收藏不符。';continue}
   const needs=[],hard=rankWarnings(seed,needs)
   if(hard.length){issue||=hard[0];continue}
   for(const small of [false,true]){
    const b=structuredClone(seed)
    let pending=needs
-   while(pending?.length)pending=addRegiment(b,pending,small)
+   while(pending?.length)pending=addRegiment(b,pending,small,stock)
    if(!pending){issue||=warnings(b)[0];continue}
    while(total(b)<lim){
-    if(!addRegiment(b,[],false))break
+    if(!addRegiment(b,[],false,stock))break
    }
-   expandRanks(b,original.rows.length)
+   if(!stock)expandRanks(b,original.rows.length)
+   const shortage=stock?.missing(b)
+   if(shortage){issue||=units.get(shortage.u).n+' 的收藏数量或配置不符。';continue}
    const bad=warnings(b)
    if(!bad.length)return {next:b}
    issue||=bad[0]
@@ -210,13 +301,13 @@ function draftRanks(original){
  }
  return {issue:issue||'未找到符合军表和预算的主将或祭司组合。'}
 }
-function startRanks(a){
- const {next,issue}=draftRanks(a)
- if(issue)return notice('未补齐，原表已保留。'+issue)
+function startRanks(a,inventory){
+ const {next,issue}=draftRanks(a,inventory)
+ if(issue)return notice((inventory?'仅用收藏未能补齐，原表已保留。':'未补齐，原表已保留。')+issue)
  if(JSON.stringify(next)===JSON.stringify(a))return notice('未找到可追加的合法单位，原表已保留。')
  const copy=a.rows.length>0,added=next.rows.length-a.rows.length,left=limitOf(next)-total(next)
  if(copy){
-  next.name=a.name.slice(0,40)+' · 补齐 '+(armies.lists.length+1)
+  next.name=a.name.slice(0,40)+(inventory?' · 收藏补齐 ':' · 补齐 ')+(armies.lists.length+1)
   armies.active=armies.lists.push(next)-1
  }else Object.assign(a,next)
  openRow=0;freshOffer()

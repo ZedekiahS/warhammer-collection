@@ -666,7 +666,17 @@ function rankPicker(a){
 }
 function rankHint(a){
  const h=hostOf(a),leg=[...new Set([...(h.leg?[h.n]:[]),...(allyOf(a)?.h.leg?[allyOf(a).n]:[])])]
- return (leg.length?`<p class="hint6">「${esc(leg.join('」「'))}」由玩家社区编写，并非官方军表。</p>`:'')
+ const m=modeOf(a),share=m.one?.[0]
+ let floor=''
+ if(m.pts&&share){
+  const lords=Object.keys(h.u).filter(k=>h.u[k]===0).map(k=>units.get(k)).filter(u=>{
+   const post=kitOf(u).get('c:General')
+   return post&&openTo(post.i,sceneIn(a,{u:u.k,e:'',to:0}))
+  })
+  const cost=u=>u.buy.p*u.buy.a,first=lords.sort((x,y)=>cost(x)-cost(y))[0],cap=pct(limitOf(a),share)
+  if(first&&cost(first)>cap)floor=`<p class="warn6">${esc(h.n)}最便宜的主将${esc(first.n)}需要 ${cost(first)} 分。当前单个角色上限为 ${cap} 分（${share}%），对战规模至少要 ${Math.ceil(cost(first)*100/share)} 分才能容纳这名主将。</p>`
+ }
+ return floor+(leg.length?`<p class="hint6">「${esc(leg.join('」「'))}」由玩家社区编写，并非官方军表。</p>`:'')
  +'<p class="hint6">自动检查分数和各类别比例、军表的数量限制、主将、军旗手、分遣队、换装条件、逐模型装备、蒸汽车厢拖挂和魔法物品，以及所选赛制的限制。未结构化的单位备注、战场距离和朝向，请按军书复核。盟军的预算和每千分限额会单独计算。</p>'
 }
 // How many of a unit are taken and allowed. Limits may be shared by several units; the tightest one counts.
@@ -697,8 +707,9 @@ function rankBoard(a){
    units:us?.sort((x,z)=>i===5?y.h.u[x.k]-y.h.u[z.k]:0).map(u=>offered(a,u,{pts:startCost(a,u,e)+' 分',...(i===5?{sub:u.en+'　·　'+A.cats[y.h.u[u.k]]}:quotaFor(a,u,i))}))}]
  }
  const lost=rows(-1)
- const tools=`<div class="tools6">${act('completeranks',a.rows.length?'保留已选并补齐':'自动建军','plus','solid6')}</div>
- <p class="hint6">${a.rows.length?'保留原表，在副本中补齐。':''}按当前军表和赛制补足主将、必选单位、分遣队和核心分数，再用余分扩编新增单位。保留已有装备和魔法物品。</p>`
+ const tools=`<div class="tools6">${act('completeranks',a.rows.length?'保留已选并补齐':'自动建军','plus','solid6')}${act('ownedranks','仅用收藏补齐','box')}</div>
+ <p class="hint6">${a.rows.length?'保留原表，在副本中补齐。':''}按当前军表和赛制补足主将、必选单位、分遣队和核心分数。保留已有装备和魔法物品。</p>
+ <p class="hint6">仅用收藏时，按同卡、人数、装备和逐模型分配整支匹配，已有单位和分遣队也占用名额。角色职务、法术系和角色魔法物品按军表决定。</p>`
  return [{id:'',t:h.n,place:1,tools,parts:[...A.cats.flatMap(part),...(lost.length?[{id:'?',t:'不在当前军表',bad:1,rows:lost}]:[])]}]
 }
 const optText=x=>x.i.n+(x.n>1?' ×'+x.n:'')
@@ -828,6 +839,7 @@ function copyRow(a,x,row){
 }
 function rankRun(k,v,a,row){
  if(k==='completeranks')return startRanks(a)
+ if(k==='ownedranks')return startRanks(a,owned)
  if(k==='unkit'){const c=scene(row),xs=taken(row,c);for(const x of [...xs,...carried(row,c,xs)])if(x.lost)delete row.g[x.key];settle(row);fill(row,c)}
 }
 document.addEventListener('toggle',ev=>{const k=ev.target.dataset?.shelf;if(k)openShelves[ev.target.open?'add':'delete'](k)},true)

@@ -25,17 +25,134 @@ function draftUpgrade40(ds,r){
   if(e){r.e=e[1];return}
  }
 }
+// In split/merge mode a model keeps its type, initial kit (including fixed
+// variants) and all its exchanges together. Model numbers are local to a row.
+const bodySlot40=b=>JSON.stringify([b.type,b.stock])
+function modelParts40(r){
+ const plan=plan40(r)
+ if(plan.issues.length||gearWarnings({rows:[r]}).length||plan.bodies.length!==models(r))return
+ const parts=new Map()
+ for(const b of plan.bodies){
+  const slot=bodySlot40(b),keys=b.jobs.filter(j=>!j.partner).map(j=>j.key).sort()
+  const id=JSON.stringify([slot,keys,(b.equipped||b.stock).slice().sort()])
+  if(!parts.has(id))parts.set(id,{id,slot,keys,n:0})
+  parts.get(id).n++
+ }
+ return parts
+}
+function regroupStock40(a,u,rows){
+ const available=new Map(),sources=[]
+ for(const r of rows){
+  const parts=modelParts40(r)
+  if(!parts)continue
+  sources.push([r,parts])
+  for(const p of parts.values()){
+   if(!available.has(p.id))available.set(p.id,{...p,n:0})
+   available.get(p.id).n+=p.n*r.n
+  }
+ }
+ for(const r of a.rows)if(r.u===u.k){
+  const parts=modelParts40(r)
+  if(!parts)return {issue:u.n+' 的模型分配有冲突，请先核对原表。'}
+  for(const p of parts.values()){
+   const have=available.get(p.id)
+   if(!have||have.n<p.n)return {issue:u.n+' 的同类模型或对应装备不足，无法按原配置拆并。'}
+   have.n-=p.n
+  }
+ }
+ const choices=[],usage=new Map(),recipes=new Set(),first=a.rows.length
+ function offer(r,parts){
+  if(!parts)return
+  const ids=[...parts.values()],n=Math.min(...ids.map(p=>Math.floor((available.get(p.id)?.n||0)/p.n)))
+  if(!n)return
+  const key=JSON.stringify([r.s,r.mix||0,ids.map(p=>[p.id,p.n]).sort()])
+  if(recipes.has(key))return
+  recipes.add(key)
+  usage.set(sameRow(r),parts)
+  choices.push({r,first,n,parts,usage,available})
+ }
+ // Keep the original row (and its notes and manual assignments) when possible.
+ for(const [r,parts] of sources)offer(r,parts)
+ const slots=new Map()
+ for(const p of available.values())if(p.n){
+  if(!slots.has(p.slot))slots.set(p.slot,[])
+  slots.get(p.slot).push(p)
+ }
+ const whole=choices.length
+ // Choose counts of identical models, not permutations. Rebuild explicit
+ // pins, then let the regular loadout solver verify the new squad as a whole.
+ for(const [s] of u.buy.s)for(const [mix] of mixes40({u:u.k,s}).entries()){
+  const row={u:u.k,s,note:'',g:{},...mix&&{mix}},bodies=bodies40(row)
+  if(!bodies.length||bodies.length!==models(row))continue
+  const groups=new Map()
+  for(const b of bodies){
+   const id=bodySlot40(b)
+   if(!groups.has(id))groups.set(id,[])
+   groups.get(id).push(b.id)
+  }
+  const groupsToFill=[...groups].map(([id,ids])=>({ids,opts:slots.get(id)||[]}))
+  if(groupsToFill.some(g=>g.opts.reduce((n,p)=>n+p.n,0)<g.ids.length))continue
+  const assignment=new Map(),start=choices.length
+  // Bound exploration when a collection has many different specialists.
+  let remaining=3000
+  function select(group,index,used){
+   if(--remaining<0||choices.length-start>=24)return
+   if(group===groupsToFill.length){
+    const r={...row,g:{}}
+    for(const [p,ids] of assignment)for(const k of p.keys){
+     r.g[k]=(r.g[k]||0)+ids.length
+     ;((r.pins??={})[k]??=[]).push(...ids)
+    }
+    const parts=modelParts40(r)
+    if(parts&&parts.size===assignment.size&&[...assignment].every(([p,ids])=>parts.get(p.id)?.n===ids.length))offer(r,parts)
+    return
+   }
+   const {ids,opts}=groupsToFill[group]
+   if(used===ids.length)return select(group+1,0,0)
+   const p=opts[index]
+   if(!p)return
+   const max=Math.min(ids.length-used,p.n)
+   for(let count=max;count>=0;count--){
+    if(count)assignment.set(p,ids.slice(used,used+count))
+    select(group,index+1,used+count)
+    assignment.delete(p)
+   }
+  }
+  select(0,0,0)
+ }
+ // Among equally priced new squads prefer an even distribution so that
+ // per-squad weapon caps don't strand every specialist in the remainder.
+ const generated=choices.splice(whole)
+ for(const x of generated){
+  x.imbalance=0
+  for(const opts of slots.values()){
+   if(opts.length===1)continue
+   const taken=p=>x.parts.get(p.id)?.n||0
+   const ratio=opts.reduce((n,p)=>n+taken(p),0)/opts.reduce((n,p)=>n+p.n,0)
+   for(const p of opts)x.imbalance+=Math.abs(taken(p)-ratio*p.n)
+  }
+ }
+ choices.push(...generated.sort((x,y)=>x.imbalance-y.imbalance))
+ return {choices}
+}
 // Reserve existing rows before filling gaps. A roster note may have been
 // edited since enlistment. Size, gear, composition and pins still must match.
-function draftStock40(a,inventory){
- const stock=new Map()
+function draftStock40(a,inventory,regroup){
+ const stock=new Map(),split=new Map()
  for(const r of inventory){
+  const u=units.get(r.u)
+  if(regroup&&u.load&&u.buy.s.length>1){
+   if(!split.has(r.u))split.set(r.u,[])
+   split.get(r.u).push(r)
+   continue
+  }
   const key=sameRow(r),x=stock.get(key)
   if(x)x.n+=r.n
   else stock.set(key,{key,r,n:r.n,first:a.rows.length})
  }
  const unmatched=[]
  for(const r of a.rows){
+  if(split.has(r.u))continue
   const x=stock.get(sameRow(r))
   if(x?.n)x.n--
   else unmatched.push(r)
@@ -47,6 +164,11 @@ function draftStock40(a,inventory){
   x.n--
  }
  const byUnit=new Map()
+ for(const [k,rows] of split){
+  const {choices,issue}=regroupStock40(a,units.get(k),rows)
+  if(issue)return {issue}
+  if(choices.length)byUnit.set(k,choices)
+ }
  for(const x of stock.values())if(x.n){
   if(!byUnit.has(x.r.u))byUnit.set(x.r.u,[])
   byUnit.get(x.r.u).push(x)
@@ -58,6 +180,14 @@ function draftStock40(a,inventory){
 function available40(a,x){
  if(!x.stock)return true
  const {first,key,n}=x.stock
+ if(x.stock.parts){
+  const {available,usage,parts}=x.stock
+  const need=new Map([...parts].map(([id,p])=>[id,p.n]))
+  for(const r of a.rows.slice(first))if(r.u===x.u.k){
+   for(const [id,p] of usage.get(sameRow(r)))need.set(id,(need.get(id)||0)+p.n)
+  }
+  return [...need].every(([id,count])=>available.get(id).n>=count)
+ }
  let used=0
  for(let i=first;i<a.rows.length;i++)if(a.rows[i].u===x.u.k&&sameRow(a.rows[i])===key&&++used>=n)return false
  return true
@@ -216,9 +346,9 @@ function draftFill40(base,pool,target){
  }
  return a
 }
-function standardDraft40(source,inventory){
+function standardDraft40(source,inventory,regroup=false){
  const a=structuredClone(source)
- const stock=inventory&&draftStock40(a,inventory)
+ const stock=inventory&&draftStock40(a,inventory,regroup)
  if(stock?.issue)return stock
  draftDet40(a)
  const ds=detsOf(a),pool=draftPool40(a,ds,stock?.byUnit)
@@ -236,8 +366,8 @@ function standardDraft40(source,inventory){
  }
  return {next:best}
 }
-function startStandard40(a,inventory){
- const {next,issue}=standardDraft40(a,inventory)
+function startStandard40(a,inventory,regroup=false){
+ const {next,issue}=standardDraft40(a,inventory,regroup)
  if(issue)return notice((inventory?'仅用收藏未能补齐，原表已保留。':'未补齐，原表已保留。')+issue)
  if(JSON.stringify(next)===JSON.stringify(a))return notice('未找到可追加的合法单位，原表已保留。')
  const added=next.rows.length-a.rows.length,copy=a.rows.length>0
@@ -253,5 +383,6 @@ function standardTools40(a){
  const title=a.rows.length?'保留已选并补齐':'自动建军'
  return `<div class="tools6">${act('draft40',title,'plus','solid6')}${act('draftowned40','仅用收藏补齐','box')}</div>
  <p class="hint6">${a.rows.length?'保留原表，在副本中补齐。':''}按已选分队和分数上限补足军阀、必选单位及必要的附属和搭乘。未选分队时自动选择。新增单位默认使用初始装备，跳过传奇。</p>
- <p class="hint6">仅用收藏时，已选单位也计入库存。按整支单位匹配人数、装备及逐模型分配，不拆队或修改收藏。<a href="#owned">查看收藏</a></p>`
+ <label class="lord6"><input type="checkbox" id="regroup40"> 允许按模型拆分、合并同卡收藏</label>
+ <p class="hint6">仅用收藏时，已选单位也占用库存。默认整支匹配。勾选拆并后，按同卡、同兵种、同装备重新编组，军士等必选模型须足数。原表和<a href="#owned">收藏</a>均保留。</p>`
 }

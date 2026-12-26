@@ -403,25 +403,67 @@ function mostOperatives(a,k,es,seats){
  const own=es.every(e=>e[2])?es.reduce((s,e)=>s+e[2],0):seats
  return Math.min(own,...planOf(a)[3].filter(c=>c.n&&c.s.every(x=>x[0]===k&&!x[1]&&x[2]===1)).map(c=>c.n))
 }
+// Reserve the selected operatives before searching. Required pregame picks
+// (e.g. marks or boons) need not be recorded on a model in the collection.
+function ownedTeam(a,inventory){
+ const entries=slotsOf(a).flatMap(g=>g[2])
+ const key=r=>sameRow({...r,note:''})
+ const stock=inventory.filter(r=>entries.some(e=>fits(e,r))).map(r=>({r,n:r.n,key:key(r)}))
+ if(!stock.length)return {issue:'收藏中没有适用本编制的特工，请先在「我的收藏」登记模型和武器。'}
+ const base=structuredClone(a)
+ const compatible=(r,v)=>gears(r).every(({i,g,x,n})=>v.g[gearKey(i,x)]===n||(g.r||g.stim)&&!gears(v).some(l=>l.i===i))
+ // Try marked models first. An undecided sorcerer may have several stock
+ // copies, only one of which has a boon not already used on this team.
+ const rows=[...base.rows].sort((x,y)=>gears(y).length-gears(x).length)
+ let missing,checked=false
+ function reserve(i){
+  if(i===rows.length){checked=true;return draftTeam(base,stock)}
+  const r=rows[i],g=r.g,k=key(r),used=new Set()
+  const options=stock.filter(x=>x.n&&x.r.u===r.u&&x.r.s===r.s&&compatible(r,x.r)&&compatible(x.r,r))
+  options.sort((a,b)=>Number(b.key===k)-Number(a.key===k))
+  if(!options.length)missing=units.get(r.u).n
+  for(const x of options){
+   if(used.has(x.key))continue
+   used.add(x.key)
+   x.n--;r.g={...g,...x.r.g}
+   const result=reserve(i+1)
+   if(result)return result
+   r.g=g;x.n++
+  }
+ }
+ const next=reserve(0)
+ if(next)return {next}
+ return {issue:checked?'剩余收藏无法满足当前名额、搭档、武器或装备要求。':missing+' 的收藏数量或配置不符，请核对武器和改装。'}
+}
 // Complete a copy of the selected variant. Resolve companions and minimum
 // counts first, including slots already spent on ploys or granted by equipment.
-function draftTeam(a){
+function draftTeam(a,stock){
  const next=structuredClone(a),team=teamOf(next),rules=planOf(next)[3]
+ const tried=stock&&new Set()
  const required=[]
  if(team.extraKit&&extrasOf(next).filter(x=>!x.ploy).length>baseKit(next))required.push(team.extraKit.by)
- if(team.stim&&next.rows.some(r=>gears(r).some(l=>l.g.stim)))required.push(team.stim.by)
  function missing(){
   for(const k of required)if(!hasOperative(next,k))return r=>r.u===k
+  if(team.stim&&!hasOperative(next,team.stim.by)&&next.rows.some(r=>gears(r).some(l=>l.g.stim)))return r=>r.u===team.stim.by
   for(const c of rules){
    if(c.need&&c.if.some(k=>hasOperative(next,k))&&!c.need.some(k=>hasOperative(next,k)))return r=>c.need.includes(r.u)
    if(c.min&&tally(next,c)<c.min||c.set&&!c.set.includes(tally(next,c)))return r=>counts(c,r)
   }
  }
  function fillSlots(){
+  if(stock){
+   // One state per remaining multiset. A team one model short should not
+   // explore every permutation of the models it does have.
+   const key=stock.map(x=>x.n).join(',')
+   if(tried.has(key))return null
+   tried.add(key)
+  }
   const {gs,lost}=seat(next)
   if(lost.length||gs.some(g=>g.used>g.n)||overLimits(next).length)return false
   const need=missing(),open=gs.filter(g=>g.used<g.n)
-  if(!open.length)return !need
+  const finish=()=>stock?finishTeam(structuredClone(next)):next
+  if(!open.length)return !need&&finish()
+  if(stock&&open.some(g=>Math.ceil(g.used+stock.reduce((sum,x)=>sum+x.n*(g.es.find(e=>fits(e,x.r))?.[3]||0),0))<g.n))return null
   // Try each permitted loadout. Shared weapon caps may forbid the first
   // one, and a half-slot specialist can make its handler mandatory.
   const entries=need?open.flatMap(g=>g.es):open[0].es.slice()
@@ -430,18 +472,26 @@ function draftTeam(a){
   for(const [k,loads] of entries){
    const u=units.get(k)
    for(const s of loads||u.buy.s.map(x=>x[0])){
-    const row={...fresh(u),s}
-    if(need&&!need(row))continue
-    addRow(next,row)
-    if(fillSlots())return true
-    next.rows.pop();next.next--
+    const options=stock?stock.filter(x=>x.n&&x.r.u===k&&x.r.s===s):[{r:{...fresh(u),s}}]
+    for(const x of options){
+     if(need&&!need(x.r))continue
+     if(stock)x.n--
+     addRow(next,x.r)
+     const done=fillSlots()
+     if(done)return done
+     next.rows.pop();next.next--
+     if(stock)x.n++
+    }
    }
   }
   // A single half-selection may occupy the final slot. Paired selections
   // must still pass their own set constraint and the final list checks.
-  return !need&&open.every(g=>Math.ceil(g.used)===g.n)
+  return !need&&open.every(g=>Math.ceil(g.used)===g.n)&&finish()
  }
- if(!fillSlots())return null
+ const filled=fillSlots()
+ return filled?(stock?filled:finishTeam(filled)):null
+}
+function finishTeam(next){
  // Only complete required choices. Leave optional deployment, scouting,
  // equipment and rolled results for the player.
  const picks=pickedRules(next).filter(p=>!p.before)
@@ -460,11 +510,12 @@ function draftTeam(a){
 }
 function teamRun(action,v,a){
  if(action==='resetwaves'){for(const r of a.rows)delete r.wave;return}
- if(action!=='completeteam')return
- const next=draftTeam(a)
- if(!next)return notice('保留已选配置时无法补齐，请检查名额、武器和装备限制。')
+ const fromStock=action==='ownedteam'
+ if(!fromStock&&action!=='completeteam')return
+ const {next,issue}=fromStock?ownedTeam(a,owned):{next:draftTeam(a)}
+ if(!next)return notice(fromStock?'仅用收藏未能补齐，原名单已保留。'+issue:'保留已选配置时无法补齐，请检查名额、武器和装备限制。')
  if(next.rows.length===a.rows.length&&!warnings(a).length)return notice('当前名单已满足编制要求。')
- next.name=a.name.slice(0,40)+' · 补齐 '+(armies.lists.length+1)
+ next.name=a.name.slice(0,40)+(fromStock?' · 收藏补齐 ':' · 补齐 ')+(armies.lists.length+1)
  armies.active=armies.lists.push(next)-1
  freshOffer();openRow=0
  notice('已另建名单 · '+(next.rows.length>a.rows.length?'新增 '+(next.rows.length-a.rows.length)+' 名特工':'补齐必选配置')+'，原名单已保留。')
@@ -472,7 +523,8 @@ function teamRun(action,v,a){
 function teamBoard(a){
  const {gs,lost}=seat(a),parts=new Map()
  for(const g of gs){const p=parts.get(heading(g))||{n:0,used:0,rows:[],es:[]};p.n+=g.n;p.used+=g.used;p.rows.push(...g.rows);p.es.push(...g.es);parts.set(heading(g),p)}
- const tools=`<div class="tools6">${act('completeteam','保留已选并补齐','plus','solid6')}</div><p class="hint6">按当前编制另建名单。补入剩余特工和必选配置，保留已选武器与装备。战前决定和掷骰由你完成。</p>`+waveBoard(a)
+ const tools=`<div class="tools6">${act('completeteam','保留已选并补齐','plus','solid6')}${act('ownedteam','仅用收藏补齐','box')}</div>
+ <p class="hint6">按当前编制另建名单，保留已选武器和装备。仅用收藏时，已选特工也要有对应的模型、武器和改装。印记和恩赐可在编队时补选。战前决定和掷骰由你完成。</p>`+waveBoard(a)
  return [{id:'',t:'编制',place:1,tools,parts:[...[...parts].map(([h,p])=>({id:h,t:h,lim:`${Math.ceil(p.used)} / ${p.n}`,bad:Math.ceil(p.used)!==p.n,rows:p.rows.map(r=>armyRow(a,r)),
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]

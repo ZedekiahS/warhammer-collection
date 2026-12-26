@@ -555,23 +555,87 @@ function hostPicker(a){
 // When an army requires partners, take their actual warscrolls from the same
 // eligibility pool as the manual picker, including themed point overrides.
 const hostLegends=a=>a.fac==='BS'||a.fac==='BoC'
-function hostPool(a){
+// Army Composition 1.2 applies to each printed points value. A required
+// companion costing zero does not divide the leader's cost between them.
+function mandatoryHalf(a){
+ const h=hostOf(a)
+ for(const i of h.must||[]){
+  const choices=A.sets[i].map(k=>units.get(k)).filter(u=>hostJoins(a,u)).map(u=>({u,p:unitCost(a,fresh(u,a))})).sort((x,y)=>x.p-y.p)
+  const first=choices[0]
+  if(first&&first.p>limitOf(a)/2)return '「'+h.n+'」必选的'+first.u.n+'为 '+first.p+' 分，超过总分的一半（'+limitOf(a)/2+' 分）。满足单单位上限至少需 '+(first.p*2)+' 分。'
+ }
+}
+// Reserve entire collected units, including a preselected Regiment of
+// Renown. Notes can change in the list. Regiment, enhancements and
+// deployment are list decisions and do not identify a physical model.
+function hostStock(a,inventory){
+ const stock=new Map(),key=r=>sameRow({...r,note:''})
+ for(const r of inventory){
+  const k=sameRow(r),x=stock.get(k)
+  if(x)x.n+=r.n
+  else stock.set(k,{key:k,r,n:r.n,first:a.rows.length})
+ }
+ const rest=[]
+ for(const r of a.rows){
+  const x=stock.get(sameRow(r))
+  if(x?.n)x.n--
+  else rest.push(r)
+ }
+ const entries=[...stock.values()]
+ for(const r of rest){
+  const x=entries.find(y=>y.n&&y.r.u===r.u&&key(y.r)===key(r))
+  if(!x)return {issue:units.get(r.u).n+' 的收藏数量或配置不足，请核对人数、装备和指挥分配。'}
+  x.n--
+ }
+ const regiment=renown(a)
+ if(regiment){
+  const part=([k,n])=>{
+   // Some entries count a multi-model warscroll as one unit.
+   const sizes=units.get(k).buy.s,size=sizes.find(s=>s[2]===n)||(n===1&&sizes[0])
+   return entries.find(x=>x.n&&x.r.u===k&&x.r.s===size?.[0]&&!hostKit(x.r).issues.length)
+  }
+  if(!renownUnits(a).length&&parts(regiment).length){
+   const option=regiment.u.filter(part).sort((x,y)=>x[3]-y[3])[0]
+   if(!option)return {issue:'收藏中没有「'+regiment.n+'」可选的兵团成员。'}
+   a.dets.push('J:'+option[0])
+  }
+  for(const unit of renownUnits(a)){
+   const x=part(unit)
+   if(!x)return {issue:'收藏中缺少「'+regiment.n+'」需要的'+unit[2]+'。'}
+   x.n--
+  }
+ }
+ return {entries:entries.filter(x=>x.n)}
+}
+function hostAvailable(a,x){
+ if(!x.stock)return true
+ const {first,key,n}=x.stock
+ let used=0
+ for(let i=first;i<a.rows.length;i++)if(a.rows[i].u===x.u.k&&sameRow(a.rows[i])===key&&++used>=n)return false
+ return true
+}
+function hostPool(a,stock){
  const allowed=G.units.filter(u=>u.buy&&hostJoins(a,u)&&!terrain(u)&&!has(u,'O')&&(!u.leg||hostLegends(a)))
+ if(stock){
+  const keys=new Set(allowed.map(u=>u.k))
+  return stock.filter(x=>keys.has(x.r.u)).map(x=>({u:units.get(x.r.u),s:x.r.s,p:unitCost(a,x.r),stock:x}))
+   .filter(x=>x.p<=limitOf(a)/2&&!hostKit(x.stock.r).issues.length&&(!x.stock.r.g.pledge||a.fac===x.u.f)).sort((x,y)=>x.p-y.p)
+ }
  return allowed.flatMap(u=>u.buy.s.map(([s])=>({u,s,p:unitCost(a,{u:u.k,s})}))).sort((x,y)=>x.p-y.p)
 }
-function hostBase(a,pool){
- const firstNew=a.next,h=hostOf(a),base=pool.filter(({u,s})=>s===u.buy.s[0][0]),count=i=>a.rows.filter(r=>within(i,r.u)).length
+function hostBase(a,pool,fromStock){
+ const firstNew=a.next,h=hostOf(a),base=pool.filter(({u,s,stock})=>stock||s===u.buy.s[0][0]),count=i=>a.rows.filter(r=>within(i,r.u)).length
  const cheap=xs=>xs.slice().sort((x,y)=>x.p-y.p)[0]
  const f=choices(a.fac,h).find(c=>c.q==='F')
  if(f&&!picked(a,'F').length)a.dets.push(cheap(f.i.filter(x=>!h.history?.formations.includes(x.en))).key)
  for(const x of stages(h))if(picked(a,'G').length<h.plan.n&&!a.dets.includes(x.key))a.dets.push(x.key)
  if(renown(a)&&!renownUnits(a).length&&parts(renown(a)).length)a.dets.push(cheap(parts(renown(a))).key)
  const add=test=>{
-  const x=base.find(({u})=>test(u)&&(!has(u,'U')||!a.rows.some(r=>r.u===u.k)))
-  if(x)return addRow(a,fresh(x.u,a))
+  const x=base.find(x=>test(x.u)&&(!has(x.u,'U')||!a.rows.some(r=>r.u===x.u.k))&&hostAvailable(a,x))
+  if(x)return addRow(a,x.stock?.r||fresh(x.u,a))
  }
  const required=i=>add(u=>within(i,u.k))
- for(const i of h.must||[])if(!count(i))required(i)
+ for(const i of h.must||[])if(!count(i)&&!required(i)&&fromStock)return '收藏中缺少「'+h.n+'」可编入的必选单位'+A.sets[i].map(k=>units.get(k).n).join('或')+'。'
  // An attached companion needs its parent even when selected first.
  for(const r of [...a.rows]){
   const by=units.get(r.u).by
@@ -590,13 +654,16 @@ function hostBase(a,pool){
   const general=leaders.find(r=>h.gen!=null&&within(h.gen,r.u))||leaders.find(r=>has(units.get(r.u),'M'))||leaders[0]
    ||escorts.length&&add(u=>canLead(u)&&escorts.every(r=>accepts(a,{u:u.k},units.get(r.u))))
    ||add(u=>canLead(u)&&!(h.per||[]).some(([i,j])=>within(i,u.k)&&!within(j,u.k)))||add(canLead)
-  if(!general)return '没有符合当前军队类型的将军，请先选一名领袖。'
+   ||fromStock&&add(u=>mayLead(a,u)&&u.by?.with==null&&has(u,'L')&&optionsOf(a,u.k).every(([n,i])=>n>=0||count(i)||base.some(x=>within(i,x.u.k)&&hostAvailable(a,x))))
+  if(!general)return fromStock?'收藏中没有可用的将军或缺少其必选成员，请核对当前军队类型与分数上限。':'没有符合当前军队类型的将军，请先选一名领袖。'
   general.w=true
  }
  for(const [i,j,k] of h.per||[])for(let n=count(j);n<Math.ceil(count(i)/k);n++)add(u=>within(j,u.k)&&u.by?.with==null&&!has(u,'L'))
  // Don't move a hand-assigned unit to another regiment to make room.
  for(const lead of leadRows(a))for(const [max,i] of optionsOf(a,lead.u)){
   if(max>=0||attached(a,lead).some(r=>within(i,r.u)))continue
+  if(fromStock&&!a.rows.some(r=>!r.w&&!r.to&&within(i,r.u))&&!base.some(x=>within(i,x.u.k)&&hostAvailable(a,x)))
+   return '收藏中缺少'+units.get(lead.u).n+'可用的必选成员'+A.sets[i].map(k=>units.get(k).n).join('、')+'。'
   if(!base.some(({u})=>within(i,u.k))&&!a.rows.some(r=>within(i,r.u)))
    return '「'+h.n+'」无法编入'+units.get(lead.u).n+'的必选成员'+A.sets[i].map(k=>units.get(k).n).join('、')+'，请调整领袖或军队类型。'
   const member=a.rows.find(r=>!r.w&&!r.to&&within(i,r.u))||required(i)
@@ -619,13 +686,14 @@ function hostFill(base,pool,target){
  while(total(a)<limit){
   const left=limit-total(a),leads=leadRows(a),aux=auxRows(a).length,seen=new Set(a.rows.map(r=>r.u))
   const opts=[]
-  for(const {u,s,p} of choices){
-   if(p>left||has(u,'U')&&seen.has(u.k))continue
+  for(const x of choices){
+   const {u,s,p}=x
+   if(p>left||has(u,'U')&&seen.has(u.k)||!hostAvailable(a,x))continue
    const hero=mayLead(a,u)&&!generalShip(a,u.k),r={u:u.k,s},lead=leads.find(l=>accepts(a,l,u)&&fitsIn(a,l,r))
    if(!lead&&(hero?leads.length>=A.regs:aux>0))continue
    const score=(lead?0:hero?70:240)+(seen.has(u.k)?55:0)+(s===u.buy.s[0][0]?0:25)
     +(p===left?-240:Math.abs(p-Math.min(target,left)))
-   opts.push({u,s,lead,p,score})
+   opts.push({...x,lead,score})
   }
   // Avoid a small remainder when a different pair would fit exactly.
   const costs=new Set(opts.map(x=>x.p))
@@ -634,8 +702,8 @@ function hostFill(base,pool,target){
    else if(left-x.p<opts[0].p)x.score+=200
   }
   let added=false
-  for(const {u,s,lead} of opts.sort((x,y)=>x.score-y.score)){
-   const row=addRow(a,fresh(u,a));row.s=s;row.to=lead?.id||0
+  for(const {u,s,lead,stock} of opts.sort((x,y)=>x.score-y.score)){
+   const row=addRow(a,stock?.r||fresh(u,a));row.s=s;row.to=lead?.id||0
    if(!warnings(a).length){added=true;break}
    a.rows.pop();a.next--
   }
@@ -643,9 +711,13 @@ function hostFill(base,pool,target){
  }
  return a
 }
-function draftHost(source){
+function draftHost(source,inventory){
  if(!hostOf(source))return {issue:'请先选择可建军的派系。'}
- const a=structuredClone(source),pool=hostPool(a),issue=hostBase(a,pool)||warnings(a)[0]
+ const constraint=mandatoryHalf(source)
+ if(constraint)return {issue:constraint}
+ const a=structuredClone(source),stock=inventory&&hostStock(a,inventory)
+ if(stock?.issue)return stock
+ const pool=hostPool(a,stock?.entries),issue=hostBase(a,pool,!!stock)||warnings(a)[0]
  if(issue)return {issue}
  let best=a
  for(const target of [160,220,340,110,limitOf(a)/2]){
@@ -656,13 +728,14 @@ function draftHost(source){
  return {next:best}
 }
 function hostRun(action,v,a){
- if(action!=='completehost')return
- const {next,issue}=draftHost(a)
- if(issue)return notice('未能补齐，原表已保留。'+issue)
+ const only=action==='ownedhost'
+ if(action!=='completehost'&&!only)return
+ const {next,issue}=draftHost(a,only?owned:undefined)
+ if(issue)return notice((only?'仅用收藏未能补齐，原表已保留。':'未能补齐，原表已保留。')+issue)
  if(JSON.stringify(next)===JSON.stringify(a))return notice('未找到可追加的合法单位，原表已保留。')
  const added=next.rows.length-a.rows.length,copy=a.rows.length>0
  if(copy){
-  next.name=a.name.slice(0,40)+' · 补齐 '+(armies.lists.length+1)
+  next.name=a.name.slice(0,40)+(only?' · 收藏补齐 ':' · 补齐 ')+(armies.lists.length+1)
   armies.active=armies.lists.push(next)-1
  }else Object.assign(a,next)
  openRow=0;freshOffer()
@@ -689,8 +762,11 @@ function hostBoard(a){
   ...(lost.length?[{id:'?',t:'待编入',flat:1,bad:1,parts:[{id:'?',t:'',rows:lost.map(r=>armyRow(a,r))}]}]:[]),
   {id:'aux',t:'辅助单位',sub:aux.length?`${aux.length} 支`:'',sum:sum(aux),note:`第 2 支起，每多 1 支比前一支多收 ${A.aux} 分。`,flat:1,place:1,parts:[{id:'',t:'',rows:aux.map(r=>armyRow(a,r))},...by(all.filter(u=>!terrain(u)&&!has(u,'L')&&u.by?.with==null)).map(([t,us])=>({id:t,t,units:offer6(us)}))]},
   ...(lands.length||all.some(terrain)?[{id:'land',t:'派系地形',sub:`${lands.length} / 1`,sum:sum(lands),flat:1,place:1,bad:lands.length>1,parts:[{id:'land',t:'派系地形',rows:lands.map(r=>armyRow(a,r)),units:offer6(all.filter(terrain),1)}]}]:[])]
- blocks[0].tools=`<div class="tools6">${act('completehost',a.rows.length?'保留已选并补齐':'自动建军','plus','solid6')}</div>
- <p class="hint6">${a.rows.length?'保留原表，在副本中补齐。':''}按分数上限和军队类型补足阵型、将军、必选单位与军团成员。新增单位使用初始装备。${hostLegends(a)?'本派系将使用传奇单位。':''}</p>`
+ const barrier=mandatoryHalf(a)
+ blocks[0].tools=`<div class="tools6">${act('completehost',a.rows.length?'保留已选并补齐':'自动建军','plus','solid6')}${act('ownedhost','仅用收藏补齐','box')}</div>
+ ${barrier?'<p class="warn6">'+esc(barrier)+'</p>':''}
+ <p class="hint6">${a.rows.length?'保留原表，在副本中补齐。':''}按分数上限和军队类型补足阵型、将军、必选单位与军团成员。${hostLegends(a)?'本派系将使用传奇单位。':''}</p>
+ <p class="hint6">仅用收藏时，按人数、装备和指挥分配匹配整支单位，先预留已选单位及著名兵团。普通补齐使用初始装备。</p>`
  return blocks
 }
 const rowPlace=(a,r)=>{const u=units.get(r.u);return terrain(u)?'':auxRows(a).includes(r)?'辅助单位'+(auxCost(a,r)?`（加收 ${auxCost(a,r)} 分）`:''):r.w?'将军':''}
