@@ -27,9 +27,12 @@ def read(name):
     return (ROOT / name).read_text(encoding="utf-8-sig")
 
 
-def picture(folder, name):
+def picture(folder, name, *, game_mark=False):
     """A picture as a data address: from the local art folder when it has one, else the drawn one, else nothing."""
     kinds = {".webp": "webp", ".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png"}
+    if game_mark:
+        # A JPEG's opaque background would fill the entire mask.
+        kinds = {".svg": "svg+xml", ".webp": "webp", ".png": "png"}
     for suffix, kind in kinds.items():
         source = folder / f"{name}{suffix}" if folder else None
         if source and source.exists():
@@ -562,8 +565,14 @@ def game_art(folder):
     """Picture, the part of it that a narrow card shows, and emblem of every game for the portal and the personal page."""
     looks = {"hh": ("seal", 57, 45), "40k": ("eagle", 65, 66), "kt": ("dagger", 68, 60),
              "aos": ("hammerbolt", 76, 50), "tow": ("comet", 65, 40)}
-    return "\n".join(f".g-{key}{{--pic:url({picture(folder, key) or drawn('banner-' + key)});--x:{x}%;--y:{y}%;"
-                     f"--mark:url({drawn('emblem-' + name)})}}" for key, (name, x, y) in looks.items())
+    emblems = folder / "emblems" if folder else None
+    css = []
+    for key, (name, x, y) in looks.items():
+        banner = picture(folder, key) or drawn("banner-" + key)
+        icon = picture(emblems, key, game_mark=True)
+        mark = f"--insignia:url({icon})" if icon else f"--mark:url({drawn('emblem-' + name)})"
+        css.append(f".g-{key}{{--pic:url({banner});--x:{x}%;--y:{y}%;{mark}}}")
+    return "\n".join(css)
 
 
 def portal(stats, art):
