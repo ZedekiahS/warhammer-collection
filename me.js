@@ -8,24 +8,26 @@ const rowsOf=l=>l.rows||(l.dets||[]).flatMap(d=>d.rows||[])
 function records(g){
  try{
   const army=read(g.army),own=read(g.own),m=read(g.mine)
-  const all=(army?.lists||[]).filter(l=>l.fac||rowsOf(l).length).length,held=(own||[]).length
+  const all=[...army?.lists||[],...g.army10&&read(g.army10)?.lists||[]].filter(l=>l.fac||rowsOf(l).length).length,held=(own||[]).length
   if(!all&&!held)return {...g,none:true,lists:0,models:0}
   if(!m)return {...g,old:true,lists:all,held,models:0}
-  const lists=m.lists.filter(l=>!l.none)
+  const older=g.army10?(m.lists10||[]).map(l=>({...l,editionNo:10,i:'10-'+l.i,ordinal:l.i})):[]
+  const lists=[...m.lists.map(l=>g.army10?{...l,editionNo:11}:l),...older].filter(l=>!l.none)
   return {...g,word:m.list,rows:lists,lists:lists.length,own:m.own,models:m.own.n}
  }catch{return {...g,broken:true,lists:0,models:0}}
 }
 const act=(h,t,main='')=>`<a class="act6 ${main}" href="${esc(h)}">${esc(t)}</a>`
 function listRow(g,l){
  const [sum,max]=l.p||[]
- return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}#army/${Number(l.i)}"><div>${esc(l.n)}<small>${[l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?act('#battles/'+g.k+'/'+l.i,'对战'):''}</div>`
+ return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}${l.editionNo===10?'?edition=10':''}#army/${Number(l.ordinal??l.i)}"><div>${esc(l.n)}<small>${[l.editionNo&&`第 ${l.editionNo} 版`,l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?act('#battles/'+g.k+'/'+l.i,'对战'):''}</div>`
 }
 function gameBlock(g){
- const top=`<section class="mygame" style="--accent:${g.accent}"><header class="strip g-${g.k}"><i class="mark"></i><h2>${esc(g.n)}</h2><div>${act(g.href+'#lists','写'+(g.word||'军表'))}${act(g.href+'#owned','收藏')}${act(g.href,'查资料')}</div></header>`
+ const top=`<section class="mygame" style="--accent:${g.accent}"><header class="strip g-${g.k}"><i class="mark"></i><h2>${esc(g.n)}</h2><div>${g.army10?act(g.href+'?edition=10#lists','十版军表')+act(g.href+'#lists','十一版军表'):act(g.href+'#lists','写'+(g.word||'军表'))}${act(g.href+'#owned','收藏')}${act(g.href,'查资料')}</div></header>`
  if(g.broken)return top+'<p class="warn6">这个游戏的记录无法读取。请打开它的页面查看，或导入之前的备份。</p></section>'
  if(g.old)return top+`<p>已有 ${g.lists} 份军表、${g.held} 条收藏。<a class="more" href="${esc(g.href)}#lists">打开一次</a>后，这里会显示名称和分数。</p></section>`
+ const ownHref=esc(g.href)+(g.own.editionNo===10?'?edition=10':'')+'#owned'
  return top+`<div class="mycols"><div><h3>${esc(g.word)}</h3>${g.rows.map(l=>listRow(g,l)).join('')||`<a class="myrow" href="${esc(g.href)}#lists"><div>还没有${esc(g.word)}<small>去建一份</small></div></a>`}</div>
- <div><h3>收藏</h3>${g.own.f.length?g.own.f.map(([n,t])=>`<a class="myrow" href="${esc(g.href)}#owned"><div>${esc(n)}<small>${esc(t)}</small></div></a>`).join('')+(g.own.f.length>1?`<p class="hint6">合计　${esc(g.own.t)}</p>`:''):`<a class="myrow" href="${esc(g.href)}#owned"><div>还没有登记收藏<small>去添加已有的模型</small></div></a>`}</div></div></section>`
+ <div><h3>收藏${g.army10?(g.own.editionNo===10?' · 十版估值':g.own.editionNo===11?' · 十一版估值':' · 入库时估值'):''}</h3>${g.own.f.length?g.own.f.map(([n,t])=>`<a class="myrow" href="${ownHref}"><div>${esc(n)}<small>${esc(t)}</small></div></a>`).join('')+(g.own.f.length>1?`<p class="hint6">合计　${esc(g.own.t)}</p>`:''):`<a class="myrow" href="${esc(g.href)}#owned"><div>还没有登记收藏<small>去添加已有的模型</small></div></a>`}</div></div></section>`
 }
 function draw(){
  const all=GAMES.map(records),have=all.filter(g=>!g.none),none=all.filter(g=>g.none),lists=all.reduce((n,g)=>n+g.lists,0),models=all.reduce((n,g)=>n+g.models,0)
@@ -130,7 +132,7 @@ function journalPage(me,all,page,game,ref){
    old.push(act(g.href+(isBattle?'#lists':'#owned'),g.n))
    continue
   }
-  for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,name:l.n,fac:l.f,text:l.text,operation:l.operation,points:l.p?l.p.join(' / ')+' 分':l.u})
+  for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,editionNo:l.editionNo,name:l.n,fac:l.f,text:l.text,operation:l.operation,points:l.p?l.p.join(' / ')+' 分':l.u})
   // Count interchangeable models by card, so reorganising squads never creates another purchase.
   for(const item of g.own.items||[]){
    if(item.models===0)continue

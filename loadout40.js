@@ -198,10 +198,15 @@ function army40(a,ds,at,conf){
  }
  for(const r of rows){
   const u=units.get(r.u)
+  if(u.mustAttach&&!r.to)at(r,u.n+' 必须附属到一支护卫单位。')
   if(!u.load)continue
   if(r.character&&!charChoices40(a,r).length)at(r,u.n+' 已不能从当前分队获得角色。')
   if((r.w||r.e)&&!has(u,'C')&&!r.character&&charChoices40(a,r).length)at(r,u.n+' 需要先指定为角色才能担任军阀或获得强化。')
-  for(const msg of plan40(r).issues)at(r,u.n+' · '+msg)
+  const plan=plan40(r)
+  for(const msg of plan.issues)at(r,u.n+' · '+msg)
+  const host=r.to&&rows.find(v=>v.id===r.to),required=host&&u.leadGear?.[host.u]
+  if(required&&!plan.bodies.some(b=>(b.equipped||b.stock).includes(required)))
+   at(r,u.n+' 率领'+units.get(host.u).n+' 时必须装备 '+(A.leadGearNames?.[required]?A.leadGearNames[required]+'（'+required+'）':required)+'。')
  }
 }
 function retinue40(a,rows){

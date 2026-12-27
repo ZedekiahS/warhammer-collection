@@ -5,17 +5,17 @@ function draftDet40(a){
  if(!ds.length)return
  for(const r of a.rows){
   const u=units.get(r.u),j=joins(a,u)
-  if(!j)continue
+  if(!j||A.singleDetachment&&a.dets.length)continue
   if(j.d&&!anyDet(a,j.d))a.dets.push(j.d[0])
-  if(j.nw&&r.w&&!mayRule(a,u)){
+  if(j.nw&&r.w&&!mayRule(a,u)&&(!A.singleDetachment||!a.dets.length)){
    const d=ds.find(x=>x.m.wl&&u.fk.includes(x.m.wl))
    if(d&&!a.dets.includes(d.en))a.dets.push(d.en)
   }
  }
  if(a.dets.length)return
  const chapter=chaptersIn(a)[0]
- const score=d=>Number(!!(d.m.need||d.m.ban||d.m.all))*10+(chapter&&d.m.ch===chapter?-2:d.m.ch?3:0)-d.m.dp
- const best=ds.filter(d=>!d.m.ch||!chapter||chapter===d.m.ch).sort((x,y)=>score(x)-score(y))[0]
+ const score=d=>Number(!!(d.m.need||d.m.ban||d.m.all))*10+(chapter&&d.m.ch===chapter?-2:d.m.ch?3:0)-(d.m.dp||0)
+ const best=ds.filter(d=>(!d.m.ch||!chapter||chapter===d.m.ch)&&!A.forbiddenDets?.some(([c,k])=>c===chapter&&k===d.en)).sort((x,y)=>score(x)-score(y))[0]
  if(best)a.dets.push(best.en)
 }
 function draftUpgrade40(ds,r){
@@ -221,11 +221,12 @@ function draftAdd40(a,x){
 // Attach unplaced supports and supply empty dedicated transports before
 // spending the remaining points. Never reassign a player's existing links.
 function draftLinks40(a,pool){
- const supports=a.rows.filter(r=>!r.to&&has(units.get(r.u),'S')).sort((x,y)=>leadsOf(a,x).length-leadsOf(a,y).length)
+ const supports=a.rows.filter(r=>!r.to&&(has(units.get(r.u),'S')||units.get(r.u).mustAttach)).sort((x,y)=>leadsOf(a,x).length-leadsOf(a,y).length)
  for(const r of supports){
-  const keys=leadsOf(a,r)
-  const host=a.rows.find(x=>keys.includes(x.u)&&!x.to&&x!==r&&!attached(a,x).some(z=>has(units.get(z.u),'S'))&&
-   (!r.e||!x.e&&!attached(a,x).some(z=>z.e))&&(!r.ride||r.ride===x.ride))
+  const keys=leadsOf(a,r),leader=units.get(r.u)
+  const fits=x=>leader.mustAttach?pair40(units.get(x.u),[...attached(a,x),r]):!attached(a,x).some(z=>has(units.get(z.u),'S'))
+  const host=a.rows.find(x=>keys.includes(x.u)&&!x.to&&x!==r&&fits(x)&&
+   (A.singleDetachment||!r.e||!x.e&&!attached(a,x).some(z=>z.e))&&(!r.ride||r.ride===x.ride))
   if(host)r.to=host.id
   else{
    const body=pool.find(x=>keys.includes(x.u.k)&&available40(a,x)&&a.rows.filter(v=>units.get(v.u).en===x.u.en).length<mostOf(a,x.u))
@@ -256,7 +257,7 @@ function draftLinks40(a,pool){
   }
   if(a.rows.some(accepts))continue
   for(const x of pool){
-   if(has(x.u,'S')||has(x.u,'D')||!Object.hasOwn(carrierOf(v).seats,x.u.k)||!available40(a,x))continue
+   if(x.u.mustAttach||has(x.u,'S')||has(x.u,'D')||!Object.hasOwn(carrierOf(v).seats,x.u.k)||!available40(a,x))continue
    if(!x.regular&&joins(a,x.u)!==joins(a,units.get(v.u)))continue
    if(a.rows.filter(r=>units.get(r.u).en===x.u.en).length>=mostOf(a,x.u))continue
    if(accepts(draftAdd40(a,x)))break
@@ -304,8 +305,11 @@ function draftBase40(a,ds,pool,stock){
  if(!chief){
   chief=(mandatory.length?mandatory:a.rows).find(r=>legal(units.get(r.u)))
   if(!chief&&!mandatory.length){
-   const x=pool.filter(x=>x.regular&&legal(x.u)&&!has(x.u,'S')&&available40(a,x)).sort((l,r)=>Number(r.focus)-Number(l.focus)||Number(has(l.u,'E'))-Number(has(r.u,'E')))[0]
-   if(x)chief=draftAdd40(a,x)
+   const x=pool.filter(x=>x.regular&&legal(x.u)&&!has(x.u,'S')&&available40(a,x)).sort((l,r)=>Number(r.focus)-Number(l.focus)||Number(!!l.u.mustAttach)-Number(!!r.u.mustAttach)||Number(has(l.u,'E'))-Number(has(r.u,'E')))[0]
+   if(x){
+    chief=draftAdd40(a,x)
+    if(x.u.mustAttach)draftLinks40(a,pool)
+   }
   }
   if(chief)chief.w=true
  }
@@ -320,7 +324,7 @@ function draftFill40(base,pool,target){
  const candidates=pool.filter(x=>x.regular&&!has(x.u,'S')&&!has(x.u,'D')&&!has(x.u,'M'))
  const minimum=candidates[0]?.price
  let left=limit-total(a)
- const cap=sizeRule(a)?Infinity:candidates.reduce((n,x)=>n+(x.stock?.n||1),0)
+ const cap=ruleLimits(a)?Infinity:candidates.reduce((n,x)=>n+(x.stock?.n||1),0)
  for(let i=0;i<cap&&left>0;i++){
   const opts=[]
   for(const x of candidates){

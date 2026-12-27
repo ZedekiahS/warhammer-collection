@@ -64,19 +64,24 @@ def look(key, data, folder):
     return "\n".join(css), "const LOOK=" + json.dumps(looks, ensure_ascii=False)
 
 
-def page(data, label, accent, script=None, key="demo", folder=None):
+def page(data, label, accent, script=None, key="demo", folder=None, tenth=None):
     shell = read("codex.html").replace("GAME_LABEL", html.escape(label))
     shell = shell.replace('<body>', f'<body data-journal="{key if key != "demo" else "tow"}">', 1)
     art, looks = look(key, data, folder)
     css = read("style.css") + "\n" + read("codex.css") + f"\n:root{{--accent:{accent}}}\n" + art + portraits(folder, key)
     shell = shell.replace('<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="codex.css">',
                           f"<style>{css}</style>")
-    if script is None:
+    if tenth:
+        packs = json.dumps({10: tenth, 11: data}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+        script = (f"const editions40={packs};\n"
+                  'const G=editions40[new URLSearchParams(location.search).get("edition")==="10"?10:11];\n'
+                  'if(G.editionNo===10)G.goods40=editions40[11].goods40')
+    elif script is None:
         script = "const G=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{looks};\n{script}</script>")
     for name in ("browse.js", "codex.js"):
         shell = shell.replace(f'<script src="{name}"></script>', f"<script>{read(name)}</script>")
-    for name in ("roster.js", "squad.js", "regiment.js", "ranks.js", "loadout40.js", "boarding40.js", "draft40.js", "draftranks.js", "muster.js"):
+    for name in ("roster.js", "squad.js", "regiment.js", "ranks.js", "loadout40.js", "boarding40.js", "draft40.js", "draftranks.js", "editions40.js", "muster.js"):
         script = f"<script>{read(name)}</script>" if data is None or "army" in data else ""
         shell = shell.replace(f'<script src="{name}"></script>', script)
     return shell
@@ -100,6 +105,14 @@ def attach_cards(catalog, cards, goods):
         hints = b.get("hintCards", [])
         if len(set(hints)) != len(hints) or any(k not in cards or k in goods for k in hints):
             raise ValueError(f"待清点单位不存在或重复: {b['id']}")
+        if "hintCounts" in b and (len(b["hintCounts"]) != len(hints)
+                                   or any(type(n) is not int or not 1 <= n <= 9999 for n in b["hintCounts"])):
+            raise ValueError(f"清点参考数量与卡片不匹配: {b['id']}")
+        if "preferredBuild" in b and (type(b["preferredBuild"]) is not int
+                                      or not 1 <= b["preferredBuild"] <= len(b.get("variants", []))):
+            raise ValueError(f"默认清单不存在: {b['id']}")
+        if any(not url.startswith("https://") or not label.strip() for label, url in b.get("evidence", [])):
+            raise ValueError(f"复核来源无效: {b['id']}")
         seen.add(b["id"])
         codes.update(ids)
         for build in [b, *b.get("variants", [])]:
@@ -285,6 +298,29 @@ def game_boxes(folder, key, data):
     return catalog
 
 
+def inventory40(data):
+    factions = {f["id"]: f["n"] for f in data["fac"]}
+    # The personal page needs costs and counts for the inventory summary, never a copy of the rulebook.
+    cards = {}
+    for u in data["units"]:
+        if not u.get("buy"):
+            continue
+        buy = u["buy"]
+        fees = {f"{i}:{x[1]}": x[2] for i, g in enumerate(u.get("opt", []))
+                for x in g["i"] if len(x) > 2 and x[2]}
+        cards[u["k"]] = dict(n=u["n"], en=u["en"], f=factions[u["f"]],
+                             sizes=[[s[0], s[2], s[3][0]] for s in buy["s"]])
+        stock_card(cards[u["k"]], u)
+        sub = " · ".join(u.get("fk", []))
+        if sub:
+            cards[u["k"]]["sub"] = sub
+        if fees:
+            cards[u["k"]]["fees"] = fees
+        if buy.get("b"):
+            cards[u["k"]]["base"] = buy["b"][:2]
+    return cards
+
+
 def journals40(folder, data):
     """Optional local catalog. Resolve cards against this exact release before shipping it."""
     extra = {}
@@ -294,24 +330,7 @@ def journals40(folder, data):
             extra[name] = json.loads(source.read_text(encoding="utf-8-sig"))
     if "boxes40" in extra:
         factions = {f["id"]: f["n"] for f in data["fac"]}
-        # The personal page needs costs and counts for the inventory summary, never a copy of the rulebook.
-        cards = {}
-        for u in data["units"]:
-            if not u.get("buy"):
-                continue
-            buy = u["buy"]
-            fees = {f"{i}:{x[1]}": x[2] for i, g in enumerate(u.get("opt", []))
-                    for x in g["i"] if len(x) > 2 and x[2]}
-            cards[u["k"]] = dict(n=u["n"], en=u["en"], f=factions[u["f"]],
-                                 sizes=[[s[0], s[2], s[3][0]] for s in buy["s"]])
-            stock_card(cards[u["k"]], u)
-            sub = " · ".join(u.get("fk", []))
-            if sub:
-                cards[u["k"]]["sub"] = sub
-            if fees:
-                cards[u["k"]]["fees"] = fees
-            if buy.get("b"):
-                cards[u["k"]]["base"] = buy["b"][:2]
+        cards = inventory40(data)
         catalog = extra["boxes40"]
         # Stock can include loose parts, sealed boxes and display models. None are army cards.
         goods = catalog.pop("goods", {})
@@ -471,7 +490,7 @@ def game_missions(folder, key):
 
 def shell(title, body, stats, art, journals=None):
     """Page around the game pages: the portal, or the personal page when it has an element with id "me"."""
-    games = [{"k": key, "n": name, "edition": edition, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
+    games = [{"k": key, "n": name, "edition": "第 10 / 11 版" if "count10" in stats[key] else edition, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
              for key, name, edition, accent in GAMES if key in stats]
     data = json.dumps(games, ensure_ascii=False).replace("<", "\\u003c")
     css = read("style.css") + "\n" + read("codex.css") + "\n" + art
@@ -504,6 +523,8 @@ def portal(stats, art):
     cards = []
     for key, title, edition, accent in GAMES:
         info = stats.get(key)
+        if info and "count10" in info:
+            edition = f"第 10 版 · {info['count10']:,} 张　/　第 11 版"
         inner = ('<span class="portrait" aria-hidden="true"></span>'
                  f'<div class="standard-title"><span class="heraldry"><i class="mark"></i></span><h2>{title}</h2><p>{edition}</p>'
                  + (f"<b>{info['count']:,}</b> <small>{info['unit']}</small>" if info else "<small>收录中</small>") + "</div>")
@@ -538,18 +559,47 @@ def main():
             if source.exists():
                 data = json.loads(source.read_text(encoding="utf-8"))
                 stock_rules(args.data, key, data)
+                tenth = None
                 if key == "40k":
                     journals.update(journals40(args.data, data))
                     if journals.get("boxes40", {}).get("boxes"):
                         data["boxCatalog"] = True
+                    archive = args.data / "40k-10.json"
+                    if archive.is_file():
+                        tenth = json.loads(archive.read_text(encoding="utf-8-sig"))
+                        if (tenth["id"] != data["id"] or data["id"] != "40k"
+                                or not tenth["army"].get("singleDetachment") or data["army"].get("singleDetachment")
+                                or tenth["edition"] == data["edition"]):
+                            raise ValueError("40K 版本与建军规则不匹配")
+                        # Shared purchases must have an unambiguous physical card in each direction.
+                        old = {u["k"]: u["f"] for u in tenth["units"] if u.get("buy")}
+                        current = {u["k"]: u["f"] for u in data["units"] if u.get("buy")}
+                        aliases = tenth.get("stockAliases", {})
+                        if (len(set(aliases.values())) != len(aliases)
+                                or any(a not in old or b not in current or a in current or b in old
+                                       or old[a] != current[b] for a, b in aliases.items())):
+                            raise ValueError("40K 跨版实物映射必须在同派系的不同编号间一一对应")
+                        stock_rules(args.data, key, tenth)
+                        data["editionNo"], tenth["editionNo"] = 11, 10
+                        if data.get("boxCatalog"):
+                            tenth["boxCatalog"] = True
+                            cards10 = inventory40(tenth)
+                            for code, (unit, size) in tenth.get("displayCards", {}).items():
+                                if (data.get("goods40", {}).get(code, {}).get("kind") != "display"
+                                        or not any(s[0] == size for s in cards10.get(unit, {}).get("sizes", []))):
+                                    raise ValueError(f"40K 十版实物或规格未找到: {code}")
+                            journals["boxes40"]["cards10"] = cards10
                 else:
                     boxes = game_boxes(args.data, key, data)
                     if boxes:
                         journals.setdefault("catalogs", {})[key] = boxes
                         data["boxCatalog"] = True
-                (args.out / f"{key}.html").write_text(page(data, title, accent, None, key, args.data / "art"), encoding="utf-8")
+                (args.out / f"{key}.html").write_text(page(data, title, accent, None, key, args.data / "art", tenth), encoding="utf-8")
                 stats[key] = {"href": f"{key}.html", "count": len(data["units"]), "unit": data.get("unitWord", "张单位卡"),
                               "store": store(data["id"])}
+                if tenth:
+                    stats[key]["store"]["army10"] = "codex.40k.10.army.v1"
+                    stats[key]["count10"] = len(tenth["units"])
         for key in stats:
             if key != "40k":
                 pack = game_missions(args.data, key)

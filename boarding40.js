@@ -344,7 +344,7 @@ function patrolReview(d){
   const title=r.unit?`<a href="#u/${esc(r.unit)}">${esc(units.get(r.unit).n)}</a> · ${r.shared?'共用名额':'可自动编入'}`:esc(r.title)+(r.proxy?' · 模型替代':'')
   return `<div class="match40"><b>${title}</b>
   <div class="hint6" lang="en">${esc(r.old)}</div>${summary?`<div class="hint6">${esc(summary)}</div>`:''}<p>${esc(r.note)}</p>
-  <div class="hint6">${link(r.points,'官方分表')}${r.source?'　'+link(r.source,'核对依据'):''}</div>
+  <div class="hint6">${link(r.points,r.pointsLabel||'官方分表')}${r.source?'　'+link(r.source,'核对依据'):''}</div>
   ${actions?`<div class="tools6">${actions}</div>`:''}</div>`
  }).join('')}</details>`:''
  return group(true,'旧名与现行卡 · 指定单位建军',ready)+group(false,'未开放的旧条目与原因',checked.length-ready)

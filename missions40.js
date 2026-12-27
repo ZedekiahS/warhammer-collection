@@ -85,7 +85,7 @@ function rules40(p){
  <p>主、次任务各自每战斗轮最多 15 VP，整场各最多 45 VP。每张固定任务累计最多 20 VP。战备另计最多 10 VP。这里记录手牌与完成状态，双方手动填写总得分和 CP 余额。</p>
  <p>核对日期 ${esc(p.revision)}　${p.sources.map(([n,url])=>`<a class="more" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(n)} ↗</a>`).join('　')}</p></details>`
 }
-function setupMission40(form,current){
+function setupMission40(form,current,chosenTeam){
  const p=missionPack40,e=form.elements,manual=form.querySelector('.bl-deckedit'),host=document.createElement('div')
  host.className='ops40-setup'
  manual.before(host)
@@ -97,6 +97,10 @@ function setupMission40(form,current){
   host.hidden=e.game.value!=='40k'||(!current&&!p)||!!(current&&!current.ops40)
   manual.hidden=!!current?.ops40
   if(host.hidden)return
+  if(!current&&chosenTeam()?.editionNo===10){
+   host.innerHTML='<small>十版军表可手动记分、自填任务牌。内置十一版任务包不适用于本场。</small>'
+   return
+  }
   if(current){host.innerHTML='<small>本场已锁定开局任务包与牌堆，编辑资料会保留原抽牌记录。</small>';return}
   const fixed=p.cards.filter(c=>c.fixed)
   const choices=xs=>xs.map((c,i)=>`<option value="${i}">${esc(c.n)} · ${esc(c.en)}</option>`).join('')
@@ -134,6 +138,8 @@ function setupMission40(form,current){
   update()
  }
  function apply(b){
+  if(current?.ops40&&b.editionNo===10)return '本场已锁定十一版任务包，请选择十一版军表。'
+  if(b.editionNo===10)return
   if(current?.ops40){b.decks=current.decks;return}
   if(current||host.hidden||e.pack40.value!=='ca')return
   const modes=[mode(0),mode(1)],selected=stances()

@@ -11,7 +11,7 @@ const paths={
 const icon=(n,w=20)=>`<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s’'‘"“”·・\-–—,，.。:：!！()（）「」]/g,'')
 const facs=new Map(G.fac.map(f=>[f.id,f])),units=new Map([...G.units,...G.army?.patrolUnits||[]].map(u=>[u.k,u]))
-const store='codex.'+G.id+'.v1'
+const store='codex.'+G.id+(G.editionNo===10?'.10':'')+'.v1'
 let prefs={stars:[],history:[],light:false}
 try{prefs={...prefs,...JSON.parse(localStorage.getItem(store)||'{}')}}catch{}
 function persist(){try{localStorage.setItem(store,JSON.stringify(prefs))}catch{notice('本地存储不可用，星标只在当前页面有效')}}

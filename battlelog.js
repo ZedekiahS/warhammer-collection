@@ -88,10 +88,15 @@ function showBattles(root,logs,save,teams,link={}){
    preview.querySelector('pre').textContent=team?.text||''
   }
   function listTeams(id){
-   const picks=teams.flatMap((t,i)=>t.game===e.game.value?[opt(i,[t.name,t.fac,t.points].filter(Boolean).join(' · '),t.i===id)]:[])
+   const picks=teams.flatMap((t,i)=>t.game===e.game.value?[opt(i,[t.editionNo&&`第 ${t.editionNo} 版`,t.name,t.fac,t.points].filter(Boolean).join(' · '),t.i===id)]:[])
    form.querySelector('[data-bl-team]').innerHTML=field('我方军表',`<select name="team">${current?opt('keep','保留本场原始记录',true):''}${opt('','手动填写，不关联军表')}${picks.join('')}</select>`)
    if(id!=null&&!chosen())error('原军表已不可用，请重新选择或手动填写。')
-   e.team.onchange=previewTeam
+   let tenth=chosen()?.editionNo===10
+   e.team.onchange=()=>{
+    previewTeam()
+    const next=chosen()?.editionNo===10
+    if(tenth!==next){tenth=next;missions.sync()}
+   }
    previewTeam()
   }
   // Reuse titles only. Draws, discards and awards are local to a single battle.
@@ -110,7 +115,7 @@ function showBattles(root,logs,save,teams,link={}){
    copy.onclick=()=>{e.deck1.value=e.deck0.value;deckTools()}
   }
   listTeams(preset.i)
-  const missions=setupMission40(form,current),ops=operations.setup(form,current,chosen,logs)
+  const missions=setupMission40(form,current,chosen),ops=operations.setup(form,current,chosen,logs)
   deckTools()
   e.deck0.oninput=e.deck1.oninput=deckTools
   e.game.onchange=()=>{e.name.value='';error('');listTeams();missions.sync();ops.sync();deckTools()}
@@ -118,7 +123,7 @@ function showBattles(root,logs,save,teams,link={}){
    ev.preventDefault()
    const team=chosen()
    const b={...old,game:e.game.value,date:e.date.value,name:e.name.value.trim(),opponent:e.opponent.value.trim(),mission:e.mission.value.trim(),
-    fac:team?.fac||'',points:team?.points||'',text:team?.text||'',decks:[]}
+    editionNo:team?.editionNo,fac:team?.fac||'',points:team?.points||'',text:team?.text||'',decks:[]}
    if(!b.name||!b.opponent)return error('请填写双方名称。')
    const issue=missions.apply(b)||ops.apply(b)
    if(issue)return error(issue)
