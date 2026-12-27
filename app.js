@@ -221,7 +221,7 @@ const book=url=>url?.split('/factions/')[1]?.split(/[/#]/)[0]||''
 const bigLists={
  cards(c){
   const order=Object.keys(factions),place=e=>order.indexOf(e.fac),own=cards.filter(e=>c==='all'||e.c===c),names=c==='all'?Object.values(roles):Object.values(roles).filter(g=>own.some(e=>e.g===g))
-  return {k:c,unitHue:e=>legion(e.c)?.color||'#755538',word:'个单位',hint:'查找单位，中英文均可',filters:c==='all'?[{k:'f',n:'派系',all:'全部派系',opts:Object.entries(factions).filter(([f])=>own.some(e=>e.fac===f))}]:[],
+  return {k:c,unitHue:f=>legion(f?facid(f):c)?.color||'#755538',word:'个单位',hint:'查找单位，中英文均可',filters:c==='all'?[{k:'f',n:'派系',all:'全部派系',opts:Object.entries(factions).filter(([f])=>own.some(e=>e.fac===f))}]:[],
    groups:names.map(g=>['',g]),items:own.sort((a,b)=>place(a)-place(b)).map(e=>({s:'',g:e.g,b:factions[e.fac],f:e.fac,t:e.t,q:norm([e.t,e.en,e.oldname,factions[e.fac]].join(' ')),x:e})),draw:ys=>asrows(ys.map(y=>y.x))}
  },
  weapons(){

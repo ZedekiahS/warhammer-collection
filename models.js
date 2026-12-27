@@ -52,8 +52,7 @@ const modelsView=(()=>{
   seen.set(id,u)
   const f=get(u)
   if(mode==='input')return `<button type="button" class="act6 model-input" ${ref} title="本机保存，不会上传，也不随军表导出">${camera}${files.has(key)?'更换照片':'选用照片'}</button>`
-  // A category illustrates one of its units. Related boxes and alternate builds can show a different model.
-  if(!f||mode==='category'&&f.p?.kind&&f.p!==u.figure.member){
+  if(!f){
    if(mode==='hh')return `<span class="thumb6" ${ref}>${book(u)}</span>`
    return `<span ${ref} hidden></span>`
   }

@@ -98,28 +98,34 @@ const {readFile}=require('node:fs/promises')
   assert.equal(await gallery.locator('img').getAttribute('src'),'media/guard.svg')
   await p.keyboard.press('Escape')
   await gallery.waitFor({state:'detached'})
-  // Two editions of the same role must never borrow one another's illustration.
+  // Both sections use role marks, even when an individual portrait is available.
   await p.evaluate(()=>{
    for(let i=0;i<60;i++){
     const u={...sample,k:'old'+i,n:'旧提灯人 '+i,leg:1,figure:{...sample.figure,member:undefined}}
     G.units.push(u);units.set(u.k,u)
    }
   })
+  const media=[]
+  const track=r=>{if(r.url().includes('/media/'))media.push(r.url())}
+  p.on('request',track)
   await p.goto(root+'#f/lamp')
   const current=p.locator('.unit-cats:not(.legacy-cats)'),older=p.locator('.legacy-cats')
-  await current.locator('img[src="media/guard.svg"]').waitFor()
+  await current.waitFor()
   assert.deepEqual(await p.locator('#browsehit .shead .subcount').allTextContents(),['3','60'])
-  assert.equal(await current.locator('img').count(),1)
-  assert.equal(await older.locator('img').count(),0,'do not show a related box as the unit')
-  assert(await older.locator('.cat-mark').isVisible())
+  assert.equal(await p.locator('.unit-cats :is(img,[data-model-key])').count(),0)
+  const paths=await p.locator('.unit-cats .cat-mark svg path').evaluateAll(els=>els.map(el=>el.getAttribute('d')))
+  assert.equal(new Set(paths.slice(0,3)).size,3,'different roles have distinct insignia')
+  assert.equal(paths[0],paths[3],'the same role keeps its insignia in the legacy section')
   for(const width of [320,760,1280]){
    await p.setViewportSize({width,height:820})
    assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
-   assert.equal(await current.locator('img').evaluate(img=>getComputedStyle(img).objectFit),'contain')
+   assert.equal(await p.locator('.unit-cats a .cat-mark svg:visible').count(),4)
   }
-  await current.locator('img').evaluate(img=>img.dispatchEvent(new Event('error')))
-  await current.locator('a').first().locator('.cat-mark').waitFor()
-  assert.equal(await current.locator('img').count(),0,'a broken portrait falls back to its role, not the box')
+  p.off('request',track)
+  assert.deepEqual(media,[],'the index must not request model photos')
+  await current.locator('a').first().click()
+  await p.locator('.unitrow img[src="media/guard.svg"]').waitFor()
+  await p.locator('.pickcat a').first().click()
   await older.locator('a').click()
   await p.waitForSelector('.pickcat')
   assert.equal(await p.locator('#browsehit .shead h2').innerText(),'旧版 · 角色')

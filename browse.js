@@ -1,6 +1,6 @@
 // Long lists, shared by app.js and codex.js: a search box and filters on top, categories as cards,
 // then one category at a time. Short lists are shown at once.
-// list: {k:route, word, hint, most, filters:[{k,n,all,opts:[[value,label]]}], groups:[[section,name]], items:[{s,g,b,q,x,...}], draw(xs), unitHue?(x)}
+// list: {k:route, word, hint, most, filters:[{k,n,all,opts:[[value,label]]}], groups:[[section,name]], items:[{s,g,b,q,x,...}], draw(xs), unitHue?(faction)}
 //   s section and g name of the category, b optional heading inside a category, q normalized search text, x what draw() gets
 const seek={k:'',q:'',f:{}}
 let list=null,listAt
@@ -61,19 +61,19 @@ const picture=g=>{const p=PICTURES.find(([n])=>n===g)||PICTURES.find(([n,,t])=>!
 const roleMarks={
  '史诗英雄':'M16 0l2 6 4-2-2 6h-8l-2-6 4 2zM0 8l8 3v4l-6-3zm3 6 5 3 2 5-5-4zm29-6-8 3v4l6-3zm-3 6-5 3-2 5 5-4zM10 14l3-2h6l3 2v7l-3 2v4h-2v-3h-2v3h-2v-4l-3-2zm2 2v3h3v-1zm8 0-3 2v1h3zM4 20l9 9h6l9-9-4 8-8 4-8-4z',
  '角色':'M16 1l4 7 9-4-5 12H8L3 4l9 4zM6 18h20v3H6zm2 5h16l-8 8zM16 8l-2 4 2 2 2-2z',
- '战线':'M16 1 31 16H21v10H11V16H1zM11 28h10v3H11Z',
+ '战线':'M16 1 31 17 21 14v16l-5-3-5 3V14L1 17zM16 7l-5 5 5-2 5 2z',
  '步兵':'M15 2v11L5 10Q6 3 15 2zm2 0q9 1 10 8l-10 3zM4 12l12 4 12-4v12l-6 4V18l-4 2v10h-4V20l-4-2v10l-6-4z',
- '骑乘':'M11 1l5 4q12 0 13 14v8H10q0-5 6-12l-9 4-5-5 9-8zm0 9-3 4 5-2 1-3zm8-3q9 9-2 18h4q9-10-2-18zM7 29h23v2H7z',
- '野兽':'M2 2l10 6 4-2 4 2 10-6-3 12 3 8-7-3-4 11h-6L9 19l-7 3 3-8zm6 9 2 5 4 1-1-3zm16 0-5 3-1 3 4-1zm-11 11 3 5 3-5z',
+ '骑乘':'M11 1l6 5Q25 5 30 15l-5-1 5 8-4-1 2 9H8q0-5 7-14l-8 4-6-6 10-9zm0 8-4 5 6-3 1-3zm7-1q7 10-3 19h6q6-10-3-19z',
+ '野兽':'M1 1l11 6 4-2 4 2 11-6-5 12 5 8-7-2-1 5-3-2-1 7-3 2-3-2-1-7-3 2-1-5-7 2 5-8zm6 9 4 7 4 1-2-5zm18 0-6 3-2 5 4-1zm-12 12 3 4 3-4z',
  '虫群':'M10 1l6 5 6-5-2 7 2 4-6 3-6-3 2-4zM4 4l5 10-6-3zm24 0-5 10 6-3zM0 14l10 2-1 3-4-2-4 4zm32 0-10 2 1 3 4-2 4 4zM11 15l4 2v14l-5-8zm10 0-4 2v14l5-8zm-13 6 1 4-5 5 1-7zm16 0-1 4 5 5-1-7z',
  '巨兽':'M1 1l6 9 4-2 5 3 5-3 4 2 6-9-1 11-5 5-2 9-4 5v-8h-6v8l-4-5-2-9-5-5zm7 12 4 6h3l-1-3zm16 0-6 3-1 3h3zm-8 4-2 4h4zM13 0l3 7 3-7-3 2z',
- '步行机甲':'M10 2h12l2 4v10l-4 3h-8l-4-3V6zm1 5 1 4h8l1-4zm-9 0h4v11H1V9zm24 0h4l1 2v9h-5zM7 18l7 4-3 5H5zm18 0-7 4 3 5h6zM3 28h10v3H2zm16 0h10l1 3H19z',
+ '步行机甲':'M11 2h10l3 3v11l-4 3h-8l-4-3V5zm0 5 1 4h8l1-4zm3 6v3h4v-3zM2 5h4v10H0V8zm24 0h4l2 3v7h-6zM1 16h4v5H1zm26 0h4v5h-4zM8 18l6 3-2 5H6zm16 0 2 8h-6l-2-5zM5 27h8v4H2zm14 0h8l3 4H19z',
  '工事':'M2 3h6v5h5V3h6v5h5V3h6v9l-4 4v11h3v3H3v-3h3V16l-4-4zm10 24h8v-7l-4-4-4 4z',
  '载具':'M10 4h10l2 4h9v3H17v2H6zm-6 11h24l4 5-5 8H5l-5-8zm1 3-2 2 4 5h18l4-5-2-2zm3 2h16v3H8z',
- '专属运输':'M2 6h19v15H2zm21 6h4l4 6v3h-8zM8 12v3h5v3l5-5-5-5v4zM2 23h27v3l-3 2H5l-3-2z',
+ '专属运输':'M3 6h18v3l8 3 3 7H0zm4 5v3h5v3l6-5-6-5v4zm16 0v4h5l-2-3zM0 21h32l-4 6H4zm5 2 1 2h20l1-2z',
  '运输载具':'M6 3h20l4 8v15h-6V12H8v14H2V11zm4 12h12v12H10zm2 5v2h4v3l5-4-5-4v3zM1 28h30v2H1Z',
  '泰坦级':'M9 5l7-4 7 4v10l-4 3h-6l-4-3zM2 6h5v13H0v-8zm23 0h5l2 5v8h-7zM11 8l5 5 5-5zM9 18l6 3v7H5zm14 0 4 10H17v-7zM3 29h12v2H3zm14 0h12v2H17z',
- '火炮':'M1 13 24 3l3 7-23 9zm24-11 4-1 3 8-3 1zM6 25a6 6 0 1 0 12 0 6 6 0 1 0-12 0zm3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0zm10-7 12 9h-9z',
+ '火炮':'M1 13 24 3l3 7-23 9zm24-11 4-1 3 8-3 1zM6 25a6 6 0 1 0 12 0 6 6 0 1 0-12 0zm3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0zM14 17l5-2 9 11h3v3h-8L16 18z',
  '飞行器':'M16 0l3 11 12 8v3l-12-4-1 6 5 4v2l-7-2-7 2v-2l5-4-1-6-12 4v-3l12-8z',
  '精英':'M16 1l5 10 10 1-8 8 2 10-9-5-9 5 2-10-8-8 10-1zm0 8-4 8 4 4 4-4z',
  '最高指挥':'M4 2l24 4v6L4 8zm10 10 4 1v15l-2 3-2-3zm-3 1-9-2 2 6 7 2zm10 2 9 2-3 5-6-1zM6 20l5 2v5zm20 4-5 4v-5z',
@@ -91,19 +91,12 @@ function rolePicture(g){
  const crown=role!==g?'<path d="M6 1l6 3 4-4 4 4 6-3-3 8H9z"/>':''
  return `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 32 32" fill="currentColor" fill-rule="evenodd">${crown}<path ${crown?'transform="translate(5 11) scale(.67)"':''} d="${d}"/></svg>`
 }
-// Put the pictured example first. Prefer individual portraits over entire squads,
-// then a short caption from the first few matches. Never reorder the list itself.
-function unitExample(xs){
- return xs.find(({x})=>x.figure?.member)||
-  xs.filter(({x})=>x.figure?.kind===0).slice(0,3).sort((a,b)=>a.t.length-b.t.length)[0]||xs[0]
-}
 const categoryName=g=>g||'未分类'
 function categoryCard(l,i,xs){
  const g=categoryName(l.groups[i][1])
- const first=l.unitHue?unitExample(xs):xs[0],unit=l.unitHue&&first.x
- const examples=[...new Set([first.t,...xs.map(x=>x.t)])].slice(0,3).map(esc).join('、')
- return `<a href="#${l.k}/${i}"${unit?` style="--hue:${esc(l.unitHue(unit))}"`:''}>
-  <span class="cat-art" aria-hidden="true">${unit?modelsView.thumb(unit,'category'):''}<span class="cat-mark">${unit?rolePicture(g):picture(g)}</span></span>
+ const examples=[...new Set(xs.map(x=>x.t))].slice(0,3).map(esc).join('、')
+ return `<a href="#${l.k}/${i}">
+  <span class="cat-art" aria-hidden="true"><span class="cat-mark">${l.unitHue?rolePicture(g):picture(g)}</span></span>
   <span class="cat-count"><small>${xs.length}</small> ${esc(l.word)}</span><b>${esc(g)}</b><span class="cat-examples">${examples}</span></a>`
 }
 
@@ -131,12 +124,13 @@ function browseHits(){
  if(!hit.length)return none
  if(!ws.length&&hit.length>most){
   const split=l.unitHue&&sections.length>1
+  const tone=l.unitHue?` style="--hue:${esc(l.unitHue(seek.f.f))}"`:''
   return (split&&!clear?'':count(hit.length))+sections.map(s=>{
    const groups=of.map((xs,i)=>l.groups[i][0]===s?xs:[])
    const n=groups.reduce((total,xs)=>total+xs.length,0)
    if(!n)return ''
    const heading=s||(split?'常规单位':'')
-   return (heading?line(heading,sub(n)):'')+`<div class="cats${l.unitHue?' unit-cats':''}${split&&s?' legacy-cats':''}">${groups.map((xs,i)=>xs.length?categoryCard(l,i,xs):'').join('')}</div>`
+   return (heading?line(heading,sub(n)):'')+`<div class="cats${l.unitHue?' unit-cats':''}${split&&s?' legacy-cats':''}"${tone}>${groups.map((xs,i)=>xs.length?categoryCard(l,i,xs):'').join('')}</div>`
   }).join('')
  }
  const long=hit.length>most

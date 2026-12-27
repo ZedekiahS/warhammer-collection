@@ -101,7 +101,7 @@ function faction(f,tab='units',a,b){
   body=browse({k:`f/${f.id}/dets`,word:'个'+G.detWord,hint:'查找'+G.detWord,groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(({x:[d,i]})=>linkRow(`f/${f.id}/det/${i}`,d.n,d.en,d.tag?`<span class="hint6">${esc(d.tag)}</span>`:'')))},a)
  }else{
   const xs=[...list].sort((x,y)=>(x.leg||0)-(y.leg||0)||x.o-y.o).map(u=>({s:u.leg?G.legWord:'',g:u.r,t:u.n,q:norm([u.n,u.en,...u.kw].join(' ')),x:u}))
-  body=browse({k:`f/${f.id}/units`,unitHue:u=>hue(u.f),word:'个单位',hint:'按名称或关键词查找单位',groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x)))},a)
+  body=browse({k:`f/${f.id}/units`,unitHue:()=>hue(f.id),word:'个单位',hint:'按名称或关键词查找单位',groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x)))},a)
  }
  return top+`<div class="inside catalog">${title}${plate(f,'div',f.n,f.en)}<div class="tabs">${tabs.map(([k,n])=>`<a href="#f/${f.id}${k==='units'?'':'/'+k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</div>${body}</div>`
 }
@@ -163,7 +163,7 @@ const byFaction={k:'f',n:G.facWord||'派系',all:'全部'+(G.facWord||'派系'),
 const bigLists={
  all(){
   const place=new Map(G.fac.map((f,i)=>[f.id,i])),xs=[...G.units].sort((x,y)=>x.o-y.o||place.get(x.f)-place.get(y.f)).map(u=>({s:'',g:u.r,b:facs.get(u.f).n,f:u.f,t:u.n,q:norm([u.n,u.en,facs.get(u.f).n].join(' ')),x:u}))
-  return {k:'all',unitHue:u=>hue(u.f),word:'个单位',hint:'查找单位，中英文均可',filters:[byFaction],groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x,true)))}
+  return {k:'all',unitHue:f=>f?hue(f):'var(--accent)',word:'个单位',hint:'查找单位，中英文均可',filters:[byFaction],groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x,true)))}
  },
  weapons(){
   const xs=wlist.map(w=>{

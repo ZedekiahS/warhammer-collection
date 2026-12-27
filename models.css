@@ -98,18 +98,8 @@
 .unit-scene:before{
  background:radial-gradient(ellipse 55% 110% at 72% 41%,#b7c4c520,#080a11b3),linear-gradient(120deg,#0b0e14d9,#11151b30 75%)
 }
-:is(.unit-scene,.cat-art)>.thumb6.model-thumb{display:contents}
-:is(.unit-scene,.cat-art)>.model-thumb~*{display:none}
-.cat-art .model-thumb img{
- inset:3% 1% auto auto;width:46%;height:94%;mix-blend-mode:normal;
- filter:drop-shadow(0 5px 4px #07070bc7)
-}
-.cat-art .studio img{inset:0 0 auto auto;width:48%;height:100%;filter:url(#model-studio) drop-shadow(0 5px 4px #07070bc7)}
-.cat-art .model-thumb:not(.studio,.portrait) img{mask-image:linear-gradient(90deg,transparent,#000 22% 90%,transparent)}
-@media(max-width:650px){
- .cat-art .model-thumb img{inset:7% 2% auto auto;width:63%;height:72%}
- .cat-art .studio img{inset:4% 0 auto auto;width:68%;height:78%}
-}
+.unit-scene>.thumb6.model-thumb{display:contents}
+.unit-scene>.model-thumb~*{display:none}
 .unit-scene>.face,.unit-scene>svg{
  position:absolute;right:14%;top:50%;transform:translateY(-50%);height:70%;width:24%;
  opacity:.52;filter:sepia(.6) drop-shadow(2px 5px 4px #030405);color:#f0d6a6
