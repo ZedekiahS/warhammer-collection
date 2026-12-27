@@ -120,3 +120,25 @@ a.game:focus-visible>div:after{border:3px solid #fff3b6;mask:none}
 .sub6{margin:2px 0 10px 14px;padding-left:14px;border-left:2px solid var(--hair)}.shelf6{margin:16px 0;padding-top:12px;border-top:1px solid var(--hair)}.shelf6 h4{margin:0 0 8px;font-size:15px}.shelf6 h4 small{color:var(--muted);font-weight:400;margin-left:8px}.shelf6 .field6{flex:1 1 200px}
 .opt6 div small{display:block;color:var(--muted);line-height:1.5}.only6{display:flex;align-items:center;min-height:41px;color:var(--word)}.full6{flex-basis:100%;margin:0}
 @media(max-width:750px){.army:not(.wide) .face:not(.photo){height:64%;right:3%;opacity:.85}}
+/* Transparent faction marks keep their own silhouettes and the same bone-white ink. */
+.face.insignia:before{
+ content:"";position:absolute;inset:0;
+ background:linear-gradient(168deg,#fffaf0 16%,#f3ecdb 56%,#d5c7ac);
+ mask:var(--insignia) center/contain no-repeat
+}
+.army .insignia{filter:drop-shadow(0 2px 3px #07090da6)}
+.army:not(.wide) .face.insignia{
+ right:4.5cqw;width:36cqw;height:94%;opacity:1;aspect-ratio:auto
+}
+.army .insignia+.capt{max-width:52cqw;text-wrap:balance}
+.insignia+.capt :is(h1,h3):has(wbr){word-break:keep-all;overflow-wrap:anywhere}
+.insignia+.capt h3{font-size:clamp(14px,7cqw,29px);letter-spacing:.04em;line-height:1.3}
+.army.wide .insignia+.capt{max-width:63cqw}
+.army.wide .face.insignia{max-width:29cqw}
+a.army .insignia+.capt .roman{white-space:nowrap;font-size:clamp(12px,6cqw,16px)}
+button.army .insignia+.capt .roman{display:block;letter-spacing:.01em;line-height:1.2}
+button.army .insignia+.capt .roman:after{content:none}
+@container (max-width:235px){
+ .insignia+.capt .roman:after{content:none}
+ .insignia+.capt .roman{letter-spacing:.025em;font-size:clamp(12px,7cqw,14px)}
+}

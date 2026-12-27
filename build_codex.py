@@ -57,7 +57,14 @@ def look(key, data, folder):
     banner = picture(folder, key) or drawn(f"banner-{key}") or drawn("banner-tow")
     css, looks = [f":root{{--battle:url({banner});--smoke:var(--battle)}}"], {}
     for faction, (emblem, colour) in json.loads(read("art/looks.json"))[key].items():
-        own = picture(folder, f"{key}-{faction}")
+        stem = f"{key}-{faction}"
+        own = picture(folder, stem)
+        # A transparent emblem must fit in full, including on units without a model photo.
+        insignia = picture(folder / "emblems", stem) if folder and not own else None
+        if insignia:
+            looks[faction] = [f"insignia ins-{faction}", colour]
+            css.append(f".ins-{faction}{{--insignia:url({insignia})}}")
+            continue
         name = f"own-{faction}" if own else f"em-{emblem}"
         looks[faction] = [name, colour] + ([1] if own else [])
         rule = f".{name}{{background-image:url({own or drawn('emblem-' + emblem)})}}"

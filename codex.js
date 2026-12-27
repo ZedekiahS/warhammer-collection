@@ -54,7 +54,9 @@ const crumbs=(...xs)=>`<div class="topline"><div class="crumb"><a href="#home">$
 const cost=u=>{const v=(u.pts||[]).map(p=>+p[1]).filter(n=>!isNaN(n));return v.length?`<span class="points">${v[0]}<small> 分${v.some(x=>x>v[0])?'起':''}</small></span>`:''}
 // Colour and emblem of a faction; LOOK is written by build_codex.py.
 const hue=f=>LOOK[f]?.[1]||'#4a4536',face=f=>LOOK[f]?`<i class="face ${LOOK[f][0]} ${LOOK[f][2]?'photo':''}"></i>`:''
-const plate=(f,tag,n,small)=>`<${tag==='a'?`a href="#f/${f.id}" title="${esc(f.en)}"`:tag==='button'?`button data-run="fac:${f.id}"`:'div'} class="army ${tag==='div'?'wide':''}" style="--hue:${hue(f.id)}">${face(f.id)}<div class="capt"><span class="roman">${esc(small)}</span>${tag==='div'?`<h1>${esc(n)}</h1>`:`<h3>${esc(n)}</h3>`}</div></${tag}>`
+// Let a narrow card wrap between words without splitting the faction name in search or storage.
+const plateName=n=>esc(n).replace(/^(.+)(星际战士|教派)$/,'$1<wbr>$2')
+const plate=(f,tag,n,small)=>`<${tag==='a'?`a href="#f/${f.id}" title="${esc(f.en)}"`:tag==='button'?`button data-run="fac:${f.id}"`:'div'} class="army ${tag==='div'?'wide':''}" style="--hue:${hue(f.id)}">${face(f.id)}<div class="capt"><span class="roman">${esc(small)}</span>${tag==='div'?`<h1>${plateName(n)}</h1>`:`<h3>${plateName(n)}</h3>`}</div></${tag}>`
 // The profile in one line, from the row with the most values.
 function mini(u){
  const s=u.stats?.[0];if(!s)return ''
