@@ -64,7 +64,7 @@ function mini(u){
  return `<span class="mini">${s.c.map((c,i)=>c==='底座'||!r[i+1]?'':`<i>${esc(c)}<b>${esc(r[i+1])}</b></i>`).join('')}</span>`
 }
 const unitRow=(u,withFac)=>`<div class="entryrow unitrow" style="--hue:${hue(u.f)}">
- <a href="#u/${u.k}"><span class="unit-scene">${modelsView.thumb(u)}${LOOK[u.f]&&!LOOK[u.f][2]?face(u.f):picture(u.r)}</span>
+ <a href="#u/${u.k}"><span class="unit-scene">${modelsView.thumb(u)}${LOOK[u.f]&&!LOOK[u.f][2]?face(u.f):rolePicture(u.r)}</span>
  <div>${esc(u.n)}${u.leg?`<i class="legacy">${esc(G.legWord)}</i>`:''}<small>${esc(u.en)}${withFac?'　·　'+esc(facs.get(u.f).n):''}</small></div>${cost(u)}${mini(u)}</a>${star('u/'+u.k)}</div>`
 const rows=a=>`<div class="rows">${a.join('')}</div>`
 const linkRow=(h,t,e,right='')=>`<div class="entryrow"><a href="#${h}"><div>${esc(t)}<small>${esc(e)}</small></div>${right}</a>${star(h)}</div>`
@@ -84,7 +84,7 @@ function home(){
 }
 function roleCards(){
  const l=bigLists.all()
- return `<div class="roles">${l.groups.map(([,g],i)=>`<a href="#all/${i}">${picture(g)}${esc(g)}<small>${l.items.filter(x=>x.g===g).length}</small></a>`).join('')}</div>`
+ return `<div class="roles">${l.groups.map(([,g],i)=>`<a href="#all/${i}">${rolePicture(g)}${esc(g)}<small>${l.items.filter(x=>x.g===g).length}</small></a>`).join('')}</div>`
 }
 function faction(f,tab='units',a,b){
  const list=G.units.filter(u=>u.f===f.id),tabs=[['units','单位 '+list.length],...(f.sec?.length?[['rules',G.facRuleWord||'派系规则']]:[]),...(f.dets?.length?[['dets',G.detWord+' '+f.dets.length]]:[])]
@@ -101,7 +101,7 @@ function faction(f,tab='units',a,b){
   body=browse({k:`f/${f.id}/dets`,word:'个'+G.detWord,hint:'查找'+G.detWord,groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(({x:[d,i]})=>linkRow(`f/${f.id}/det/${i}`,d.n,d.en,d.tag?`<span class="hint6">${esc(d.tag)}</span>`:'')))},a)
  }else{
   const xs=[...list].sort((x,y)=>(x.leg||0)-(y.leg||0)||x.o-y.o).map(u=>({s:u.leg?G.legWord:'',g:u.r,t:u.n,q:norm([u.n,u.en,...u.kw].join(' ')),x:u}))
-  body=browse({k:`f/${f.id}/units`,word:'个单位',hint:'按名称或关键词查找单位',groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x)))},a)
+  body=browse({k:`f/${f.id}/units`,unitHue:u=>hue(u.f),word:'个单位',hint:'按名称或关键词查找单位',groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x)))},a)
  }
  return top+`<div class="inside catalog">${title}${plate(f,'div',f.n,f.en)}<div class="tabs">${tabs.map(([k,n])=>`<a href="#f/${f.id}${k==='units'?'':'/'+k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</div>${body}</div>`
 }
@@ -163,7 +163,7 @@ const byFaction={k:'f',n:G.facWord||'派系',all:'全部'+(G.facWord||'派系'),
 const bigLists={
  all(){
   const place=new Map(G.fac.map((f,i)=>[f.id,i])),xs=[...G.units].sort((x,y)=>x.o-y.o||place.get(x.f)-place.get(y.f)).map(u=>({s:'',g:u.r,b:facs.get(u.f).n,f:u.f,t:u.n,q:norm([u.n,u.en,facs.get(u.f).n].join(' ')),x:u}))
-  return {k:'all',word:'个单位',hint:'查找单位，中英文均可',filters:[byFaction],groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x,true)))}
+  return {k:'all',unitHue:u=>hue(u.f),word:'个单位',hint:'查找单位，中英文均可',filters:[byFaction],groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(y=>unitRow(y.x,true)))}
  },
  weapons(){
   const xs=wlist.map(w=>{

@@ -98,6 +98,33 @@ const {readFile}=require('node:fs/promises')
   assert.equal(await gallery.locator('img').getAttribute('src'),'media/guard.svg')
   await p.keyboard.press('Escape')
   await gallery.waitFor({state:'detached'})
+  // Two editions of the same role must never borrow one another's illustration.
+  await p.evaluate(()=>{
+   for(let i=0;i<60;i++){
+    const u={...sample,k:'old'+i,n:'旧提灯人 '+i,leg:1,figure:{...sample.figure,member:undefined}}
+    G.units.push(u);units.set(u.k,u)
+   }
+  })
+  await p.goto(root+'#f/lamp')
+  const current=p.locator('.unit-cats:not(.legacy-cats)'),older=p.locator('.legacy-cats')
+  await current.locator('img[src="media/guard.svg"]').waitFor()
+  assert.deepEqual(await p.locator('#browsehit .shead .subcount').allTextContents(),['3','60'])
+  assert.equal(await current.locator('img').count(),1)
+  assert.equal(await older.locator('img').count(),0,'do not show a related box as the unit')
+  assert(await older.locator('.cat-mark').isVisible())
+  for(const width of [320,760,1280]){
+   await p.setViewportSize({width,height:820})
+   assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
+   assert.equal(await current.locator('img').evaluate(img=>getComputedStyle(img).objectFit),'contain')
+  }
+  await current.locator('img').evaluate(img=>img.dispatchEvent(new Event('error')))
+  await current.locator('a').first().locator('.cat-mark').waitFor()
+  assert.equal(await current.locator('img').count(),0,'a broken portrait falls back to its role, not the box')
+  await older.locator('a').click()
+  await p.waitForSelector('.pickcat')
+  assert.equal(await p.locator('#browsehit .shead h2').innerText(),'旧版 · 角色')
+  assert.equal(await p.locator('#browsehit .unitrow').count(),60)
+  assert.equal(await p.locator('#browsehit .unitrow .legacy').count(),60)
   assert.deepEqual(errors,[])
   console.log('Model gallery, card frames, bookmarks, reduced motion, source comparison, local photos and missing file fallback passed')
  }finally{await browser.close()}
