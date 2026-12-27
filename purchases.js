@@ -53,7 +53,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   return saved
  }
  function ledger(note=''){
-  root.innerHTML=`<div class="buy-head"><h2>购买记录</h2><div class="buy-actions">${kits?button('kit','＋ 购入盒装','solid6'):''}${button('new','＋ 登记购买',kits?'':'solid6')}</div></div>
+  root.innerHTML=`<div class="buy-head"><h1>购买记录</h1><div class="buy-actions">${kits?button('kit','＋ 购入盒装','solid6'):''}${button('new','＋ 登记购买',kits?'':'solid6')}</div></div>
    <p class="buy-status" role="status">${esc(note)}</p>
    <div class="buy-tools"><input type="search" aria-label="搜索购买记录" placeholder="搜索品名、模型、渠道或备注" value="${esc(search)}">
     <select aria-label="按游戏筛选购买记录">${games('全部游戏',filter)}</select></div>
@@ -137,7 +137,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   const entry=old||{name:open?source.name:'',qty:1,unit:'盒',game:from.game||filter,date:'',channel:'',currency:'CNY',cents:null,note:''}
   if(kit&&!old)entry.game=target
   const codes=[...new Set(['CNY','HKD','TWD','USD','GBP','EUR','JPY','AUD','CAD','SGD','NZD','KRW',entry.currency])]
-  root.innerHTML=`<div class="buy-head"><h2>${old?'编辑购买':'登记购买'}</h2>${button('back','返回清单')}</div>
+  root.innerHTML=`<div class="buy-head"><h1>${old?'编辑购买':'登记购买'}</h1>${button('back','返回清单')}</div>
    <form class="buy-edit">
     ${kit?`<section class="kit40">
     <div class="kit40-search"><div class="kit40-top"><h3>${esc(kitLabel(target))} 盒装库</h3>

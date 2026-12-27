@@ -131,6 +131,52 @@ const {readFile}=require('node:fs/promises')
   assert.equal(await p.locator('#browsehit .shead h2').innerText(),'旧版 · 角色')
   assert.equal(await p.locator('#browsehit .unitrow').count(),60)
   assert.equal(await p.locator('#browsehit .unitrow .legacy').count(),60)
+  // Use the empty-state icon as a local PNG portrait. It must stay in its grid
+  // column, even though the portal cover art also uses the "portrait" class.
+  await p.goto(root+'#owned')
+  await p.reload()
+  const scene=()=>p.locator('#main').evaluate(el=>{
+   const s=getComputedStyle(el,'::before')
+   return {opacity:Number(s.opacity),embedded:s.backgroundImage.includes('data:image/webp;base64,')}
+  })
+  const dark=await scene()
+  assert(dark.embedded&&dark.opacity>0)
+  await p.click('#tools [data-do="theme"]')
+  assert((await scene()).opacity<dark.opacity)
+  await p.click('#tools [data-do="theme"]')
+  await p.setViewportSize({width:360,height:820})
+  const png=await p.locator('#ownlist .empty>svg').screenshot()
+  await p.route('**/guard.png',r=>r.fulfill({contentType:'image/png',body:png}))
+  await p.evaluate(()=>{sample.figure={n:sample.n,file:'guard.png',kind:0,page:1}})
+  await p.fill('[data-ownfind="q"]','提灯人')
+  await p.click('#ownhit [data-run="own:a1"]')
+  const roomForName=selector=>p.locator(selector+' .model-thumb.portrait').evaluate(async el=>{
+   await el.querySelector('img').decode()
+   return el.nextElementSibling.clientWidth>110&&getComputedStyle(el).position!=='absolute'
+  })
+  assert(await roomForName('#ownlist .linehead6'))
+  await p.goto(root+'#lists')
+  await p.click('[data-run="fac:lamp"]')
+  await p.click('.tally6 a[href="#build"]')
+  assert(await roomForName('#hit6 .take6'))
+  await p.click('#hit6 [data-run="add:a1"]')
+  await p.click('.tally6 a[href="#opts"]')
+  await p.waitForSelector('#opts6 [data-army="name"]')
+  await p.click('.tally6 a[href="#army"]')
+  await p.click('#rows6 .entry6main')
+  await p.waitForSelector('#opts6 .edit6 .mini')
+  assert(await p.locator('#bar6 h1').evaluate(el=>el.scrollWidth<=el.clientWidth))
+  assert(await p.locator('#opts6 .mini i').evaluateAll(cols=>
+   cols.length===2&&cols.every(el=>el.querySelector('b').offsetTop>el.offsetTop)
+  ))
+  // With the issues panel expanded a sticky toolbar used to hide the whole editor.
+  await p.setViewportSize({width:568,height:320})
+  await p.click('#flag6')
+  await p.waitForSelector('#check6')
+  assert(await p.locator('.tally6').evaluate(bar=>{
+   window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})
+   return bar.getBoundingClientRect().bottom<innerHeight-100
+  }))
   assert.deepEqual(errors,[])
   console.log('Model gallery, card frames, bookmarks, reduced motion, source comparison, local photos and missing file fallback passed')
  }finally{await browser.close()}

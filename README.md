@@ -205,6 +205,8 @@ python build.py --data ../work --portal index.html --boxes ../data/boxes-hh.json
 
 首页五联战旗使用内置 ImageGen 生成的 [原创插画](art/standards.webp)。[生成提示词](art/standards-prompt.md) 记录了构图和顺序。桌面和手机共用一张图，构建时自动嵌入离线网页。
 
+[军械库背景](art/armoury.webp) 也是使用内置 ImageGen 生成的原创场景。五个游戏和个人档案共用这张图，构建时嵌入各自的 HTML。正文和表格区域降低背景亮度，浅色模式使用淡化的底图。
+
 如有自己有权使用的图片，可以放进数据目录的 `art` 文件夹，构建时会优先使用，支持 WebP、JPG 和 PNG：
 
 | 文件 | 用途 |

@@ -20,6 +20,12 @@ def read(path):
     return path.read_text(encoding="utf-8-sig")
 
 
+def shared_style():
+    """Keep the shared backdrop available when a single HTML file is opened offline."""
+    image = base64.b64encode((ROOT / "art" / "armoury.webp").read_bytes()).decode()
+    return read(ROOT / "style.css").replace("art/armoury.webp", "data:image/webp;base64," + image)
+
+
 def attach_roster(data, roster):
     """Join by verified positions. Saved armies reference positions, not display names."""
     units, tabs = data["units3"], data["org"]["tabs"]
@@ -114,7 +120,7 @@ def build(folder=None, portal=None, boxes=False):
                 data += ";\nconst shelfGoods6=" + json.dumps(goods, ensure_ascii=False).replace("<", "\\u003c")
         page = page.replace('<body', f'<body data-journal="hh" data-portal="{html.escape(portal)}"', 1)
     page = page.replace('<link rel="stylesheet" href="style.css">',
-                        "<style>" + read(ROOT / "style.css") + "</style>")
+                        "<style>" + shared_style() + "</style>")
     page = page.replace('<link rel="stylesheet" href="models.css">', "<style>" + read(ROOT / "models.css") + "</style>")
     for script in ("browse.js", "models.js", "roster.js", "models6.js", "transport6.js", "missions6.js", "draft6.js", "app.js"):
         page = page.replace(f'<script src="{script}"></script>',

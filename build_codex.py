@@ -9,6 +9,7 @@ import html
 import json
 from pathlib import Path
 
+from build import shared_style
 from model_media import copy_media, model_images
 
 ROOT = Path(__file__).resolve().parent
@@ -77,7 +78,7 @@ def page(data, label, accent, script=None, key="demo", folder=None, tenth=None):
     shell = read("codex.html").replace("GAME_LABEL", html.escape(label))
     shell = shell.replace('<body>', f'<body data-journal="{key if key != "demo" else "tow"}">', 1)
     art, looks = look(key, data, folder)
-    css = read("style.css") + "\n" + read("codex.css") + f"\n:root{{--accent:{accent}}}\n" + art + portraits(folder, key)
+    css = shared_style() + "\n" + read("codex.css") + f"\n:root{{--accent:{accent}}}\n" + art + portraits(folder, key)
     shell = shell.replace('<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="codex.css">',
                           f"<style>{css}</style>")
     if tenth:
@@ -538,7 +539,7 @@ def shell(title, body, stats, art, journals=None):
     games = [{"k": key, "n": name, "edition": "第 10 / 11 版" if "count10" in stats[key] else edition, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
              for key, name, edition, accent in GAMES if key in stats]
     data = json.dumps(games, ensure_ascii=False).replace("<", "\\u003c")
-    css = read("style.css") + "\n" + read("codex.css") + "\n" + art
+    css = shared_style() + "\n" + read("codex.css") + "\n" + art
     scripts = ""
     if 'id="me"' in body:
         local = json.dumps(journals or {}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -569,11 +570,15 @@ def portal(stats, art):
     cards = []
     for key, title, edition, accent in GAMES:
         info = stats.get(key)
+        count_label = ""
+        unit = info["unit"] if info else ""
         if info and "count10" in info:
-            edition = f"第 10 版 · {info['count10']:,} 张　/　第 11 版"
+            edition = f"第 10 版 · {info['count10']:,} 张"
+            count_label = "<small>第 11 版 · </small>"
+            unit = "张"
         inner = ('<span class="portrait" aria-hidden="true"></span>'
                  f'<div class="standard-title"><span class="heraldry"><i class="mark"></i></span><h2>{title}</h2><p>{edition}</p>'
-                 + (f"<b>{info['count']:,}</b> <small>{info['unit']}</small>" if info else "<small>收录中</small>") + "</div>")
+                 + (f"{count_label}<b>{info['count']:,}</b> <small>{unit}</small>" if info else "<small>收录中</small>") + "</div>")
         style = f'style="--accent:{accent}"'
         cards.append(f'<a class="game g-{key}" {style} href="{html.escape(info["href"])}"><div>{inner}</div></a>' if info
                      else f'<div class="game wait g-{key}" {style}><div>{inner}</div></div>')

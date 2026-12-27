@@ -27,7 +27,7 @@ function showBattles(root,logs,save,teams,link={}){
  const field=(label,html)=>`<label><span>${label}</span>${html}</label>`
  const gameLabel=b=>`${esc(game(b.game).n)}${b.game==='40k'&&[10,11].includes(b.editionNo)?' · 第 '+b.editionNo+' 版':''}　·　${esc(b.date)}`
  const totals=b=>score(b).map(num).join(' − ')
- const heading=(title,tools)=>`<div class="bl-bar"><h2>${title}</h2><div class="bl-actions">${tools}</div></div>`
+ const heading=(title,tools)=>`<div class="bl-bar"><h1>${title}</h1><div class="bl-actions">${tools}</div></div>`
  const today=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
  const snapshot=b=>b.text?`<details class="bl-snapshot"><summary>查看当时的军表　${esc([b.fac,b.points].filter(Boolean).join(' · '))}</summary><pre>${esc(b.text)}</pre></details>`:''
  function home(){
@@ -46,7 +46,7 @@ function showBattles(root,logs,save,teams,link={}){
     <p class="bl-tip">胜率按我方胜场占已结束场次的比例计算。</p>`
    +(live.length?'<h3>进行中 · '+live.length+'</h3>'+cards(live):'')
    +(finished.length?'<h3>战报 · '+finished.length+'</h3>'+cards(finished):'')
-   +(!list.length?'<div class="bl-empty"><b>还没有对战记录</b><p>选择已保存的军表，或手动填写双方名称，开始记录第一回合。</p></div>':'')
+   +(!list.length?'<div class="bl-empty"><h3>还没有对战记录</h3><p>选择已保存的军表，或手动填写双方名称，开始记录第一回合。</p></div>':'')
  }
  // Switch a single record transactionally. The caller owns persistence and
  // displays storage errors. A failed save must leave the shared array intact.

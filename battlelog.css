@@ -22,8 +22,6 @@
 .battlelog .bl-stats div+div{border-left:1px solid var(--hair)}
 .battlelog strong{font:600 clamp(21px,3vw,30px)/1.35 var(--serif);color:var(--gold);font-variant-numeric:tabular-nums}
 .battlelog small{display:block}
-.battlelog .bl-empty{text-align:center;border:1px solid var(--line);margin:22px 0;padding:clamp(20px,5vw,52px) 16px;background:var(--panel)}
-.battlelog .bl-empty b{font:600 21px/2 var(--serif)}
 .battlelog .bl-log{display:grid;grid-template-columns:50px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;margin:9px 0;padding:16px;border:1px solid var(--line);background:var(--grain),var(--panel)}
 .battlelog .bl-log:hover{background-color:var(--hover);border-color:var(--brass)}
 .battlelog .bl-log .mark{width:50px;aspect-ratio:1}

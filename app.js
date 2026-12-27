@@ -243,7 +243,7 @@ function listing(c){
  let body=''
  if(['stars','history'].includes(c)){
   const arr=prefs[c].map(i=>byID[i]).filter(Boolean)
-  body=arr.length?asrows(arr,true):`<div class="empty">${icon(c==='history'?'clock':'star',38)}${c==='history'?'查看过的条目会出现在这里。':'点击条目旁的星标，就能在这里找到它。'}<a class="btn" href="#home">浏览档案</a></div>`
+  body=arr.length?asrows(arr,true):`<div class="empty">${icon(c==='history'?'clock':'star',36)}<strong>${c==='history'?'还没有查看记录':'还没有星标'}</strong>${c==='history'?'查看过的条目会出现在这里。':'点击条目旁的星标，就能在这里找到它。'}<a class="btn" href="#home">浏览档案</a></div>`
  }else if(l){
   const units=cards.filter(e=>e.c===c),laws=[...tcards.filter(e=>e.c===c),...rcards.filter(r=>r.prime?.fac&&facid(r.prime.fac)===c)]
   body=(group==='军团规则'?'':groupUnits(units))+(group==='专属单位'?'':header('军团规则')+ruleList(laws))
@@ -458,7 +458,7 @@ function unitCard(e){
 }
 function favorites(){
  const arr=prefs.stars.map(i=>byID[i]).filter(Boolean),units=arr.filter(e=>e.kind==='单位'),rest=arr.filter(e=>e.kind!=='单位')
- return bar('stars')+`<div class="inside catalog desk6"><h1>我的星标</h1><div class="tools6">${link6('army','我的军表','flag')}${field('加入当前军表 · '+force().name,`<select id="at6">${detOpts(force().at)}</select>`)}</div>${units.length?header('星标单位')+'<div class="tiles6">'+units.map(unitCard).join('')+'</div>':''}${rest.length?header('武器与规则')+asrows(rest,true):''}${!arr.length?`<div class="empty">${icon('star',32)}点击单位或规则旁的星标，即可在这里快速查阅。${link6('all','浏览全部单位','units')}</div>`:''}</div>`
+ return bar('stars')+`<div class="inside catalog desk6"><h1>我的星标</h1><div class="tools6">${link6('army','我的军表','flag')}${field('加入当前军表 · '+force().name,`<select id="at6">${detOpts(force().at)}</select>`)}</div>${units.length?header('星标单位')+'<div class="tiles6">'+units.map(unitCard).join('')+'</div>':''}${rest.length?header('武器与规则')+asrows(rest,true):''}${!arr.length?`<div class="empty">${icon('star',36)}<strong>还没有星标</strong>点击单位或规则旁的星标，即可在这里快速查阅。${link6('all','浏览全部单位','units')}</div>`:''}</div>`
 }
 // Group and item indices are also the persisted keys of a collection or roster.
 function groups6(e){
@@ -1093,7 +1093,7 @@ function ownEditor(r,i){
 }
 function ownList(){
  const facs=[...Object.keys(ownFactions6),''].filter(f=>owned.some(r=>r.fac===f))
- return (ownRemoved?btn6('ownundo','撤销移出 · '+ownUnit6(ownRemoved.r).t,'back'):'')+(facs.map(f=>header(f?ownFactions6[f]:'军团通用（未指定军团）',`<span class="hint6" data-owngroup="${f}">${ownGroupText(f)}</span>`)+owned.map((r,i)=>r.fac===f?ownRow(r,i):'').join('')).join('')||`<div class="empty">${icon('units',32)}还没有登记模型。在上方查找单位，或在单位卡上点「加入收藏」。</div>`)
+ return (ownRemoved?btn6('ownundo','撤销移出 · '+ownUnit6(ownRemoved.r).t,'back'):'')+(facs.map(f=>header(f?ownFactions6[f]:'军团通用（未指定军团）',`<span class="hint6" data-owngroup="${f}">${ownGroupText(f)}</span>`)+owned.map((r,i)=>r.fac===f?ownRow(r,i):'').join('')).join('')||`<div class="empty">${icon('units',34)}<strong>还没有登记模型</strong>在上方查找单位，或在单位卡上点「加入收藏」。</div>`)
 }
 function ownedPage(){
  return bar('owned')+`<div class="inside catalog desk6"><div class="head6"><div><div class="kicker">黑暗纪年第三版 · 实物全计，仅收藏的模型不计建军分数或可用库存</div><h1>我的收藏</h1></div><div id="ownsum">${ownMeter()}</div></div>

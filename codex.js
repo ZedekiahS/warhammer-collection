@@ -157,7 +157,7 @@ const simple=(k,body)=>crumbs([names[k]])+`<div class="inside catalog"><h1>${nam
 function listPage(k){
  if(bigLists[k])return simple(k,browse(bigLists[k](),args[0]))
  const arr=prefs[k].map(resolve).filter(Boolean)
- return simple(k,arr.length?rows(arr):`<div class="empty">${k==='stars'?'点击条目旁的星标，即可在这里快速查阅。':'还没有查看记录。'}</div>`)
+ return simple(k,arr.length?rows(arr):`<div class="empty">${icon(k==='stars'?'star':'clock',36)}<strong>${k==='stars'?'还没有星标':'还没有查看记录'}</strong>${k==='stars'?'点击单位或规则旁的星标，就能在这里快速查阅。':'查看过的单位、武器和规则会出现在这里。'}<a class="btn" href="#all">浏览全部单位${icon('next',15)}</a></div>`)
 }
 const byFaction={k:'f',n:G.facWord||'派系',all:'全部'+(G.facWord||'派系'),opts:G.fac.map(f=>[f.id,f.n])}
 const bigLists={

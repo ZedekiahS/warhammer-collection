@@ -667,7 +667,7 @@ function ownList(){
   return head(f.n,`<span class="hint6" data-group="${f.id}">${ownText(rows)}</span>`)+owned.map((r,i)=>stockUnit(r).f===f.id?ownRow(r,i):'').join('')
  }).join('')
  return `<span id="undo6">${undo?.at==='owned'?act('undo','撤销 · '+undo.t,'back'):''}</span>`+assembly+teamPanels40()+
-  (groups||`<div class="empty">还没有登记模型。在上方查找${W.unit}，或在单位卡上点「加入收藏」。</div>`)
+  (groups||`<div class="empty">${icon('box',34)}<strong>还没有登记模型</strong>在上方查找${W.unit}，或在单位卡上点「加入收藏」。</div>`)
 }
 function ownedPage(){
  return desk('owned',`${editionBar()}<div class="head6"><div class="kicker">${esc(G.edition)} · 实物全计，标为「仅收藏」的模型不计建军分数或可用库存</div><div id="ownsum" class="meter6">${ownText(owned)}</div></div>${unsaved?'<p class="warn6">本地保存不可用，本次修改在关闭页面后会丢失。</p>':''}
