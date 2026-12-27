@@ -188,7 +188,9 @@ function landing(){
 }
 function row(e,mixed=false){
  const sub=mixed?listName(e):e.kind==='单位'&&e.fac!=='Common'?factions[e.fac]:''
- return `<div class="entryrow"><a href="#e/${e.id}">${e.kind==='单位'?modelsView.thumb(e):''}<div>${esc(e.t)}<small>${esc(e.en)}${sub?'　·　'+esc(sub):''}</small></div>${point(e)}</a>${bookmark(e)}</div>`
+ const unit=e.kind==='单位',l=unit&&legion(e.c)
+ const scene=unit?`<span class="unit-scene">${modelsView.thumb(e)}${icon(roleico[Object.keys(roles).indexOf(e.role)],34)}</span>`:''
+ return `<div class="entryrow${unit?' unitrow':''}"${l?' style="--hue:'+l.color+'"':''}><a href="#e/${e.id}">${scene}<div>${esc(e.t)}<small>${esc(e.en)}${sub?'　·　'+esc(sub):''}</small></div>${point(e)}</a>${bookmark(e)}</div>`
 }
 const asrows=(res,mix=false)=>`<div class="rows">${res.map(e=>row(e,mix)).join('')}</div>`
 function groups(c){

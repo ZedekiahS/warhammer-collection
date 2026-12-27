@@ -61,7 +61,9 @@ function mini(u){
  const full=r=>r.slice(1).filter(v=>v&&v!=='-').length,r=[...s.r].sort((a,b)=>full(b)-full(a))[0]
  return `<span class="mini">${s.c.map((c,i)=>c==='底座'||!r[i+1]?'':`<i>${esc(c)}<b>${esc(r[i+1])}</b></i>`).join('')}</span>`
 }
-const unitRow=(u,withFac)=>`<div class="entryrow unitrow" style="--hue:${hue(u.f)}"><a href="#u/${u.k}">${modelsView.thumb(u)}${picture(u.r)}<div>${esc(u.n)}${u.leg?`<i class="legacy">${esc(G.legWord)}</i>`:''}<small>${esc(u.en)}${withFac?'　·　'+esc(facs.get(u.f).n):''}</small>${mini(u)}</div>${cost(u)}</a>${star('u/'+u.k)}</div>`
+const unitRow=(u,withFac)=>`<div class="entryrow unitrow" style="--hue:${hue(u.f)}">
+ <a href="#u/${u.k}"><span class="unit-scene">${modelsView.thumb(u)}${LOOK[u.f]&&!LOOK[u.f][2]?face(u.f):picture(u.r)}</span>
+ <div>${esc(u.n)}${u.leg?`<i class="legacy">${esc(G.legWord)}</i>`:''}<small>${esc(u.en)}${withFac?'　·　'+esc(facs.get(u.f).n):''}</small></div>${cost(u)}${mini(u)}</a>${star('u/'+u.k)}</div>`
 const rows=a=>`<div class="rows">${a.join('')}</div>`
 const linkRow=(h,t,e,right='')=>`<div class="entryrow"><a href="#${h}"><div>${esc(t)}<small>${esc(e)}</small></div>${right}</a>${star(h)}</div>`
 const sourceText=s=>s?`<details class="source-copy"><summary>对照原文</summary><div class="ruletext">${text(s)}</div></details>`:''

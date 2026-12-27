@@ -8,6 +8,19 @@ const modelsView=(()=>{
  let db,keyOf,notice,book,modal
  function start(name,key,notify,fallback){
   keyOf=key;notice=notify;book=fallback
+  // Close small gaps in the studio matte to keep painted insignia and highlights.
+  // The second pass removes the pure white that separates limbs and weapons.
+  document.body.insertAdjacentHTML('beforeend',`<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+   <filter id="model-studio" color-interpolation-filters="sRGB">
+    <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -3 -3 -3 7.95 0"/>
+    <feMorphology operator="dilate" radius="3"/>
+    <feMorphology operator="erode" radius="3"/>
+    <feGaussianBlur stdDeviation=".74"/>
+    <feComponentTransfer result="shape"><feFuncA type="linear" slope="1.8" intercept="-.8"/></feComponentTransfer>
+    <feColorMatrix in="SourceGraphic" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -5 -5 -5 14.65 0"/>
+    <feComposite in2="shape" operator="in"/>
+   </filter>
+  </defs></svg>`)
   try{
    const open=indexedDB.open(name,1)
    open.onupgradeneeded=()=>open.result.createObjectStore('photos')
