@@ -337,8 +337,11 @@ function overLimits(a){
  for(const c of planOf(a)[3])if(c.n){const n=tally(a,c),r=a.rows.findLast(r=>counts(c,r));if(n>c.n)w.push(spot(r?'open:'+r.id:'conf:kit',`${c.t}，现有 ${n}。`))}
  return w
 }
+// The tournament restriction applies to the primary team, not to requisitioned operatives.
+const eventIssue=a=>a.classified&&!A.classified.teams.includes(a.fac)?'主队不在当前 Classified 赛事名单内。请改选主队或切换至全部三版队伍。':''
 function teamWarnings(a){
  const w=[],{gs,lost}=seat(a),label=r=>units.get(r.u).n+(loadText(r.u,r.s)&&units.get(r.u).buy.s.length>1?`（${loadText(r.u,r.s)}）`:''),got=extrasOf(a),kit=got.filter(x=>!x.ploy).length,ploys=got.length-kit
+ if(eventIssue(a))w.push(spot('rules',eventIssue(a)))
  for(const g of gs){const left=g.n-Math.ceil(g.used);if(left)w.push(spot('slot:|'+heading(g),`${g.h}：${left>0?'还差':'超出'} ${Math.abs(left)} 个名额。`))}
  for(const r of lost)w.push(spot('open:'+r.id,`${label(r)} 不在当前的编制清单中。`))
  w.push(...overLimits(a))
@@ -417,9 +420,10 @@ function mostOperatives(a,k,es,seats){
 // Reserve the selected operatives before searching. Required pregame picks
 // (e.g. marks or boons) need not be recorded on a model in the collection.
 function ownedTeam(a,inventory){
+ if(eventIssue(a))return {issue:eventIssue(a)}
  const entries=slotsOf(a).flatMap(g=>g[2])
  const key=r=>sameRow({...r,note:''})
- const stock=inventory.filter(r=>entries.some(e=>fits(e,r))).map(r=>({r,n:r.n,key:key(r)}))
+ const stock=inventory.filter(r=>!r.loose&&!keepOnShelf(r)&&entries.some(e=>fits(e,r))).map(r=>({r,n:r.n,key:key(r)}))
  if(!stock.length)return {issue:'收藏中没有适用本编制的特工，请先在「我的收藏」登记模型和武器。'}
  const base=structuredClone(a)
  const compatible=(r,v)=>gears(r).every(({i,g,x,n})=>v.g[gearKey(i,x)]===n||(g.r||g.stim)&&!gears(v).some(l=>l.i===i))
@@ -451,6 +455,7 @@ function ownedTeam(a,inventory){
 // Complete a copy of the selected variant. Resolve companions and minimum
 // counts first, including slots already spent on ploys or granted by equipment.
 function draftTeam(a,stock){
+ if(eventIssue(a))return
  const next=structuredClone(a),team=teamOf(next),rules=planOf(next)[3]
  const tried=stock&&new Set()
  const required=[]
@@ -527,6 +532,7 @@ function teamRun(action,v,a){
  if(action==='resetwaves'){for(const r of a.rows)delete r.wave;return}
  const fromStock=action==='ownedteam'
  if(!fromStock&&action!=='completeteam')return
+ if(eventIssue(a))return notice(eventIssue(a))
  const {next,issue}=fromStock?ownedTeam(a,owned):{next:draftTeam(a)}
  if(!next)return notice(fromStock?'仅用收藏未能补齐，原名单已保留。'+issue:'保留已选配置时无法补齐，请检查名额、武器和装备限制。')
  const changes=fromStock?next.rows.filter((r,i)=>a.rows[i]&&r.s!==a.rows[i].s).length:0
@@ -540,7 +546,7 @@ function teamBoard(a){
  const {gs,lost}=seat(a),parts=new Map()
  for(const g of gs){const p=parts.get(heading(g))||{n:0,used:0,rows:[],es:[]};p.n+=g.n;p.used+=g.used;p.rows.push(...g.rows);p.es.push(...g.es);parts.set(heading(g),p)}
  const tools=`<div class="tools6">${act('completeteam','保留已选并补齐','plus','solid6')}${act('ownedteam','仅用收藏补齐','box')}</div>
- <p class="hint6">按当前编制另建名单，保留已选武器和装备。仅用收藏时，已选特工也要有对应的模型、武器和改装。${a.rows.some(r=>r.autoKit===r.s&&!gears(r).length)?'固定成员尚未手选的默认武器可按收藏调整。':''}印记和恩赐可在编队时补选。战前决定和掷骰由你完成。</p>`+waveBoard(a)
+ <p class="hint6">${A.classified?esc(a.classified?A.classified.name:'全部三版队伍')+' · ':''}按当前编制另建名单，保留已选武器和装备。仅用收藏时，已选特工也要有对应的模型、武器和改装。${a.rows.some(r=>r.autoKit===r.s&&!gears(r).length)?'固定成员尚未手选的默认武器可按收藏调整。':''}印记和恩赐可在编队时补选。战前决定和掷骰由你完成。</p>`+waveBoard(a)
  return [{id:'',t:'编制',place:1,tools,parts:[...[...parts].map(([h,p])=>({id:h,t:h,lim:`${Math.ceil(p.used)} / ${p.n}`,bad:Math.ceil(p.used)!==p.n,rows:p.rows.map(r=>armyRow(a,r)),
   units:[...new Set(p.es.map(e=>e[0]))].map(k=>{const u=units.get(k),es=p.es.filter(e=>e[0]===k),part=es[0][3];return offered(a,u,{max:mostOperatives(a,k,es,h==='固定成员'?gs.filter(g=>g.es.length===1&&g.es[0][0]===k).reduce((s,g)=>s+g.n,0):Infinity),sub:[u.en,part!==1?'占'+(part===.5?'半':' '+part+' ')+'个名额':''].filter(Boolean).join('　·　')})})})),
   ...(lost.length?[{id:'?',t:'不在编制中',bad:1,rows:lost.map(r=>armyRow(a,r))}]:[])]}]

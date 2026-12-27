@@ -145,6 +145,25 @@ const boxes40={cards,boxes:[kit('body',part('@body')),kit('light',part('@lamp'))
   await s.waitForFunction(()=>ownSum(owned).part===1)
   assert.equal((await logs()).length,oldLogs.length+1)
   assert.deepEqual(await s.evaluate(()=>owned.slice(0,-1)),assembled)
+  // Manual conversion can consume legacy sculpts. The converted lot stays on the shelf until reviewed.
+  const conversion=await s.evaluate(()=>{
+   owned=[{...fresh(units.get('a3')),n:2,stockMode:'shelf'},{...fresh(units.get('a1')),n:3}]
+   const reserved=fitTeam40(G.mixed40[0]).ready
+   owned[0].stockMode='old'
+   const old=fitTeam40(G.mixed40[0])
+   const profile=units.get('a1')
+   profile.stockOnly=true
+   delete owned[0].stockMode
+   const legacy=fitTeam40(G.mixed40[0])
+   render()
+   return [reserved,old.ready,old.unverified,legacy.ready,legacy.unverified]
+  })
+  assert.deepEqual(conversion,[false,true,true,true,true])
+  await s.click('.teams40 summary')
+  await mix.click()
+  assert.deepEqual(await s.evaluate(()=>[owned.length,owned[0].stockMode,ownSum(owned).models,ownSum(owned).pts,draftStock40(army(),owned,true).byUnit.size]),[1,'old',5,0,0])
+  await s.click('[data-run=undo]')
+  assert.deepEqual(await s.evaluate(()=>owned.map(r=>[r.u,r.n])),[['a3',2],['a1',3]])
   await fits(p);await fits(s);assert.deepEqual(errors,[])
   console.log('40K product filters, loose parts, assembly, mixed squads, undo, receipt protection, counted boxes and alternate builds passed')
  }finally{await browser.close()}

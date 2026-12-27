@@ -28,6 +28,10 @@
 #purchases .kit40-total{border-block:1px solid var(--hair);padding:10px 12px;background:var(--soft)}
 #purchases .kit40-return{display:flex;align-items:center;gap:10px;margin:16px 0}
 #purchases .kit40-return input{width:18px;min-height:18px;flex:none;accent-color:var(--brass)}
+#purchases .kit40-use{border-left:2px solid var(--brass);padding:8px 12px;margin:14px 0;background:var(--panel)}
+#purchases .kit40-use label{display:flex;align-items:center;gap:9px;font-weight:600;margin:0;cursor:pointer}
+#purchases .kit40-use input{width:17px;height:17px;flex:none;accent-color:var(--brass);margin:0}
+#purchases .kit40-use small{display:block;line-height:1.65;margin-top:5px}
 #purchases .kit40-custom input{width:80px;flex:none}
 #purchases .kit40-custom li div{flex:1;min-width:0}
 #purchases .kit40-custom button{flex:none}

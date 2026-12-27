@@ -15,6 +15,43 @@ function journalLink(section,label,ref){
  const target=ref==null?'':('/'+encodeURIComponent(game)+'/'+encodeURIComponent(ref))
  return `<a class="act6" href="me.html#${section}${target}">${esc(label)}</a>`
 }
+// The eligibility of a unit card and a collector's choice for a particular lot are independent.
+const stockFlags=r=>['old','checked','shelf'].includes(r.stockMode)?{stockMode:r.stockMode}:{}
+const heldStock=(r,u)=>r.stockMode==='shelf'||r.stockMode==='old'||!!u?.stockOnly
+const useNote=(r,u)=>[u?.stockLabel,r.stockMode==='old'?'旧盒待核对':r.stockMode==='checked'?'旧盒已核对':'',heldStock(r,u)?'仅收藏':''].filter(Boolean).join(' · ')
+function stockControl(r,i,button,u){
+ if(u?.stockOnly)return ''
+ const label=r.stockMode==='old'?'已核对，允许建军':r.stockMode==='shelf'?'允许建军':'仅作收藏'
+ return button('ownmode:'+i,label,'box')
+}
+function switchStock(r){
+ if(r.stockMode==='shelf')delete r.stockMode
+ else r.stockMode=r.stockMode==='old'?'checked':r.stockMode==='checked'?'old':'shelf'
+}
+// A change of use is not a second purchase. Keep local choices and import only the excess quantity.
+function mergeStock6(local,incoming,profile){
+ const key=r=>JSON.stringify([r.lot40,!!r.loose,profile(r)]),available=new Map()
+ for(const r of local){
+  const id=key(r)
+  if(!available.has(id))available.set(id,[])
+  available.get(id).push({row:r,n:r.n})
+ }
+ const pending=[]
+ for(const r of incoming){
+  const group=available.get(key(r))||[]
+  let left=r.n
+  for(const x of group)if(x.row.stockMode===r.stockMode){const n=Math.min(left,x.n);x.n-=n;left-=n}
+  if(left)pending.push({r,group,left})
+ }
+ for(const {r,group,left} of pending){
+  let n=left
+  for(const x of group){const used=Math.min(n,x.n);n-=used;x.n-=used}
+  if(!n)continue
+  const existing=group.find(x=>x.row.stockMode===r.stockMode&&x.row.n+n<=9999)?.row
+  if(existing)existing.n+=n
+  else local.push({...r,n})
+ }
+}
 const wide=matchMedia('(min-width:1200px)')
 const offer={q:'',star:false,own:false,to:'',only:'',fold:new Map()}
 let issuesOpen=false,waiting=null,peeking=false

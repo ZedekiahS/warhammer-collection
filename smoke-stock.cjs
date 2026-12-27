@@ -24,6 +24,14 @@ const {pathToFileURL}=require('node:url'),{resolve}=require('node:path'),{chromi
    await page.reload()
    assert.equal(await page.evaluate(()=>army().rows.length>1&&!warnings(army()).length),true,game)
    assert.deepEqual(await page.evaluate(()=>owned),inv)
+   const held=await page.evaluate(game=>{
+    const inventory=owned.map(r=>({...r,stockMode:'old'}))
+    const a=armies.lists[0]
+    const result=game==='squad'?ownedTeam(a,inventory):game==='regiment'?draftHost(a,inventory,true):draftRanks(a,inventory,true)
+    const saved=readOwned(inventory,new Set())
+    return [!!result.next,ownSum(saved).models===ownSum(owned).models,ownSum(saved).pts,saved.every(r=>r.stockMode==='old')]
+   },game)
+   assert.deepEqual(held,[false,true,0,true],game)
    const snapshot=await page.evaluate(()=>{owned=[];redraw();return armies})
    await button.click()
    assert.deepEqual(await page.evaluate(()=>armies),snapshot)
@@ -45,6 +53,29 @@ const {pathToFileURL}=require('node:url'),{resolve}=require('node:path'),{chromi
     !!draftStock40(split,stock,true).issue,a.rows.length,stock[1].s,total(merged),total(split)]
   })
   assert.deepEqual(result,[['1','10'],true,['1','5','5'],false,1,'10',160,170])
+  const availability=await page.evaluate(()=>{
+   const u=units.get('a2'),a={...blankArmy(1),fac:'lamp'},r={...fresh(u),n:1,stockMode:'old'}
+   owned=[r];addRow(a,r)
+   const available=()=>[draftStock40({...a,rows:[]},owned,true).byUnit.size,!!draftStock40(a,owned,true).issue,ownSum(owned).models,ownSum(owned).pts,lack(a).includes('收藏缺口')]
+   const old=available()
+   switchStock(r)
+   const confirmed=available()
+   u.stockOnly=true
+   const restricted=available()
+   return [old,confirmed,restricted]
+  })
+  assert.deepEqual(availability,[[0,true,5,0,true],[1,false,5,65,false],[0,true,5,0,true]])
+  const lots=await page.evaluate(()=>{
+   const r={...fresh(units.get('a2')),n:1,lot40:'same'}
+   const a=[{...r,stockMode:'old'}],b=[{...r,stockMode:'checked'}]
+   mergeStock6(a,b,sameRow)
+   const first=a.map(x=>[x.stockMode,x.n])
+   mergeStock6(a,[...b,{...r,stockMode:'old'}],sameRow)
+   mergeStock6(a,[...b,{...r,stockMode:'old'}],sameRow)
+   mergeStock6(a,[{...r,lot40:'other',stockMode:'shelf'}],sameRow)
+   return [first,a.map(x=>[x.stockMode,x.n])]
+  })
+  assert.deepEqual(lots,[[['old',1]],[['old',1],['checked',1],['shelf',1]]])
   assert.deepEqual(errors,[])
   console.log('Collection-only muster and model regrouping passed')
  }finally{await browser.close()}

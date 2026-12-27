@@ -93,6 +93,7 @@ def attach_cards(catalog, cards, goods):
                 or not b["url"].startswith("https://") or codes.intersection(ids)
                 or len(ids) != len(set(ids)) or any(not c or c != c.strip() for c in ids)
                 or b.get("status", "") not in ("", "old", "preview")
+                or any(c not in b.get("codes", []) for c in b.get("oldCodes", []))
                 or ("mapping" in b and not b["mapping"].startswith("https://"))
                 or not b["n"].strip() or len(b["n"]) > 140):
             raise ValueError(f"盒装编号、名称或来源有误: {b['id']}")
@@ -107,6 +108,8 @@ def attach_cards(catalog, cards, goods):
             for s in build["slots"]:
                 if "mount" in s and any(s["mount"] not in cards.get(k, {}).get("mounts", {}) for k in s["units"]):
                     raise ValueError(f"坐骑不匹配: {b['id']} {s}")
+                if "armament" in s and any(s["armament"] not in cards.get(k, {}).get("armaments", {}) for k in s["units"]):
+                    raise ValueError(f"武器组不匹配: {b['id']} {s}")
                 if "weapon" in s and not any(v[0] == s["weapon"] for v in cards[s["units"][0]].get("loadouts", [])):
                     raise ValueError(f"预选武器不匹配: {b['id']} {s}")
                 piece = any(goods.get(k, {}).get("kind") in ("part", "box") for k in s["units"])
@@ -114,7 +117,8 @@ def attach_cards(catalog, cards, goods):
                 if (not s["units"] or type(n) is not int or not 1 <= n <= 9999
                         or any(k not in cards for k in s["units"])
                         or (piece and s["models"] != 0) or (not piece and "pieces" in s)
-                        or (any(k in goods for k in s["units"]) and len(s["units"]) != 1)):
+                        or (len(s["units"]) > 1 and any(k in goods for k in s["units"])
+                            and not all(goods.get(k, {}).get("kind") == "display" for k in s["units"]))):
                     raise ValueError(f"盒装内容与本版单位不匹配: {b['id']} {s}")
     catalog["cards"] = cards
 
@@ -162,6 +166,54 @@ def heresy_cards(folder, catalog):
     return cards
 
 
+def stock_rules(folder, key, data):
+    """Only mark restrictions known to the active rules. Packaging age is recorded per purchase."""
+    teams = None
+    if key == "kt":
+        path = folder / "kt-classified.json"
+        if path.is_file():
+            rules = json.loads(path.read_text(encoding="utf-8-sig"))
+            teams = set(rules["teams"])
+            if (not teams or not teams <= {f["id"] for f in data["fac"]}
+                    or not rules["source"].startswith("https://") or not rules["name"].strip()):
+                raise ValueError("KT 赛事名单与本版队伍或来源不匹配")
+            data["army"]["classified"] = rules
+    parts = {k for r in data["army"].get("ror", []) for k, *_ in r["u"]} if key == "aos" else set()
+    legacy = set(data["army"].get("renegadeBooks", {})) if key == "tow" else set()
+    for u in data["units"]:
+        label, hold = "", False
+        if key == "tow":
+            if u.get("leg"):
+                label = "社区版 · 需选对应军书"
+            elif u["f"] in legacy:
+                label = "传承军表 · 参赛前核对赛制"
+        elif key == "aos" and "O" in u.get("fl", ""):
+            label, hold = "上赛季战卷", True
+        elif key == "aos" and u.get("buy", {}).get("own"):
+            if u["k"] in parts:
+                label = "著名兵团配套 · 不单独建军"
+            else:
+                label, hold = "无独立建军选项", True
+        elif key in ("40k", "aos") and u.get("leg"):
+            if key == "aos" and u["f"] in ("BS", "BoC"):
+                label = "传奇军队专用"
+            else:
+                label, hold = "传奇卡 · 常规建军跳过", True
+        elif teams and u["f"] not in teams:
+            label = "三版可用 · 队伍已退出 Classified"
+        if label:
+            u["stockLabel"] = label
+        if hold:
+            u["stockOnly"] = True
+
+
+def stock_card(card, u):
+    if u.get("stockLabel"):
+        card["stockLabel"] = u["stockLabel"]
+    if u.get("stockOnly"):
+        card["stockOnly"] = True
+
+
 def game_boxes(folder, key, data):
     source = folder / f"boxes-{key}.json"
     if not source.exists():
@@ -176,6 +228,8 @@ def game_boxes(folder, key, data):
         cards = {}
         defaults = catalog.pop("defaults", {})
         prices = catalog.pop("prices", {})
+        supplied = {k for b in catalog["boxes"] for build in [b, *b.get("variants", [])]
+                    for s in build["slots"] if "armament" in s for k in s["units"]}
         for u in data["units"]:
             buy = u.get("buy")
             if not buy or buy.get("feature") or buy.get("mixed"):
@@ -196,6 +250,13 @@ def game_boxes(folder, key, data):
                     card["ranks"] = [end, models, flat, buy["p"] + each]
                 if gear:
                     card["gear"] = gear
+                if k in supplied:
+                    # Fixed weapon teams use one mutually exclusive, per-model equipment group.
+                    options = [x for g in u.get("kit", []) if g["q"] == "e" for x in g["i"]]
+                    base = [x for x in options if gear.get("e:" + x["k"])]
+                    if len(base) == 1 and all(x.get("m") and x.get("x") == "_" for x in options):
+                        card["armaments"] = {x["k"]: [x["n"], x.get("p", 0) - base[0].get("p", 0)]
+                                             for x in options}
                 mounts = [x for g in u.get("kit", []) if g["q"] == "m" for x in g["i"]]
                 if mounts:
                     base_cost = sum(x.get("p", 0) for x in mounts if gear.get("m:" + x["k"]))
@@ -208,13 +269,14 @@ def game_boxes(folder, key, data):
                 card["sizes"] = [[s[0], s[2], s[3][0]] for s in sizes]
                 if key == "kt" and len(buy["s"]) > 1:
                     card["loadouts"] = [[s[0], s[1]] for s in buy["s"]]
-            if u.get("leg"):
-                card["sub"] = "旧版"
+            stock_card(card, u)
             cards[k] = card
     goods = catalog.pop("goods", {})
     if goods:
         for k, item in goods.items():
-            if not k.startswith("@") or item.get("kind") not in ("display", "part") or item.get("f") != "NA":
+            if (not k.startswith("@") or item.get("f") != "NA"
+                    or item.get("kind") not in ("display", "part", "box")
+                    or (key == "hh" and item["kind"] == "box")):
                 raise ValueError(f"任务模型编号或分类有误: {k}")
             cards[k] = dict(item, f="其他收藏")
         if key != "hh":
@@ -242,7 +304,8 @@ def journals40(folder, data):
                     for x in g["i"] if len(x) > 2 and x[2]}
             cards[u["k"]] = dict(n=u["n"], en=u["en"], f=factions[u["f"]],
                                  sizes=[[s[0], s[2], s[3][0]] for s in buy["s"]])
-            sub = " · ".join((["旧版"] if u.get("leg") else []) + u.get("fk", []))
+            stock_card(cards[u["k"]], u)
+            sub = " · ".join(u.get("fk", []))
             if sub:
                 cards[u["k"]]["sub"] = sub
             if fees:
@@ -408,7 +471,7 @@ def game_missions(folder, key):
 
 def shell(title, body, stats, art, journals=None):
     """Page around the game pages: the portal, or the personal page when it has an element with id "me"."""
-    games = [{"k": key, "n": name, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
+    games = [{"k": key, "n": name, "edition": edition, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
              for key, name, edition, accent in GAMES if key in stats]
     data = json.dumps(games, ensure_ascii=False).replace("<", "\\u003c")
     css = read("style.css") + "\n" + read("codex.css") + "\n" + art
@@ -474,6 +537,7 @@ def main():
             source = args.data / f"{key}.json"
             if source.exists():
                 data = json.loads(source.read_text(encoding="utf-8"))
+                stock_rules(args.data, key, data)
                 if key == "40k":
                     journals.update(journals40(args.data, data))
                     if journals.get("boxes40", {}).get("boxes"):

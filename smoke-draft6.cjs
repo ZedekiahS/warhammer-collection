@@ -28,6 +28,13 @@ const {pathToFileURL}=require('node:url'),{resolve}=require('node:path')
    return [draftArmy6(a,[]),draftArmy6(a,other),draftArmy6({...a,limit:129})].every(z=>z.issue&&!z.next)
   })
   assert.equal(blocked,true)
+  assert.deepEqual(await p.evaluate(()=>{
+   const held=owned.map(r=>({...r,stockMode:'old'}))
+   const overall=ownSum(held)
+   const refused=!!draftArmy6(force(),held).issue
+   held.forEach(switchStock)
+   return [overall.models===ownSum(owned).models,overall.squads,overall.pts,refused,!!draftArmy6(force(),held).next]
+  }),[true,0,0,true,true])
   await p.evaluate(()=>{armies={active:0,lists:[{...blankArmy(1),fac:'Imperial Fists',limit:150}]};redraw6()})
   await p.click('[data-run="draft6"]')
   await p.reload()

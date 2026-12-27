@@ -940,7 +940,7 @@ function editor6(r,di,ri){
 function offer6(e,d,k=e.role){
  const up=k!==e.role&&seatFor(e,d,k)?.v
  const n=allRows().filter(r=>r.id===e.id||envoy6(e)&&envoy6(byID[r.id])).length
- return {k:e.id,n:e.t,sub:[up?'带'+up.name:'',e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+(up?up.v:0)+' 分',have:n,max:hasTag(e,'unique')||single6(e)||envoy6(e)?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).length>0,hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
+ return {k:e.id,n:e.t,sub:[up?'带'+up.name:'',e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+(up?up.v:0)+' 分',have:n,max:hasTag(e,'unique')||single6(e)||envoy6(e)?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).some(r=>!r.loose&&!heldStock(r)),hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
 }
 const entry6=(r,i,j)=>{const e=byID[r.id];return entryView({id:i+':'+j,on:opened===i+':'+j,n:e.t,sub:[nModels(r)+' 个模型',transportInfo6(r),describe6(r)||e.cnComp].filter(Boolean).join('　·　'),pts:price6(r)+' 分',img:e.pics.length||shots.has(e.id)?thumb(e):''})}
 function plan(){
@@ -1012,7 +1012,7 @@ const armyPage=()=>blank6(force())?startPage():bar('lists',force().name)+deskPag
 function startPage(){
  const a=force(),legionOf=(xs,ls)=>`<div class="armies">${xs.map((f,i)=>factions[f]?`<button class="army army-${ls===friends?'loyal':ls[i].pic}" style="--hue:${ls[i].color}" data-run="fac:${esc(f)}">${plate(ls[i])}</button>`:'').join('')}</div>`
  const rest=Object.keys(factions).filter(f=>f!=='Common'&&![...foes,...allies].includes(f)&&!policy.books.nonPrimary.includes(orgId(f)))
- return bar('lists','新建军表')+`<div class="inside catalog desk6 start6"><h1>新建军表</h1>${saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':''}<span id="undo6">${undo6()}</span><div class="settings6">${nameField(a)}${limitField(a)}${sideField(a)}</div>
+ return bar('lists','新建军表')+`<div class="inside catalog desk6 start6"><h1>新建军表</h1><p class="hint6">黑暗纪年 · 第三版　仅用收藏补齐时跳过「仅收藏」和散模。</p>${saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':''}<span id="undo6">${undo6()}</span><div class="settings6">${nameField(a)}${limitField(a)}${sideField(a)}</div>
  <div class="startfac6"><h2>选择主力派系</h2><input type="search" id="start6" placeholder="查找派系" aria-label="查找派系"></div><section>${header('叛乱军团')}${legionOf(foes,legions)}</section><section>${header('忠诚军团')}${legionOf(allies,friends)}</section>
  ${rest.length?`<section>${header('其他势力')}<div class="cats">${rest.map(f=>`<button data-run="fac:${esc(f)}">${icon('flag',22)}<b>${factions[f]}</b><small>${cards.filter(e=>e.fac===f).length}</small><span>${esc(f)}</span></button>`).join('')}</div></section>`:''}${current==='lists'?backupBox():''}</div>`
 }
@@ -1054,19 +1054,20 @@ const ownModels6=r=>r.s==='part'?0:r.loose?r.n:nModels(r)*r.n
 const ownSum=rows=>rows.reduce((s,r)=>{
  s.models+=ownModels6(r)
  if(r.s==='part')s.part=(s.part||0)+r.n
- if(!r.loose){s.pts+=price6(r)*r.n;s.squads+=r.n}
+ if(!shelf6.has(r.id)&&heldStock(r))s.held=(s.held||0)+ownModels6(r)
+ else if(!r.loose){s.pts+=price6(r)*r.n;s.squads+=r.n}
  return s
 },{pts:0,squads:0,models:0})
 const num6=n=>n.toLocaleString('zh-CN')
 function addOwn(id){
  const e=byID[id],fac=e.fac!=='Common'?e.fac:[ownFind.fac,force().fac].find(f=>commonFactions6.includes(f))||''
- const same=owned.find(r=>!r.loose&&!r.lot40&&r.id===id&&r.fac===fac&&!r.note&&!Object.keys(r.count).length)
+ const same=owned.find(r=>!r.loose&&!r.lot40&&!r.stockMode&&r.id===id&&r.fac===fac&&!r.note&&!Object.keys(r.count).length)
  if(same)same.n++
  else owned.push({id,fac,n:1,adj:0,count:{},note:'',prime:'',extra:''})
  keepOwn()
 }
 function ownBtn(e){
- const n=ownSum(ownOf(e.id)).squads
+ const n=ownOf(e.id).filter(r=>!r.loose).reduce((n,r)=>n+r.n,0)
  return btn6('own:'+e.id,n?'已拥有 '+n+' 队，再加':'加入收藏','units')
 }
 function ownHits(){
@@ -1075,9 +1076,11 @@ function ownHits(){
  const hit=cards.filter(e=>inArmy(e,ownFind.fac)&&words.every(w=>norm([e.t,e.en,e.oldname,factions[e.fac],e.g].join(' ')).includes(w)))
  return `<p class="hint6">${hit.length} 个单位${hit.length>30?'，显示前 30 个，可输入名称缩小范围':''}</p>`+hit.slice(0,30).map(e=>`<div class="ownhit6"><a href="#e/${e.id}">${esc(e.t)}<small>${esc(e.en)}　·　${factions[e.fac]}　·　${e.g}</small></a>${point(e)}${ownBtn(e)}</div>`).join('')
 }
-const ownParts6=s=>s.part?'　·　'+num6(s.part)+' 件配件':''
+const ownParts6=s=>(s.held?'　·　仅收藏 '+num6(s.held)+' 个':'')+(s.part?'　·　'+num6(s.part)+' 件配件':'')
 const ownMeter=()=>{const s=ownSum(owned);return `<div class="meter6"><div><strong>${num6(s.pts)}</strong> 分</div><span>${num6(s.squads)} 队　·　${num6(s.models)} 个模型${ownParts6(s)}　·　${new Set(owned.filter(r=>!shelf6.has(r.id)).map(r=>r.id)).size} 种单位</span></div>`}
-const ownInfo=r=>shelf6.has(r.id)?(r.s==='part'?'配件':'展示模型')+' × '+r.n:r.loose?r.n+' 个散模 · 不计分，不参与自动建军':nModels(r)*r.n+' 个模型　·　'+(describe6(r)||byID[r.id].cnComp)
+const ownDesc6=r=>shelf6.has(r.id)?(r.s==='part'?'配件':'展示模型')+' × '+r.n:r.loose?r.n+' 个散模 · 不计分，不参与自动建军':nModels(r)*r.n+' 个模型　·　'+(describe6(r)||byID[r.id].cnComp)
+const ownInfo=r=>[shelf6.has(r.id)?(r.stockMode==='old'?'旧盒':''):useNote(r),ownDesc6(r)].filter(Boolean).join(' · ')
+const ownCost6=r=>heldStock(r)?'仅收藏':num6(price6(r)*r.n)+' 分'
 const ownGroupText=fac=>{const s=ownSum(owned.filter(r=>r.fac===fac));return num6(s.pts)+' 分　·　'+s.squads+' 队　·　'+s.models+' 个模型'+ownParts6(s)}
 // The personal page (me.js) has no unit data, so every save leaves it a summary: names, points and counts.
 // When it cannot be made or stored it is removed, so that the page never shows an outdated one.
@@ -1095,10 +1098,10 @@ function briefOf(){
  const text=rows=>{const s=ownSum(rows);return num6(s.pts)+' 分　·　'+num6(s.squads)+' 队　·　'+num6(s.models)+' 个模型'+ownParts6(s)}
  return {list:'军表',
   lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],text:rows.length?listSnapshot6(a):'',none:!a.fac&&!rows.length}}),
-  own:{items:owned.map(r=>{const e=ownUnit6(r);return {card:stockCard6(e),name:e.t,fac:ownFactions6[e.fac]||'军团通用',models:ownModels6(r),pts:r.loose?0:price6(r)*r.n,detail:[ownFactions6[r.fac],ownInfo(r)].filter(Boolean).join(' · ')}}),t:text(owned),n:ownSum(owned).models,f:[...Object.keys(ownFactions6),''].map(f=>[ownFactions6[f]||'军团通用',owned.filter(r=>r.fac===f)]).filter(x=>x[1].length).map(([n,rows])=>[n,text(rows)])}}
+  own:{items:owned.map(r=>{const e=ownUnit6(r);return {card:stockCard6(e),name:e.t,fac:ownFactions6[e.fac]||'军团通用',models:ownModels6(r),pts:r.loose||heldStock(r)?0:price6(r)*r.n,detail:[ownFactions6[r.fac],ownInfo(r)].filter(Boolean).join(' · ')}}),t:text(owned),n:ownSum(owned).models,f:[...Object.keys(ownFactions6),''].map(f=>[ownFactions6[f]||'军团通用',owned.filter(r=>r.fac===f)]).filter(x=>x[1].length).map(([n,rows])=>[n,text(rows)])}}
 }
 function looseBatch6(r){
- const rows=ownOf(r.id).filter(x=>x.loose&&x.fac===r.fac)
+ const rows=ownOf(r.id).filter(x=>x.loose&&!heldStock(x)&&x.fac===r.fac)
  return {rows,total:rows.reduce((n,x)=>n+x.n,0),need:byID[r.id].roster.base.reduce((a,b)=>a+b,0)}
 }
 function ownRow(r,i){
@@ -1108,27 +1111,27 @@ function ownRow(r,i){
  if(r.loose){
   const {total,need}=looseBatch6(r)
   return `<section class="line6" id="own-${i}"><div class="linehead6"><a href="#e/${r.id}">${thumb(e)}</a><div><small>散模</small><h3><a href="#e/${r.id}">${esc(e.t)}</a></h3><small>${esc(ownInfo(r))}</small></div>
-  ${total>=need?btn6('ownpack:'+i,'凑成 '+need+' 人队','plus'):''}${btn6('owndrop:'+i,'移出收藏','close')}</div></section>`
+  ${stockControl(r,i,btn6)}${!heldStock(r)&&total>=need?btn6('ownpack:'+i,'凑成 '+need+' 人队','plus'):''}${btn6('owndrop:'+i,'移出收藏','close')}</div></section>`
  }
- return `<section class="line6" id="own-${i}"><div class="linehead6"><a href="#e/${r.id}">${thumb(e)}</a><div><small>${e.g}</small><h3><a href="#e/${r.id}">${esc(e.t)}</a></h3><small data-owninfo>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一队" ${r.n<2?'disabled':''}>−</button><b>${r.n} 队</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一队">＋</button></div></div><b data-ownprice>${num6(price6(r)*r.n)} 分</b>${btn6('ownedit:'+i,openNow?'收起':'编辑')}</div>${openNow?ownEditor(r,i):''}</section>`
+ return `<section class="line6" id="own-${i}"><div class="linehead6"><a href="#e/${r.id}">${thumb(e)}</a><div><small>${e.g}</small><h3><a href="#e/${r.id}">${esc(e.t)}</a></h3><small data-owninfo>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一队" ${r.n<2?'disabled':''}>−</button><b>${r.n} 队</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一队">＋</button></div></div><b data-ownprice>${ownCost6(r)}</b>${btn6('ownedit:'+i,openNow?'收起':'编辑')}</div>${openNow?ownEditor(r,i):''}</section>`
 }
 function ownEditor(r,i){
  const e=byID[r.id]
  return `<div class="edit6" data-own="${i}"><div class="hint6">以下为每队的配置。基础 ${e.pt} 分　·　${esc(e.cnComp)}</div>
  <div class="tools6">${e.fac==='Common'?field('所属军团',`<select data-ownset="fac">${opt6('','未指定',r.fac)+commonFactions6.map(f=>opt6(f,factions[f],r.fac)).join('')}</select>`):''}${field('备注',`<input data-ownset="note" placeholder="涂装进度、存放位置等" value="${esc(r.note)}" maxlength="420">`)}</div>
  ${optionSource6(e)}${modelEditor6(r)}${groupsFor(r).map((g,k)=>option6(g,k,r)).join('')}
- <div class="tools6">${btn6('deploy:'+i,'加入当前军表','plus','solid6')}${r.n>1?btn6('ownsplit:'+i,'分出一队另行配置','list'):''}${photoInput(e)}${ownError?'':journalLink('purchases','登记购买',stockCard6(e))}${btn6('owndrop:'+i,'移出收藏','close')}</div></div>`
+ <div class="tools6">${stockControl(r,i,btn6)}${heldStock(r)?'':btn6('deploy:'+i,'加入当前军表','plus','solid6')}${r.n>1?btn6('ownsplit:'+i,'分出一队另行配置','list'):''}${photoInput(e)}${ownError?'':journalLink('purchases','登记购买',stockCard6(e))}${btn6('owndrop:'+i,'移出收藏','close')}</div></div>`
 }
 function ownList(){
  const facs=[...Object.keys(ownFactions6),''].filter(f=>owned.some(r=>r.fac===f))
  return (ownRemoved?btn6('ownundo','撤销移出 · '+ownUnit6(ownRemoved.r).t,'back'):'')+(facs.map(f=>header(f?ownFactions6[f]:'军团通用（未指定军团）',`<span class="hint6" data-owngroup="${f}">${ownGroupText(f)}</span>`)+owned.map((r,i)=>r.fac===f?ownRow(r,i):'').join('')).join('')||`<div class="empty">${icon('units',32)}还没有登记模型。在上方查找单位，或在单位卡上点「加入收藏」。</div>`)
 }
 function ownedPage(){
- return bar('owned')+`<div class="inside catalog desk6"><div class="head6"><div><div class="kicker">登记你手里有的模型，算出数量和分数</div><h1>我的收藏</h1></div><div id="ownsum">${ownMeter()}</div></div>
+ return bar('owned')+`<div class="inside catalog desk6"><div class="head6"><div><div class="kicker">黑暗纪年第三版 · 实物全计，仅收藏的模型不计建军分数或可用库存</div><h1>我的收藏</h1></div><div id="ownsum">${ownMeter()}</div></div>
  ${ownError?'<p class="warn6">本地保存不可用，本次修改在关闭页面后会丢失。</p>':''}
  <div class="tools6"><input id="ownq" type="search" placeholder="查找要添加的单位，中英文均可" aria-label="查找要添加的单位" value="${esc(ownFind.q)}">${field('派系',`<select id="ownfac">${facOpts(ownFind.fac,'选择派系')}</select>`)}${document.body.hasAttribute('data-boxes')&&!ownError?journalLink('purchases','购入盒装','new-box'):''}${journalLink('purchases','购买记录')}</div>
  <div id="ownhit">${ownHits()}</div><div id="ownlist">${ownList()}</div>
- <p class="hint6">分数按单位基础分与所选换装累计，不含优选增益等军表内的调整。收藏保存在此浏览器本机。</p>${backupBox()}</div>`
+ <p class="hint6">在「编辑」里切换建军用途。旧盒请先核对现版单位、武器与底座。仅收藏的模型不参加补齐、散模编队或缺口计算。分数不含优选增益等军表调整。收藏保存在此浏览器本机。</p>${backupBox()}</div>`
 }
 function redrawOwn(){
  keepOwn();drawNav()
@@ -1143,7 +1146,8 @@ function ownAction(act,i,b){
   else{b.outerHTML=ownBtn(byID[i]);drawNav()}
   return
  }
- if(act==='ownpack'&&r.loose){
+ if(act==='ownmode')switchStock(r)
+ if(act==='ownpack'&&r.loose&&!heldStock(r)){
   const {rows,total,need}=looseBatch6(r)
   if(total<need)return
   let left=need
@@ -1169,7 +1173,7 @@ function ownEdit(el,box,isChange){
  keepOwn()
  const line=box.closest('.line6')
  line.querySelector('[data-owninfo]').textContent=ownInfo(r)
- line.querySelector('[data-ownprice]').textContent=num6(price6(r)*r.n)+' 分'
+ line.querySelector('[data-ownprice]').textContent=ownCost6(r)
  document.querySelectorAll('[data-owngroup]').forEach(n=>n.textContent=ownGroupText(n.dataset.owngroup))
  $('ownsum').innerHTML=ownMeter()
 }
@@ -1177,7 +1181,7 @@ function ownEdit(el,box,isChange){
 function lack(){
  const rows=allRows()
  if(!owned.length||!rows.length)return ''
- const miss=[...new Set(rows.map(r=>r.id))].map(id=>({e:byID[id],need:rows.filter(r=>r.id===id).reduce((s,r)=>s+nModels(r),0),have:ownSum(ownOf(id)).models})).filter(x=>x.need>x.have)
+ const miss=[...new Set(rows.map(r=>r.id))].map(id=>({e:byID[id],need:rows.filter(r=>r.id===id).reduce((s,r)=>s+nModels(r),0),have:ownSum(ownOf(id).filter(r=>!r.loose&&!heldStock(r))).models})).filter(x=>x.need>x.have)
  return `<details class="check6" id="lack6"><summary>${miss.length?'收藏缺口 · '+miss.length+' 种单位':'收藏中的模型数量足够'}</summary>${miss.map(x=>`<p>${esc(x.e.t)} · 军表需要 ${x.need} 个模型，已有 ${x.have} 个，还差 ${x.need-x.have} 个</p>`).join('')}<p>只比较模型数量，不核对武器装备。</p></details>`
 }
 function go6(where){
@@ -1270,13 +1274,13 @@ function parseBackup(data){
   if(typeof r.id==='string'&&r.id.startsWith('@')){
    const good=shelf6.get(r.id),n=data.units[r.id]
    if(!good||good.en!==n?.[0]||good.s!==r.s){lost.add(n?.[2]||r.id);return null}
-   return {id:r.id,fac:'@',s:r.s,loose:true,n:int(r.n,1,9999),count:{},adj:0,prime:'',extra:'',note:'',
+   return {...stockFlags(r),id:r.id,fac:'@',s:r.s,loose:true,n:int(r.n,1,9999),count:{},adj:0,prime:'',extra:'',note:'',
     ...typeof r.lot40==='string'&&r.lot40.length<=100&&{lot40:r.lot40}}
   }
   const out=row(r)
   if(!out)return null
   const fac=byID[out.id].fac
-  return {...out,fac:fac!=='Common'?fac:commonFactions6.includes(r.fac)?facOf(r.fac):'',n:int(r.n,1,9999),
+  return {...out,...stockFlags(r),fac:fac!=='Common'?fac:commonFactions6.includes(r.fac)?facOf(r.fac):'',n:int(r.n,1,9999),
     ...typeof r.lot40==='string'&&r.lot40.length<=100&&{lot40:r.lot40},...r.loose===true&&{loose:true}}
  }).filter(Boolean)
  const lists=data.armies.lists.map(a=>{
@@ -1322,11 +1326,7 @@ function applyBackup(merge){
  const {owned:rows,armies:next}=incoming
  beforeImport=structuredClone({owned,armies})
  if(merge){
-  for(const r of rows){
-   const same=owned.find(o=>o.lot40===r.lot40&&o.loose===r.loose&&rowKey(o)===rowKey(r))
-   if(same)same.n=Math.max(same.n,r.n)
-   else owned.push(r)
-  }
+  mergeStock6(owned,rows,rowKey)
   const have=new Set(armies.lists.map(armyKey)),add=next.lists.filter(a=>hasRows(a)&&!have.has(armyKey(a)))
   if(add.length&&armies.lists.length===1&&armyKey(armies.lists[0])===armyKey(blankArmy(1)))armies={active:0,lists:[]}
   for(const a of add){
@@ -1370,6 +1370,7 @@ document.addEventListener('click',ev=>{
  recentRemove=null
  if(act==='add'||act==='deploy'){
   const src=act==='deploy'?owned[i]:null,e=byID[src?src.id:i],fac=src?.fac||e.fac
+  if(src&&heldStock(src))return showNotice('这批模型仅作收藏，不参与建军。')
   const preview=!src&&previewOffer?.id===i&&(b.closest('.peek6')||entry?.id===i)?previewOffer:null
   const to=preview?a.dets.indexOf(preview.det):b.closest('[data-to]')?.dataset.to,part=preview?.part||b.closest('[data-part]')?.dataset.part.split('|')[1]
   if(to!=null&&a.dets[to])a.at=+to

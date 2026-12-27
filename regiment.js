@@ -660,7 +660,7 @@ function regroupHost(a,u,rows){
 function hostStock(a,inventory,regroup=false){
  const stock=new Map(),byCard=new Map(),key=r=>sameRow({...r,note:''})
  for(const r of inventory){
-  if(r.loose)continue
+  if(r.loose||keepOnShelf(r))continue
   const u=units.get(r.u)
   if(regroup&&u.buy.s.length>1&&!u.kit?.pledge){
    if(!byCard.has(r.u))byCard.set(r.u,[])
@@ -852,7 +852,7 @@ function hostRun(action,v,a){
 }
 // Regiments one by one, each with what its leader may take, then the way to a new one, auxiliaries and terrain.
 function hostBoard(a){
- const leads=leadRows(a),all=G.units.filter(u=>u.buy&&hostJoins(a,u)),sum=rs=>rs.length?num(total(a,rs))+' 分':'',by=us=>{const m=new Map();for(const u of us)m.set(u.r,[...(m.get(u.r)||[]),u]);return [...m].sort((x,y)=>x[1][0].o-y[1][0].o)}
+ const leads=leadRows(a),all=G.units.filter(u=>u.buy&&showUnit(a,u)&&hostJoins(a,u)),sum=rs=>rs.length?num(total(a,rs))+' 分':'',by=us=>{const m=new Map();for(const u of us)m.set(u.r,[...(m.get(u.r)||[]),u]);return [...m].sort((x,y)=>x[1][0].o-y[1][0].o)}
  // Most copies: unique units, and units that need others in the army
  const most=u=>Math.min(has(u,'U')?1:Infinity,u.by?.per!=null?a.rows.filter(r=>within(u.by.per,r.u)).length:Infinity,...(hostOf(a).most||[]).filter(m=>within(m[0],u.k)).map(m=>m[1]))
  const offer6=(us,room)=>us.map(u=>offered(a,u,{pts:unitCost(a,{u:u.k,s:u.buy.s[0][0]})+' 分',max:Math.min(most(u),room??Infinity)}))
