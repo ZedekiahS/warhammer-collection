@@ -130,7 +130,10 @@ function stock40(rows){
   if(!groups.has(u.f))groups.set(u.f,{n:0,squads:0,pts:0})
   if(u.kind){
    const key=u.kind==='display'?'n':u.kind
-   for(const v of [sum,groups.get(u.f)])v[key]=(v[key]||0)+r.n
+   for(const v of [sum,groups.get(u.f)]){
+    v[key]=(v[key]||0)+r.n
+    if(key==='n')v.held=(v.held||0)+r.n
+   }
    items.push({card:r.u,name:u.n,fac:u.f,models:key==='n'?r.n:0,detail:kind40[u.kind]+' × '+r.n})
    continue
   }
@@ -188,7 +191,7 @@ function kitStock(rows,game,prior=new Map()){
    const models=r.loose?r.n:r.n*count,pts=r.loose?0:r.n*((rank?c.ranks[2]+c.ranks[3]*r.s:size?.[2]||0)+(ride?.[1]||0)+count*(kit?.[1]||0))
    item={card:key,name:c.n,fac:c.f,models,pts,detail:[models+' 个模型',r.loose?'散模':weapon?.[1]||ride?.[0],kit?.[0],r.note].filter(Boolean).join(' · ')}
   }
-  const held=!c.kind&&blockedLot40(r,c)
+  const held=c.kind==='display'||!c.kind&&blockedLot40(r,c)
   if(held)item={...item,pts:0}
   if(!c.kind&&!(old?.card===key&&Number.isInteger(old.models))&&lotNote40(r,c))item.detail=lotNote40(r,c)+' · '+item.detail
   if(!groups.has(item.fac))groups.set(item.fac,init())

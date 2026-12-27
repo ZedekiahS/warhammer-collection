@@ -532,10 +532,14 @@ const ownSum=rows=>rows.reduce((s,r)=>{
  else{s.models+=models(r)*r.n;s.squads+=r.n;s.pts+=(sizeOf(r)[3][0]+gearCost(r))*r.n}
  return s
 },{pts:0,squads:0,models:0})
-const stockExtras=s=>[s.held&&'仅收藏 '+num(s.held)+' 个',s.part&&num(s.part)+' 件配件',s.box&&num(s.box)+' 盒待清点'].filter(Boolean)
+function stockExtras(s,rows){
+ // The displayed subtotal includes both withheld units and standalone display models.
+ const held=rows.reduce((n,r)=>r.loose&&r.s==='display'?n+r.n:n,s.held||0)
+ return [held&&'仅收藏 '+num(held)+' 个',s.part&&num(s.part)+' 件配件',s.box&&num(s.box)+' 盒待清点'].filter(Boolean)
+}
 const ownText=rows=>{
  const s=ownSum(rows)
- return !scored?[num(s.models)+' 个模型',...stockExtras(s)].join('　·　'):[num(s.pts)+' 分',num(s.squads)+' 支',num(s.models)+' 个模型',...stockExtras(s)].join('　·　')
+ return [...(scored?[num(s.pts)+' 分',num(s.squads)+' 支']:[]),num(s.models)+' 个模型',...stockExtras(s,rows)].join('　·　')
 }
 const goodLabel40={part:'配件',box:'待清点',display:'展示模型'}
 const ownDescription=r=>supply40(r.u)?goodLabel40[r.s]+' × '+r.n:r.loose?[r.n+' 个散模 · 不计分，不参与自动建军',r.note].filter(Boolean).join(' · '):[...(scored?[models(r)*r.n+' 个模型',r.n>1?sizeOf(r)[1]+' × '+r.n:'']:[loadout(r)]),describe(r),r.note].filter(Boolean).join('　·　')
@@ -702,7 +706,7 @@ async function readBackup(f){
  if($('backup6'))$('backup6').outerHTML=backupBox()
 }
 function backupBox(){
- const about=(rows,lists)=>{const s=ownSum(rows);return `收藏 ${scored?num(s.squads)+' 支、':''}${[num(s.models)+' 个模型',...stockExtras(s)].join('、')}，${W.list} ${lists.length} 份`}
+ const about=(rows,lists)=>{const s=ownSum(rows);return `收藏 ${scored?num(s.squads)+' 支、':''}${[num(s.models)+' 个模型',...stockExtras(s,rows)].join('、')}，${W.list} ${lists.length} 份`}
  const b=incoming,blank=!owned.length&&!armies.lists.some(a=>a.rows.length)&&!unsaved,warn=(xs,s)=>xs.length?`<p class="warn6">${s}${esc(xs.join('、'))}</p>`:''
  return `<section id="backup6">${head('备份')}`+(b?`<p>${esc(b.file)}　·　${esc(b.at)}</p><p>备份内容：${about(b.owned,b.armies.lists)}<br>现有内容：${about(owned,armies.lists)}</p>
  ${warn(b.lost,'当前资料里没有这些单位，将跳过：')}${warn(b.changed,'这些单位的配置选项与备份时不同，导入后请核对：')}

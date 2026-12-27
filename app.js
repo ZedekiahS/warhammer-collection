@@ -1054,7 +1054,7 @@ const ownModels6=r=>r.s==='part'?0:r.loose?r.n:nModels(r)*r.n
 const ownSum=rows=>rows.reduce((s,r)=>{
  s.models+=ownModels6(r)
  if(r.s==='part')s.part=(s.part||0)+r.n
- if(!shelf6.has(r.id)&&heldStock(r))s.held=(s.held||0)+ownModels6(r)
+ if(r.s==='display'||!shelf6.has(r.id)&&heldStock(r))s.held=(s.held||0)+ownModels6(r)
  else if(!r.loose){s.pts+=price6(r)*r.n;s.squads+=r.n}
  return s
 },{pts:0,squads:0,models:0})

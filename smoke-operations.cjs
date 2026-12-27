@@ -22,6 +22,7 @@ catalogs.tow.boxes.push(item('码头守卫',{id:'dock',url,codes:['808081','8080
 for(const [k,n,kind] of [['c','少尉','display'],['d','大副','display'],['e','旧行李箱','box']])
  catalogs.aos.cards[k]=item(n,{kind,f:'其他收藏'})
 catalogs.aos.boxes.push(
+ item('巡逻员与雕像',{id:'pier-set',url,status:'old',slots:[slot(3),slot(2,{units:['c']})]}),
  item('船员盲盒',{id:'crew',url,status:'old',slots:[1,2].map(()=>slot(1,{units:['c','d']}))}),
  item('旧行李箱',{id:'chest',url,status:'old',slots:[slot(0,{units:['e'],pieces:1})],hintCards:['a'],note:'核对巡逻员',
   variants:[item('已开盒',{slots:[slot(4,{units:['d']})]})]}))
@@ -110,6 +111,12 @@ const decks={
   assert.equal((await stock('tow')).filter(r=>r.stockMode==='checked').length,2)
   await buy('delete');await page.check('.kit40-return input');await buy('remove')
   assert.deepEqual((await stock('tow')).filter(r=>r.u==='b'),sentries)
+  // Display figures stay on the shelf even after the unit in a mixed old box is approved.
+  await pick('aos','巡逻员与雕像')
+  assert.match(await page.innerText('.kit40-total'),/5 个模型 · 仅收藏 5 个/)
+  await page.uncheck('[data-kit-hold]')
+  assert.match(await page.innerText('.kit40-total'),/5 个模型 · 仅收藏 2 个/)
+  await buy('cancel')
   await pick('aos','盲盒')
   await page.selectOption('[data-kit-choice="0"]','d')
   await page.selectOption('[data-kit-choice="1"]','d')
