@@ -188,7 +188,7 @@ function landing(){
 }
 function row(e,mixed=false){
  const sub=mixed?listName(e):e.kind==='单位'&&e.fac!=='Common'?factions[e.fac]:''
- return `<div class="entryrow"><a href="#e/${e.id}"><div>${esc(e.t)}<small>${esc(e.en)}${sub?'　·　'+esc(sub):''}</small></div>${point(e)}</a>${bookmark(e)}</div>`
+ return `<div class="entryrow"><a href="#e/${e.id}">${e.kind==='单位'?modelsView.thumb(e):''}<div>${esc(e.t)}<small>${esc(e.en)}${sub?'　·　'+esc(sub):''}</small></div>${point(e)}</a>${bookmark(e)}</div>`
 }
 const asrows=(res,mix=false)=>`<div class="rows">${res.map(e=>row(e,mix)).join('')}</div>`
 function groups(c){
@@ -313,7 +313,7 @@ function unitSection(e){
  const factionRules=tcards.filter(r=>r.fac===e.fac&&r.type==='军团特规')
  const side=e.effects.map(([en,cn,s])=>ruleLine(cn,en,s)).join('')+detailRules(e.related)
  const opt=e.opts.map(o=>`<li>${o.map(([txt,cost],j)=>`<div class="${j?'optline':''}">${esc(txt)}${cost?'<b>'+esc(cost)+'</b>':''}</div>`).join('')}</li>`).join('')
- return `<div class="unithead ${pics?'paired':''}"><div><p class="kicker">${esc(factions[e.fac])}　/　${esc(e.g)}　${esc(e.role)}</p><div class="utitle"><h1>${esc(e.t)}</h1>${point(e)}</div><div class="enname">${esc(e.en)}</div><p class="kind" title="${esc(e.types.join(' · '))}">${summary}</p><div class="tags">${e.cnTraits.filter(s=>s!=='无').map((s,i)=>`<span title="${esc(e.traits[i])}">${esc(s)}</span>`).join('')}</div></div>${pics?'<div class="models">'+pics+'</div>':''}</div>
+ return `<div class="unithead heresy-head ${pics?'paired':''}"><div><p class="kicker">${esc(factions[e.fac])}　/　${esc(e.g)}　${esc(e.role)}</p><div class="utitle"><h1>${esc(e.t)}</h1>${point(e)}</div><div class="enname">${esc(e.en)}</div><p class="kind" title="${esc(e.types.join(' · '))}">${summary}</p><div class="tags">${e.cnTraits.filter(s=>s!=='无').map((s,i)=>`<span title="${esc(e.traits[i])}">${esc(s)}</span>`).join('')}</div></div>${modelsView.hero(e)}${pics?'<div class="models">'+pics+'</div>':''}</div>
  ${stats(e)}<div class="jump">${jumps.map(([s,j])=>`<button data-part="${j}">${s}</button>`).join('')}</div>
  <article>${blockTitle('组成与装备','gear')}<p title="${esc(e.composition)}">${esc(e.cnComp)}</p>${e.extra.map(s=>'<p class="moremodels">'+esc(s)+'</p>').join('')}${e.notes.map(s=>'<p class="fieldnote">'+esc(s)+'</p>').join('')}${gear}
  ${blockTitle('特殊规则','rule')}${rules}
@@ -349,7 +349,7 @@ function readEntry(e){
   body+=moreRule(e)
   if(also.length)body+=header(({'武器':'已匹配的初始装备单位','装备表':'使用此表的单位','特规':'拥有此规则的单位','军团规则':'同军团规则'})[e.kind],'<span class="subcount">'+also.length+'</span>')+asrows(also,true)
  }
- return bar(e.c,e.t)+`<div class="inside paper"><div class="readtools"><a href="#${e.c}">${icon('back',15)}${cats[e.c]}</a>${link(e.url,'原文')}${bookmark(e,true)}</div>${unit?'<div class="bar6">'+thumb(e)+btn6('add:'+e.id,'加入军表','plus','solid6')+ownBtn(e)+link6('army','我的军表','flag')+link6('org/'+group6(e),'派系编制','list')+photoInput(e)+'</div>':''}${body}<footer><a href="#about">第三版 · 数据来源与说明</a><button data-do="top">回到顶部 ↑</button></footer></div>`
+ return bar(e.c,e.t)+`<div class="inside paper"><div class="readtools"><a href="#${e.c}">${icon('back',15)}${cats[e.c]}</a>${link(e.url,'原文')}${bookmark(e,true)}</div>${unit?'<div class="bar6">'+btn6('add:'+e.id,'加入军表','plus','solid6')+ownBtn(e)+link6('army','我的军表','flag')+link6('org/'+group6(e),'派系编制','list')+photoInput(e)+'</div>':''}${body}<footer><a href="#about">第三版 · 数据来源与说明</a><button data-do="top">回到顶部 ↑</button></footer></div>`
 }
 function about(){
  if(isDemo)return bar('about')+`<div class="inside paper"><h1>军团档案馆</h1>
@@ -435,44 +435,11 @@ function moreRule(e){
  if(e.kind==='装备表')return detailRules(e.items.map(it=>ruleKey(it.en)).filter(k=>ruleMap.has(k)))
  return ''
 }
-let pictureStore=null
-const shots=new Map()
-function thumb(e){
- const p=shots.get(e.id)||(e.pics.length?source(e.pics[0]):'')
- return `<span class="thumb6" data-shot="${e.id}">${p?`<img loading="lazy" src="${p}" alt="${esc(e.t)}">`:icon(roleico[Object.keys(roles).indexOf(e.role)],34)}</span>`
-}
-function refreshShot(id){document.querySelectorAll('[data-shot="'+id+'"]').forEach(el=>el.outerHTML=thumb(byID[id]))}
-try{
- const open=indexedDB.open(storagePrefix+'liber-cn-models',1)
- open.onupgradeneeded=()=>open.result.createObjectStore('photos')
- open.onerror=()=>showNotice('本机照片库不可用')
- open.onsuccess=()=>{
-  pictureStore=open.result
-  const cur=pictureStore.transaction('photos').objectStore('photos').openCursor()
-  cur.onsuccess=()=>{const c=cur.result;if(c){shots.set(c.key,URL.createObjectURL(c.value));refreshShot(c.key);c.continue()}}
- }
-}catch{showNotice('本机照片库不可用')}
-function photoInput(e){
- return `<label class="act6 photo6">${icon('zoom',15)}选用照片<input hidden type="file" accept="image/jpeg,image/webp,image/png" data-photo6="${e.id}"></label>`
-}
-async function addPicture(f,id){
- if(!f)return
- if(!pictureStore)return showNotice('本机照片库不可用，请检查浏览器权限')
- try{
-  const im=await createImageBitmap(f),canvas=document.createElement('canvas'),s=Math.min(1,800/Math.max(im.width,im.height))
-  canvas.width=Math.max(1,Math.round(im.width*s));canvas.height=Math.max(1,Math.round(im.height*s))
-  canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);im.close()
-  const data=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88))
-  if(!data)throw Error()
-  const tx=pictureStore.transaction('photos','readwrite')
-  tx.objectStore('photos').put(data,id)
-  tx.oncomplete=()=>{
-   if(shots.has(id))URL.revokeObjectURL(shots.get(id))
-   shots.set(id,URL.createObjectURL(data));refreshShot(id);showNotice('模型照片已保存在本机')
-  }
-  tx.onabort=()=>showNotice('照片保存失败，请检查可用空间')
- }catch{showNotice('无法载入，请使用 JPG、PNG 或 WebP 照片')}
-}
+modelsView.start(storagePrefix+'liber-cn-models',e=>e.id,showNotice,e=>e.pics.length?
+ `<img loading="lazy" src="${source(e.pics[0])}" alt="${esc(e.t)}">`:icon(roleico[Object.keys(roles).indexOf(e.role)],34))
+const thumb=e=>modelsView.thumb(e,'hh')
+const rosterThumb=e=>e.pics.length?thumb(e):modelsView.thumb(e)
+const photoInput=e=>modelsView.input(e)
 const sum6=rows=>rows.reduce((a,r)=>a+price6(r),0)
 const sign6=n=>n===0?'免费':(n>0?'+':'')+n+' 分'
 function meter(){
@@ -940,9 +907,9 @@ function editor6(r,di,ri){
 function offer6(e,d,k=e.role){
  const up=k!==e.role&&seatFor(e,d,k)?.v
  const n=allRows().filter(r=>r.id===e.id||envoy6(e)&&envoy6(byID[r.id])).length
- return {k:e.id,n:e.t,sub:[up?'带'+up.name:'',e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+(up?up.v:0)+' 分',have:n,max:hasTag(e,'unique')||single6(e)||envoy6(e)?1:null,view:'e/'+e.id,img:e.pics.length||shots.has(e.id)?thumb(e):'',star:prefs.stars.includes(e.id),own:ownOf(e.id).some(r=>!r.loose&&!heldStock(r)),hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
+ return {k:e.id,n:e.t,sub:[up?'带'+up.name:'',e.en,e.fac===factionOf(d)||e.fac==='Common'?'':factions[e.fac]].filter(Boolean).join('　·　'),pts:e.pt+(up?up.v:0)+' 分',have:n,max:hasTag(e,'unique')||single6(e)||envoy6(e)?1:null,view:'e/'+e.id,img:rosterThumb(e),star:prefs.stars.includes(e.id),own:ownOf(e.id).some(r=>!r.loose&&!heldStock(r)),hay:()=>norm([e.t,e.en,e.oldname,factions[e.fac]].join(' '))}
 }
-const entry6=(r,i,j)=>{const e=byID[r.id];return entryView({id:i+':'+j,on:opened===i+':'+j,n:e.t,sub:[nModels(r)+' 个模型',transportInfo6(r),describe6(r)||e.cnComp].filter(Boolean).join('　·　'),pts:price6(r)+' 分',img:e.pics.length||shots.has(e.id)?thumb(e):''})}
+const entry6=(r,i,j)=>{const e=byID[r.id];return entryView({id:i+':'+j,on:opened===i+':'+j,n:e.t,sub:[nModels(r)+' 个模型',transportInfo6(r),describe6(r)||e.cnComp].filter(Boolean).join('　·　'),pts:price6(r)+' 分',img:rosterThumb(e)})}
 function plan(){
  const a=force(),off=a.side&&(a.side==='忠诚派'?'叛乱派':'忠诚派'),[i,j]=opened.split(':').map(Number),r=a.dets[i]?.rows[j];spots.clear()
  const issues=warnings()
@@ -1414,7 +1381,6 @@ function setCount(el,r,edit,isChange){
 function handle6(ev){
  const el=ev.target,ds=el.dataset,k=el.id,v=el.value,a=force(),isChange=ev.type==='change'
  if(k==='backupFile'){if(isChange)readBackup(el.files[0]);return}
- if(el.type==='file'&&ds.photo6){if(isChange)addPicture(el.files[0],+ds.photo6);return}
  if(el.tagName==='SELECT'&&!isChange||isChange&&(k==='ownq'||k==='start6'||ds.find==='q'))return
  if(ds.find)return deskFind(el)
  if(k==='start6'){const q=norm(v);document.querySelectorAll('.start6 [data-run^="fac:"]').forEach(x=>{x.hidden=!norm(x.textContent+x.dataset.run).includes(q)});document.querySelectorAll('.start6 section:has([data-run^="fac:"])').forEach(x=>{x.hidden=!x.querySelector('[data-run]:not([hidden])')});return}

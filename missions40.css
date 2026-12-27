@@ -19,3 +19,12 @@
 .battlelog .ops40 .bl-hand{min-width:0}
 .battlelog .ops40 .bl-card b{color:var(--fg);font:600 19px/1.5 var(--serif)}
 @media(max-width:680px){.battlelog .ops40 .bl-pair,.battlelog .ops40-setup .bl-pair{grid-template-columns:minmax(0,1fr);gap:10px}}
+.battlelog label.ops40-edition[hidden]{display:none}
+.battlelog .ops10-map{display:block;max-width:100%;max-height:520px;margin:14px auto;cursor:zoom-in}
+.battlelog .ops40-guide details,.battlelog .ops40-primary details{padding:6px 0 6px 12px;border-left:1px solid var(--line)}
+.battlelog .ops40-guide details[open]>summary{color:var(--gold)}
+.battlelog .ops40-primary small,.battlelog .ops40-guide small{display:block;color:var(--muted)}
+.battlelog .ops40-setup :is(select,.bl-pair>div){min-width:0}
+.battlelog .ops10-mission{margin:0 0 16px}
+.battlelog .ops40-setup .ops40-select>select{width:0;flex:1}
+.battlelog .ops40 .ops40-primary .bl-pair{margin:10px 0}

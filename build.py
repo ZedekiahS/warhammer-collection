@@ -5,6 +5,8 @@ import html
 import json
 from pathlib import Path
 
+from model_media import model_images
+
 ROOT = Path(__file__).resolve().parent
 SOURCES = {
     "org": "orgplus6", "units3": "cards6", "weapons": "weapons6",
@@ -60,12 +62,13 @@ def attach_roster(data, roster):
     data["org"]["policy"] = roster["policy"]
 
 
-def local_data(folder):
+def local_data(folder, models=None):
     data = {key: json.loads(read(folder / f"{stem}.json"))
             for key, stem in SOURCES.items()}
     attach_roster(data, json.loads(read(folder / "roster6.json")))
     transport = json.loads(read(folder / "transport6.json"))
     units = data["units3"]
+    model_images(models or folder, OUTPUT.parent, "hh", units)
     if len(transport["profiles"]) != len(units) or any(
         (s["key"], s["fac"]) != (u["key"], u["fac"]) or len(s["models"]) != len(u["roster"]["base"])
         for s, u in zip(transport["profiles"], units)
@@ -96,9 +99,10 @@ def local_data(folder):
 
 
 def build(folder=None, portal=None, boxes=False):
+    OUTPUT.parent.mkdir(exist_ok=True)
     page = read(ROOT / "index.html")
     if folder:
-        media, data = local_data(folder)
+        media, data = local_data(folder, boxes.parent if isinstance(boxes, Path) else None)
         page = page.replace('<body class="demo">', '<body>')
     else:
         media, data = "", read(ROOT / "demo.js")
@@ -111,12 +115,12 @@ def build(folder=None, portal=None, boxes=False):
         page = page.replace('<body', f'<body data-journal="hh" data-portal="{html.escape(portal)}"', 1)
     page = page.replace('<link rel="stylesheet" href="style.css">',
                         "<style>" + read(ROOT / "style.css") + "</style>")
-    for script in ("browse.js", "roster.js", "models6.js", "transport6.js", "missions6.js", "draft6.js", "app.js"):
+    page = page.replace('<link rel="stylesheet" href="models.css">', "<style>" + read(ROOT / "models.css") + "</style>")
+    for script in ("browse.js", "models.js", "roster.js", "models6.js", "transport6.js", "missions6.js", "draft6.js", "app.js"):
         page = page.replace(f'<script src="{script}"></script>',
                             "<script>" + read(ROOT / script) + "</script>")
     page = page.replace('<script src="demo.js"></script>',
                         media + "<script>" + data + "</script>")
-    OUTPUT.parent.mkdir(exist_ok=True)
     OUTPUT.write_text(page, encoding="utf-8")
     print(OUTPUT)
 

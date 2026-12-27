@@ -1,7 +1,10 @@
 // Mission data belongs to the local release. Store the version and card titles with each game;
 // a later season must never change the deck in an in-progress game.
 const missionPack40=JOURNALS.missions40
-const livePack40=b=>b.ops40&&b.ops40.id===missionPack40?.id?missionPack40:null
+const livePack40=b=>{
+ const p=b.ops40?.edition===10?missionPack10:missionPack40
+ return b.ops40&&b.ops40.id===p?.id?p:null
+}
 function validOps40(b){
  const o=b.ops40
  if(o===undefined)return true
@@ -9,6 +12,8 @@ function validOps40(b){
  const round=n=>Number.isInteger(n)&&n>0&&n<=b.rounds.length
  if(b.game!=='40k'||!o||typeof o.id!=='string'||!o.id||b.rounds.length>5)return false
  const p=livePack40(b)
+ if(o.edition===10)return o.id!==missionPack40?.id&&validOps10(b,p,pair,round)
+ if(b.editionNo===10||o.id===missionPack10?.id||o.edition!=null&&o.edition!==11)return false
  for(const [value,rows] of [[o.deployment,p?.deployments],[o.twist,p?.twists],[o.shared,p?.primary]]){
   if(value!=null&&value!==-1&&(!Number.isInteger(value)||value<0||p&&!rows?.[value]))return false
  }
@@ -88,20 +93,33 @@ function rules40(p){
 function setupMission40(form,current,chosenTeam){
  const p=missionPack40,e=form.elements,manual=form.querySelector('.bl-deckedit'),host=document.createElement('div')
  host.className='ops40-setup'
- manual.before(host)
+ const edition=document.createElement('label')
+ edition.className='ops40-edition'
+ edition.innerHTML='<span>规则版本</span><select name="edition40"><option value="11">十一版</option><option value="10">十版</option></select>'
+ manual.before(edition,host)
+ if(!p)e.edition40.value='10'
+ edition.onchange=sync
+ let apply10
  const mode=i=>e['mode40'+i].value
  const stances=()=>[+e.stance400.value,+e.stance401.value]
  const setup=()=>({deployment:+(e.deployment40?.value??-1),twist:+(e.twist40?.value??-1),split:e.deployment40?.value>=0&&e.centre40.value==='2',
   shared:p.twists?.[e.twist40?.value]?.effect==='mirror'?+e.shared40.value:-1})
  function sync(){
-  host.hidden=e.game.value!=='40k'||(!current&&!p)||!!(current&&!current.ops40)
+  const team=chosenTeam()
+  edition.hidden=!!current||!!team||e.game.value!=='40k'||!missionPack10||!p
+  host.hidden=e.game.value!=='40k'||(!current&&!p&&!missionPack10)||!!(current&&!current.ops40)
   manual.hidden=!!current?.ops40
+  host.onchange=null
+  host.innerHTML=''
+  apply10=null
   if(host.hidden)return
-  if(!current&&chosenTeam()?.editionNo===10){
-   host.innerHTML='<small>十版军表可手动记分、自填任务牌。内置十一版任务包不适用于本场。</small>'
+  if(current){host.innerHTML='<small>本场已锁定开局任务包与牌堆，编辑资料会保留原抽牌记录。</small>';return}
+  if((team?team.editionNo===10:e.edition40.value==='10')){
+   if(missionPack10)apply10=setupMission10(host,e,manual,!!team)
+   else host.innerHTML='<small>十版军表可手动记分、自填任务牌。本机未安装十版任务包。</small>'
    return
   }
-  if(current){host.innerHTML='<small>本场已锁定开局任务包与牌堆，编辑资料会保留原抽牌记录。</small>';return}
+  if(!p){host.innerHTML='<small>本机未安装十一版任务包，可使用自定义任务。</small>';return}
   const fixed=p.cards.filter(c=>c.fixed)
   const choices=xs=>xs.map((c,i)=>`<option value="${i}">${esc(c.n)} · ${esc(c.en)}</option>`).join('')
   const draw=(field,title,none,items,button)=>items?.length?`<label>${title}<span class="ops40-select">
@@ -138,10 +156,16 @@ function setupMission40(form,current,chosenTeam){
   update()
  }
  function apply(b){
-  if(current?.ops40&&b.editionNo===10)return '本场已锁定十一版任务包，请选择十一版军表。'
-  if(b.editionNo===10)return
-  if(current?.ops40){b.decks=current.decks;return}
-  if(current||host.hidden||e.pack40.value!=='ca')return
+  if(current?.ops40){
+   const tenth=current.ops40.edition===10
+   if(chosenTeam()&&tenth!==(b.editionNo===10))return '本场已锁定'+(tenth?'十':'十一')+'版任务包，请选择相同版本的军表。'
+   b.editionNo=tenth?10:b.editionNo||current.editionNo
+   b.decks=current.decks
+   return
+  }
+  if(current||host.hidden)return
+  if(apply10)return apply10(b)
+  if(e.pack40?.value!=='ca')return
   const modes=[mode(0),mode(1)],selected=stances()
   if(selected.includes(-1)&&selected.some(n=>n>=0))return '请同时选择双方态势，或双方都不预选。'
   const chosen=setup()
@@ -164,6 +188,7 @@ function cardRule40(b,c){return livePack40(b)?.cards.find(x=>x.en===c.title)}
 function replaceRule40(b,i,c){
  const spec=cardRule40(b,c),n=b.rounds.length
  if(!spec||c.draw!==n||c.result)return ''
+ if(spec.swap==='redeal'&&b.ops40.edition===10)return spec.required?'无目标时必须弃换':'符合条件时弃换'
  if(spec.swap==='r1'&&n===1)return '首轮可洗回'
  if(spec.swap==='redeal')return '无合格目标时弃换'
  if(spec.swap==='pair'&&b.decks[i].some(x=>x.title===spec.pair&&x.draw&&!x.result&&b.decks[i].indexOf(x)<b.decks[i].indexOf(c)))return '互斥可洗回'
@@ -173,6 +198,8 @@ function replaceRule40(b,i,c){
 function playMission40(b,i,action,j){
  const p=livePack40(b),n=b.rounds.length,o=b.ops40
  if(!p||b.done||o.modes[i]!=='tactical'||n>5)return false
+ const ten=o.edition===10
+ if(ten&&o.pending[i])return false
  const deck=b.decks[i],history=o.history[i],log=s=>history.push(`第 ${n} 轮 · ${s}`)
  function draw(){
   const pool=deck.filter(c=>!c.draw)
@@ -187,13 +214,14 @@ function playMission40(b,i,action,j){
  if(action==='deal40'){
   if(o.dealt[i].includes(n))return false
   o.dealt[i].push(n)
-  draw();draw()
+  const count=ten?2-active10(deck):2
+  for(let k=0;k<count;k++)draw()
   return true
  }
  const c=deck[j]
  if(!c?.draw||c.result||!o.dealt[i].includes(n))return false
  const rule=cardRule40(b,c),pay=action==='pay40'
- if(pay?o.paid[i]:action!=='swap40'||!replaceRule40(b,i,c))return false
+ if(pay?(ten?o.paid[i]===n:o.paid[i]):action!=='swap40'||!replaceRule40(b,i,c))return false
  // Draw first, so a card returned to the deck cannot immediately replace itself.
  const next=draw()
  if(!next)return false
@@ -201,32 +229,36 @@ function playMission40(b,i,action,j){
  const discard=pay||rule.swap==='redeal'
  log((pay?'花费 1 CP · ':'')+rule.n+(discard?'弃置':'洗回')+'，补抽'+cardRule40(b,next).n)
  if(discard)Object.assign(c,{at:n,result:'drop',exchanged:true})
- else delete c.draw
+ else{delete c.draw;delete c.offered}
  return true
 }
 function missionHand40(b,i,turn,btn){
  const p=livePack40(b),o=b.ops40,deck=b.decks[i],fixed=o.modes[i]==='fixed'
- const latest=turn===b.rounds.length-1,n=turn+1
- const active=p&&latest&&!b.done&&!fixed&&n<=5
- const dealt=o.dealt[i].includes(n),left=deck.filter(c=>!c.draw).length
+ const latest=turn===b.rounds.length-1,n=turn+1,ten=o.edition===10
+ const canPlay=p&&latest&&!b.done&&n<=5,pending=ten&&canPlay&&o.pending[i]
+ const active=canPlay&&!fixed&&!pending
+ const dealt=o.dealt[i].includes(n),left=deck.filter(c=>!c.draw).length,paid=ten?o.paid[i]===n:o.paid[i]
+ const trade=ten&&o.traded[i],need=ten?Math.min(2-active10(deck),left):2
  function card(c,j){
+  if(trade&&trade.slot===j&&n<trade.turn)c={title:trade.old,draw:1}
   if(!c.draw||c.draw>n)return ''
   const rule=cardRule40(b,c),resolved=c.result&&c.at<=n
   const swap=active&&left&&replaceRule40(b,i,c)
-  const controls=!active?'':resolved?(c.exchanged?'':btn('undo/'+i+'/'+j,'恢复手牌')):
+  const controls=!active?'':resolved?((ten?!canUndo10(b,i,c):c.exchanged)?'':btn('undo/'+i+'/'+j,'恢复手牌')):
    btn('done/'+i+'/'+j,'完成')+btn('drop/'+i+'/'+j,'弃置')+(swap?btn('swap40/'+i+'/'+j,swap):'')+
-   (dealt&&!o.paid[i]&&left?btn('pay40/'+i+'/'+j,'弃换 · 1 CP'):'')
+   (dealt&&!paid&&left?btn('pay40/'+i+'/'+j,'弃换 · 1 CP'):'')
   const value=rule&&(fixed?rule.fixed:rule.tactical)
   return `<div class="bl-card"><b>${esc(rule?.n||c.title)}</b>
    <small>${rule?esc(c.title)+' · ':''}${fixed?'全场有效':'第 '+c.draw+' 轮抽取'}${resolved?' · 第 '+c.at+' 轮'+(c.result==='done'?'完成':'弃置'):''}</small>
-   ${rule?`<p class="ops40-vp">${esc(value)} VP　${esc(rule.when)}</p><p>${esc(rule.hint)}</p>`:''}
-   <div class="bl-actions">${controls}</div></div>`
+   ${rule?ten?cardText10(rule,fixed):`<p class="ops40-vp">${esc(value)} VP　${esc(rule.when)}</p><p>${esc(rule.hint)}</p>`:''}
+   <div class="bl-actions">${controls}${ten&&canPlay?adaptButtons10(b,i,j,btn):''}</div></div>`
  }
  const history=deck.map((c,j)=>c.result&&c.at<=n?card(c,j):'').join('')
  const face=deck.map((c,j)=>!c.result||c.at>n?card(c,j):'').join('')
  return `<section class="bl-hand"><div class="bl-bar"><b>${side40(i)} · ${fixed?'固定任务':'战术任务'}</b>
-  ${active&&!dealt&&left?btn('deal40/'+i,'本轮抽两张','solid6'):''}</div>
-  ${!fixed&&latest?`<small>余 ${left} 张　${dealt?'本轮已抽':'本轮未抽'}${o.paid[i]?' · 1 CP 弃换已用':''}</small>`:''}
+  ${active&&!dealt&&left?btn('deal40/'+i,ten?(need?'本轮补抽 '+need+' 张':'确认本轮保留两张'):'本轮抽两张','solid6'):''}</div>
+  ${!fixed&&latest?`<small>余 ${left} 张　${dealt?'本轮已抽':'本轮未抽'}${paid?' · 1 CP 弃换已用':''}</small>`:''}
+  ${pending?pending10(b,i,btn):''}
   ${face||'<p class="bl-tip">暂无手牌</p>'}
   ${history?`<details><summary>已处理任务</summary>${history}</details>`:''}
   ${o.history[i].length?`<details><summary>换牌记录</summary>${o.history[i].map(t=>`<small>${esc(t)}</small>`).join('')}</details>`:''}</section>`
@@ -234,7 +266,7 @@ function missionHand40(b,i,turn,btn){
 function missionBoard40(b,turn,btn){
  const p=livePack40(b)
  return `<div class="ops40"><h3>${esc(p?.title||'已保存的任务牌')}</h3>
-  ${p?primary40(p,b.ops40.stances,b.ops40)+rules40(p):'<p class="warn6">没有对应版本的任务包。保留当时的抽牌记录，可继续手动记分。</p>'}
+  ${p?b.ops40.edition===10?mission10Info(p,b.ops40)+guide10(p,b.ops40.kind)+challenge10(b,turn,btn):primary40(p,b.ops40.stances,b.ops40)+rules40(p):'<p class="warn6">没有对应版本的任务包。保留当时的抽牌记录，可继续手动记分。</p>'}
   <p class="bl-tip">按轮记录双方指挥阶段。完成、弃牌和换牌只记录状态，得分和 CP 由玩家填写。</p>
   <div class="bl-pair">${[0,1].map(i=>missionHand40(b,i,turn,btn)).join('')}</div></div>`
 }

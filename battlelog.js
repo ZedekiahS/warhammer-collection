@@ -25,7 +25,7 @@ function showBattles(root,logs,save,teams,link={}){
  const opt=(k,t,on)=>`<option value="${esc(k)}"${on?' selected':''}>${esc(t)}</option>`
  const options=k=>GAMES.map(g=>opt(g.k,g.n,k===g.k)).join('')
  const field=(label,html)=>`<label><span>${label}</span>${html}</label>`
- const gameLabel=b=>`${esc(game(b.game).n)}　·　${esc(b.date)}`
+ const gameLabel=b=>`${esc(game(b.game).n)}${b.game==='40k'&&[10,11].includes(b.editionNo)?' · 第 '+b.editionNo+' 版':''}　·　${esc(b.date)}`
  const totals=b=>score(b).map(num).join(' − ')
  const heading=(title,tools)=>`<div class="bl-bar"><h2>${title}</h2><div class="bl-actions">${tools}</div></div>`
  const today=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
@@ -91,11 +91,11 @@ function showBattles(root,logs,save,teams,link={}){
    const picks=teams.flatMap((t,i)=>t.game===e.game.value?[opt(i,[t.editionNo&&`第 ${t.editionNo} 版`,t.name,t.fac,t.points].filter(Boolean).join(' · '),t.i===id)]:[])
    form.querySelector('[data-bl-team]').innerHTML=field('我方军表',`<select name="team">${current?opt('keep','保留本场原始记录',true):''}${opt('','手动填写，不关联军表')}${picks.join('')}</select>`)
    if(id!=null&&!chosen())error('原军表已不可用，请重新选择或手动填写。')
-   let tenth=chosen()?.editionNo===10
+   let selectedEdition=chosen()?.editionNo??(chosen()?11:0)
    e.team.onchange=()=>{
     previewTeam()
-    const next=chosen()?.editionNo===10
-    if(tenth!==next){tenth=next;missions.sync()}
+    const next=chosen()?.editionNo??(chosen()?11:0)
+    if(selectedEdition!==next){selectedEdition=next;missions.sync()}
    }
    previewTeam()
   }
@@ -216,6 +216,12 @@ function showBattles(root,logs,save,teams,link={}){
   if(action==='cancel')return index<0?home():desk()
   if(action==='edit')return editor()
   if(action==='round'){turn=i;return desk()}
+  if((action==='next'||action==='end')&&logs[index].ops40?.edition===10&&livePack40(logs[index])&&logs[index].ops40.pending.some(Boolean)){
+   turn=logs[index].rounds.length-1;desk()
+   root.querySelector('[data-battle^="keep10/"]')?.focus()
+   root.querySelector('[role=status]').textContent=' 请先选择「适者生存」保留的任务。'
+   return
+  }
   if(action==='delete'||action==='end')return confirmAction(action==='delete')
   const dialog=root.querySelector('dialog')
   if(action==='close')return dialog.close()
@@ -234,6 +240,10 @@ function showBattles(root,logs,save,teams,link={}){
    operations.record(b)
   }else if(action==='deal40'||action==='pay40'||action==='swap40'){
    if(turn!==b.rounds.length-1||!playMission40(b,i,action,j))return
+  }else if(action==='challenge10'){
+   if(turn!==b.rounds.length-1||!playChallenge10(b,i,arg))return
+  }else if(['adapt10','trade10','keep10'].includes(action)){
+   if(turn!==b.rounds.length-1||!playAdapt10(b,i,action,j,+n))return
   }else if(action==='draw'){
    const deck=b.decks[i],pool=deck.filter(c=>!c.draw)
    if(!pool.length)return
@@ -241,7 +251,11 @@ function showBattles(root,logs,save,teams,link={}){
    pick.draw=turn+1
    deck.push(...deck.splice(deck.indexOf(pick),1))
   }else if(action==='done'||action==='drop')Object.assign(b.decks[i][j],{result:action,at:turn+1})
-  else if(action==='undo'){const c=b.decks[i][j];delete c.result;delete c.at}
+  else if(action==='undo'){
+   const c=b.decks[i][j]
+   if(b.ops40?.edition===10&&!canUndo10(b,i,c))return
+   delete c.result;delete c.at
+  }
   else return
   if(store(b)){
    if(action==='next')turn=b.rounds.length-1

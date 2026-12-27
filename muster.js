@@ -429,11 +429,11 @@ function rowEditor(a,r){
  <div class="tools6">${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装、归属等">`)}</div></div>`
 }
 const price=(a,r)=>scored?costOf(a,r)+' 分':''
-const armyRow=(a,r,inner)=>{const u=units.get(r.u);return entryView({id:r.id,on:openRow===r.id,n:u.n,sub:rowInfo(a,r),pts:price(a,r)},inner)}
+const armyRow=(a,r,inner)=>{const u=units.get(r.u);return entryView({id:r.id,on:openRow===r.id,n:u.n,sub:rowInfo(a,r),pts:price(a,r),img:modelsView.thumb(u,'small')},inner)}
 // A unit on offer, with what a new one would cost.
 function offered(a,u,x){
  const r={...fresh(u,a),id:0,e:'',to:0,w:false}
- return {k:u.k,n:u.n,sub:[u.en,u.stockLabel||(u.leg?G.legWord:'')].filter(Boolean).join('　·　'),pts:scored?costOf({...a,rows:[...a.rows,r]},r)+' 分':'',have:a.rows.filter(y=>y.u===u.k).length,view:'u/'+u.k,star:prefs.stars.includes('u/'+u.k),own:ownedAs(u.k).length>0,hay:()=>norm([u.n,u.en,...u.kw||[]].join(' ')),...x}
+ return {k:u.k,n:u.n,img:modelsView.thumb(u,'small'),sub:[u.en,u.stockLabel||(u.leg?G.legWord:'')].filter(Boolean).join('　·　'),pts:scored?costOf({...a,rows:[...a.rows,r]},r)+' 分':'',have:a.rows.filter(y=>y.u===u.k).length,view:'u/'+u.k,star:prefs.stars.includes('u/'+u.k),own:ownedAs(u.k).length>0,hay:()=>norm([u.n,u.en,...u.kw||[]].join(' ')),...x}
 }
 // The whole army as one block: its categories, then every group of allies that may join.
 function board(a){
@@ -516,7 +516,7 @@ function plan(){
   top:unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':'',undo:undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):'',tools:a.rows.length?act('text','导出','save')+(unsaved?'':journalLink('battles','开始对战',G.editionNo===10?'10-'+armies.active:armies.active)):''}
 }
 const select=id=>{openRow=+id||0;redraw()}
-const showCard=k=>unitCard(units.get(k))
+const showCard=k=>unitPlate(units.get(k))+unitCard(units.get(k))
 const listPath=()=>[names.lists,'lists']
 function benchPage(){const a=army();return a.fac?crumbs(listPath(),[a.name])+deskPage():startPage(a)}
 // A new list: name, size and faction, as in BattleScribe's dialog. The faction opens it.
@@ -573,10 +573,10 @@ function ownRow(r,i){
   <b>${r.n} ${u.kind==='box'?'盒':u.kind==='part'?'件':'个'}</b>${act('owndrop:'+i,'移出收藏')}</div></section>`
  if(r.loose){
   const n=owned.filter(x=>x.loose&&!keepOnShelf(x)&&x.u===r.u).reduce((s,x)=>s+x.n,0)
-  return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>散模</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small>${esc(ownInfo(r))}</small>
+  return `<section class="line6" id="own-${i}"><div class="linehead6 bare6 photographed">${modelsView.thumb(u)}<div><small>散模</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small>${esc(ownInfo(r))}</small>
   <div class="tools6">${stockControl(r,i,act,u)}${assemblySizes(u).filter(s=>!keepOnShelf(r)&&s[2]<=n).map(s=>act('assemble40:'+i+'|'+s[0],'凑成 '+s[2]+' 人队','plus')).join('')}</div></div><b>${r.n} 个</b>${act('owndrop:'+i,'移出收藏')}</div></section>`
  }
- return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>${esc(u.r)}</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一个" ${r.n<2?'disabled':''}>−</button><b>${r.n} ${scored?'支':'个'}</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一个">＋</button></div></div><b data-cost>${ownPrice(r)}</b>${act('ownedit:'+i,openOwn===i?'收起':'编辑')}</div>
+ return `<section class="line6" id="own-${i}"><div class="linehead6 bare6 photographed">${modelsView.thumb(u)}<div><small>${esc(u.r)}</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一个" ${r.n<2?'disabled':''}>−</button><b>${r.n} ${scored?'支':'个'}</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一个">＋</button></div></div><b data-cost>${ownPrice(r)}</b>${act('ownedit:'+i,openOwn===i?'收起':'编辑')}</div>
  ${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}<div class="tools6">${stockControl(r,i,act,u)}${keepOnShelf(r)?'':act('deploy:'+i,'加入当前'+W.list,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${unsaved?'':journalLink('purchases','登记购买',r.edSource?.raw.u||u.k)}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
 }
 // Part packs occupy shelf space but never reserve or supply squads. Each socket consumes one pack.

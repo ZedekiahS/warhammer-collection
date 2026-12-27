@@ -340,9 +340,9 @@ function kitChooser40(form,old,copy,logs){
     const defaultCards=b.slots.map(s=>cards[s.units[0]])
     const held=defaultCards.filter(c=>c.stockOnly||c.kind==='display')
     const use=type==='kit'&&(held.length===defaultCards.length?'仅收藏':held.length?'部分仅收藏':'')
-    const tag=[b.preferredBuild?'已复核':'',vintage(b)?'旧包装':labels[b.status]||(b.hasOld?'含旧包装':''),kind40[type],use].filter(Boolean).join(' · ')
+    const tag=[b.reviewLabel||(b.preferredBuild?'已复核':''),vintage(b)?'旧包装':labels[b.status]||(b.hasOld?'含旧包装':''),kind40[type],use].filter(Boolean).join(' · ')
     const code=exact?b.codes.find(v=>v.toUpperCase()===search.value.trim().toUpperCase()):b.codes?.[0]
-    const n=b.slots.reduce((sum,s)=>sum+s.models,0),count=n?n+' 个':type==='box'?'整盒':b.slots.reduce((sum,s)=>sum+s.pieces,0)+' 件'
+    const n=b.slots.reduce((sum,s)=>sum+s.models,0),count=n?n+(b.partial?' 个起':' 个'):type==='box'?'整盒':b.slots.reduce((sum,s)=>sum+s.pieces,0)+' 件'
     return `<button data-kit="${shown+i}" type="button">
      <span><b>${esc(b.n)}</b>${tag?`<em>${tag}</em>`:''}<small>${esc(b.en)}${code?' · '+esc(code):''}</small>
      <small>${b.slots.map(s=>esc(s.physical||cards[s.units[0]].n)+' ×'+(s.pieces||s.models)).join(' · ')}</small></span>
@@ -457,14 +457,14 @@ function kitChooser40(form,old,copy,logs){
     return `<li><div>${title}${side}${loadout(choices[i],i)}<small>${s.fitted?esc(s.fitted)+' · ':''}${s.mount?esc(u.mounts[s.mount][0])+' · ':''}${s.armament?esc(u.armaments[s.armament][0])+' · ':''}${s.physical?'实物为'+esc(s.physical)+'，按 '+esc(u.n)+' 入库 · ':''}${u.kind?kind40[u.kind]+' · ':''}${side?'':esc(u.f)+' · '}${esc(u.en)}${u.sub&&!side?' · '+esc(u.sub):''}${u.stockLabel?' · '+esc(u.stockLabel):''}${u.stockOnly?' · 仅收藏':''}</small></div><strong>× ${s.pieces||s.models}</strong></li>`
    }).join('')
    preview.innerHTML=`<div class="kit40-top"><div><b>${esc(box.n)}</b><small>${esc(box.en)}</small></div>${old?'':'<button class="act6" type="button" data-change-kit>重选</button>'}</div>
-   ${box.variants?`<label>整盒拼装方案<select data-kit-build>${[index.get(box.id),...box.variants].map((v,i)=>`<option value="${i}" ${i===(box.build||0)?'selected':''}>${esc(i===0&&box.baseLabel?box.baseLabel:v.n)}${i===box.preferredBuild?' · 复核推荐':''}</option>`).join('')}</select></label>`:''}
+   ${box.variants?`<label>整盒拼装方案<select data-kit-build>${[index.get(box.id),...box.variants].map((v,i)=>`<option value="${i}" ${i===(box.build||0)?'selected':''}>${esc(i===0&&box.baseLabel?box.baseLabel:v.n)}${i===box.preferredBuild?' · '+esc(box.reviewLabel||'复核推荐'):''}</option>`).join('')}</select></label>`:''}
    <p>${labels[box.status]?labels[box.status]+' · ':''}每盒内容${box.slots.some(s=>s.units.length>1)||box.variants?' · 多盒沿用同一拼装选择':''}</p>
    <ul>${lines}</ul>
    ${box.note?`<p>${esc(box.note)}</p>`:''}
    ${stockPicker()}<div class="kit40-total" aria-live="polite"></div>
    ${shelf&&cards[choices[0]].kind==='box'?'<p>先保留整盒，不增加模型数。清点后可在购买记录中编辑，选择符合实物的方案或自填清单。</p>':
-    `<p>${shelf?'':'整队按单位卡默认配置入库，可在收藏中调整装备。'}${parts?'配件单独计数，可在本游戏收藏中查看。':''}${box.slots.some(s=>cards[s.units[0]].kind==='display')?'展示模型只计入收藏人数。':''}</p>`}
-   ${shelf&&(cards[choices[0]].kind==='box'||game==='40k'&&cards[choices[0]].kind==='display')?'<button type="button" class="act6" data-unpack>'+(box.hintCounts?'按参考数量预填 · 清点后再保存':'按实物清点 · 自填盒内清单')+'</button>':''}
+    `<p>${shelf?'':'整队按单位卡默认配置入库，可在收藏中调整装备。'}${box.partial?'未确认的部分仍标为待清点，补全清单后会替换本笔已登记的模型。':parts?'配件单独计数，可在本游戏收藏中查看。':''}${box.slots.some(s=>cards[s.units[0]].kind==='display')?'展示模型只计入收藏人数。':''}</p>`}
+   ${box.partial||shelf&&(cards[choices[0]].kind==='box'||game==='40k'&&cards[choices[0]].kind==='display')?'<button type="button" class="act6" data-unpack>'+(box.partial?'清点并补全整盒':box.hintCounts?'按参考数量预填 · 清点后再保存':'按实物清点 · 自填盒内清单')+'</button>':''}
     ${previous?'<button type="button" class="act6" data-reuse-kit>沿用上次实物清单</button>':''}
    <details><summary>来源与编号</summary>
    <a class="more" target="_blank" rel="noopener noreferrer" href="${esc(box.url)}">${box.url===catalog.source?'查看商品目录':box.status==='preview'?'查看官方预告':'核对盒装内容'} ↗</a>

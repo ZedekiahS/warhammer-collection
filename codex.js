@@ -16,6 +16,7 @@ let prefs={stars:[],history:[],light:false}
 try{prefs={...prefs,...JSON.parse(localStorage.getItem(store)||'{}')}}catch{}
 function persist(){try{localStorage.setItem(store,JSON.stringify(prefs))}catch{notice('本地存储不可用，星标只在当前页面有效')}}
 function notice(t){$('notice').textContent=t;$('notice').classList.add('show');clearTimeout(notice.t);notice.t=setTimeout(()=>$('notice').classList.remove('show'),2600)}
+modelsView.start('codex.'+G.id+'.models',u=>G.stockAliases?.[u.k]||u.k,notice)
 // Weapon index: one entry per name, with every distinct profile and the units that carry it.
 const weapons=new Map()
 for(const u of units.values())for(const t of u.wp||[])for(const r of t.r){
@@ -50,7 +51,7 @@ const link=(url,t='查看原文')=>url?`<a class="out" href="${esc(url)}" target
 const star=(h,full)=>{const on=prefs.stars.includes(h);return `<button class="bookmark ${on?'marked':''} ${full?'full':''}" data-star="${h}" aria-pressed="${on}" aria-label="${on?'取消星标':'星标'}" title="${on?'取消星标':'星标'}">${icon('star',18)}${full?on?'已星标':'星标':''}</button>`}
 const head=(t,right='',id='')=>`<div class="shead" ${id?`id="${id}"`:''}><h2>${esc(t)}</h2><span class="rule"></span>${right}</div>`
 const crumbs=(...xs)=>`<div class="topline"><div class="crumb"><a href="#home">${esc(G.title)}</a>${xs.map(([t,h])=>icon('next',14)+(h?`<a href="#${h}">${esc(t)}</a>`:`<span>${esc(t)}</span>`)).join('')}</div><button class="findbtn compact" data-do="find">${icon('search',18)}<span>搜索 ${esc(G.title)}</span><kbd>/</kbd></button></div>`
-const cost=u=>{const v=(u.pts||[]).map(p=>+p[1]).filter(n=>!isNaN(n));return v.length?`<span class="points">${v[0]}${v.some(x=>x>v[0])?'<small> 起</small>':''}<small> 分</small></span>`:''}
+const cost=u=>{const v=(u.pts||[]).map(p=>+p[1]).filter(n=>!isNaN(n));return v.length?`<span class="points">${v[0]}<small> 分${v.some(x=>x>v[0])?'起':''}</small></span>`:''}
 // Colour and emblem of a faction; LOOK is written by build_codex.py.
 const hue=f=>LOOK[f]?.[1]||'#4a4536',face=f=>LOOK[f]?`<i class="face ${LOOK[f][0]} ${LOOK[f][2]?'photo':''}"></i>`:''
 const plate=(f,tag,n,small)=>`<${tag==='a'?`a href="#f/${f.id}" title="${esc(f.en)}"`:tag==='button'?`button data-run="fac:${f.id}"`:'div'} class="army ${tag==='div'?'wide':''}" style="--hue:${hue(f.id)}">${face(f.id)}<div class="capt"><span class="roman">${esc(small)}</span>${tag==='div'?`<h1>${esc(n)}</h1>`:`<h3>${esc(n)}</h3>`}</div></${tag}>`
@@ -60,10 +61,12 @@ function mini(u){
  const full=r=>r.slice(1).filter(v=>v&&v!=='-').length,r=[...s.r].sort((a,b)=>full(b)-full(a))[0]
  return `<span class="mini">${s.c.map((c,i)=>c==='底座'||!r[i+1]?'':`<i>${esc(c)}<b>${esc(r[i+1])}</b></i>`).join('')}</span>`
 }
-const unitRow=(u,withFac)=>`<div class="entryrow unitrow" style="--hue:${hue(u.f)}"><a href="#u/${u.k}">${picture(u.r)}<div>${esc(u.n)}${u.leg?`<i class="legacy">${esc(G.legWord)}</i>`:''}<small>${esc(u.en)}${withFac?'　·　'+esc(facs.get(u.f).n):''}</small>${mini(u)}</div>${cost(u)}</a>${star('u/'+u.k)}</div>`
+const unitRow=(u,withFac)=>`<div class="entryrow unitrow" style="--hue:${hue(u.f)}"><a href="#u/${u.k}">${modelsView.thumb(u)}${picture(u.r)}<div>${esc(u.n)}${u.leg?`<i class="legacy">${esc(G.legWord)}</i>`:''}<small>${esc(u.en)}${withFac?'　·　'+esc(facs.get(u.f).n):''}</small>${mini(u)}</div>${cost(u)}</a>${star('u/'+u.k)}</div>`
 const rows=a=>`<div class="rows">${a.join('')}</div>`
 const linkRow=(h,t,e,right='')=>`<div class="entryrow"><a href="#${h}"><div>${esc(t)}<small>${esc(e)}</small></div>${right}</a>${star(h)}</div>`
-const law=(x,i,j,prefix)=>`<section class="law" ${prefix?`id="i${i}-${j}"`:''}><div>${x[3]?`<div class="kicker">${esc(x[3])}</div>`:''}<b>${esc(x[0])}</b> <span>${esc(x[1])}</span>${prefix?star(`${prefix}/${i}-${j}`):''}</div><div class="ruletext">${text(x[2])}</div></section>`
+const sourceText=s=>s?`<details class="source-copy"><summary>对照原文</summary><div class="ruletext">${text(s)}</div></details>`:''
+const ruleDiagram=fig=>fig?`<details class="rule-diagram"><summary>查看${esc(fig.caption)}</summary><img src="media/${esc(fig.file)}" loading="lazy" alt="${esc(fig.caption)}"></details>`:''
+const law=(x,i,j,prefix)=>`<section class="law" ${prefix?`id="i${i}-${j}"`:''}><div>${x[3]?`<div class="kicker">${esc(x[3])}</div>`:''}<b>${esc(x[0])}</b> <span>${esc(x[1])}</span>${prefix?star(`${prefix}/${i}-${j}`):''}</div><div class="ruletext">${text(x[2])}</div>${ruleDiagram(x[5])}${sourceText(x[4])}</section>`
 function items(sec,prefix){
  return (sec||[]).map((s,i)=>(s.h?head(s.h,s.note?`<span class="hint6">${esc(s.note)}</span>`:''):'')+s.items.map((x,j)=>law(x,i,j,prefix)).join('')).join('')
 }
@@ -113,20 +116,24 @@ function grid(t,marks){
 }
 const uses=r=>{const w=weapons.get(r[1]||r[0]);return `　·　${w.u.size} 个单位${w.p.size>1?`　·　共 ${w.p.size} 种属性`:''}`}
 // Profile, weapons, abilities and points: the page of a unit, or a column beside a list
+function unitPlate(u){
+ const f=facs.get(u.f)
+ return `<div class="unithead unitplate" style="--hue:${hue(u.f)}">${face(u.f)}<div class="model-heading"><p class="kicker">${G.editionNo?`<span class="model-edition">第 ${G.editionNo} 版</span>`:''}${esc(f.n)}　/　${esc(u.r)}${u.leg?'　/　'+esc(G.legWord):''}</p><div class="utitle"><h1>${esc(u.n)}</h1>${cost(u)}</div><div class="enname">${esc(u.en)}</div><div class="tags">${(u.kw||[]).map(k=>`<span>${esc(k)}</span>`).join('')}</div></div>${modelsView.hero(u)}</div>`
+}
 function unitCard(u){
  const by=(leaders.get(u.k)||[]).map(k=>units.get(k))
  const stats=(u.stats||[]).map(s=>`<div class="xscroll stats3 codexstats" tabindex="0"><table class="stat"><tr><th>${esc(s.h||'模型')}</th>${s.c.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>${s.r.map(r=>`<tr>${r.map((v,i)=>i?`<td>${esc(v)||'-'}</td>`:`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')
  const named=(h,ks)=>ks.length?head(h)+rows(ks.filter(Boolean).map(x=>unitRow(x))):''
  return `${stats}${u.note?`<div class="ruletext note6">${text(u.note)}</div>`:''}<article>${(u.wp||[]).filter(t=>t.r.length).length?head('武器')+u.wp.filter(t=>t.r.length).map(t=>grid(t)).join(''):''}
- ${items(u.sec)}${(u.li||[]).filter(l=>l.l.length).map(l=>head(l.h)+`<div class="ruletext">${text(l.l.map(x=>l.plain?x:'• '+x).join('\n'))}</div>`).join('')}
+ ${items(u.sec)}${(u.li||[]).filter(l=>l.l.length).map(l=>head(l.h)+`<div class="ruletext">${text(l.l.map(x=>l.plain?x:'• '+x).join('\n'))}</div>${sourceText(l.original)}`).join('')}
  ${(u.pts||[]).length?head('分数')+`<div class="rows">${u.pts.map(p=>`<div class="entryrow prices"><div>${esc(p[0])}</div><b>${esc(p[1])} 分</b></div>`).join('')}</div>`:''}
  ${named(G.leadWord||'可以加入的单位',(u.lead||[]).map(k=>units.get(k)))}${named(G.ledWord||'可以带领本单位的角色',by)}</article>`
 }
 function unit(u){
  const f=facs.get(u.f)
  return crumbs([f.n,'f/'+f.id],[u.n])+`<div class="inside paper"><div class="readtools"><a href="#f/${f.id}">${icon('back',15)}${esc(f.n)}</a>${link(u.url,'原文')}${star('u/'+u.k,true)}</div>
- <div class="unithead unitplate" style="--hue:${hue(u.f)}">${face(u.f)}<div><p class="kicker">${esc(f.n)}　/　${esc(u.r)}${u.leg?'　/　'+esc(G.legWord):''}</p><div class="utitle"><h1>${esc(u.n)}</h1>${cost(u)}</div><div class="enname">${esc(u.en)}</div><div class="tags">${(u.kw||[]).map(k=>`<span>${esc(k)}</span>`).join('')}</div></div></div>
- ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}</div>`:''}${unitCard(u)}<footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
+ ${unitPlate(u)}
+ ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}${modelsView.input(u)}</div>`:`<div class="tools6">${modelsView.input(u)}</div>`}${unitCard(u)}<footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
 }
 function weapon(i){
  const w=wlist[i],ps=[...w.p.values()],hs=[...new Set(ps.map(p=>p.h))]
@@ -166,7 +173,7 @@ const bigLists={
   return {k:'rules',word:'条规则',hint:'按名称查找规则',groups:groupsOf(xs),items:xs,draw:ys=>rows(ys.map(({x:[r,i]})=>linkRow('r/'+i,r.n,r.en)))}
  }
 }
-function rule(i){const r=G.rules[i];return crumbs(['核心规则','rules'],[r.n])+`<div class="inside paper"><div class="readtools"><a href="#rules">${icon('back',15)}核心规则</a>${link(r.url,'原文')}${star('r/'+i,true)}</div><div class="kicker">${esc(r.c)}</div><h1>${esc(r.n)}</h1><div class="enname">${esc(r.en)}</div><div class="summary ruletext">${text(r.t)}</div></div>`}
+function rule(i){const r=G.rules[i];return crumbs(['核心规则','rules'],[r.n])+`<div class="inside paper"><div class="readtools"><a href="#rules">${icon('back',15)}核心规则</a>${link(r.url,'原文')}${star('r/'+i,true)}</div><div class="kicker">${esc(r.c)}</div><h1>${esc(r.n)}</h1><div class="enname">${esc(r.en)}</div><div class="summary ruletext">${text(r.t)}</div>${sourceText(r.original)}</div>`}
 function about(){return crumbs(['版本与来源'])+`<div class="inside paper"><h1>版本与来源</h1><p class="enname">${esc(G.title)} · ${esc(G.edition)}</p><div class="ruletext">${text(G.note)}</div><p class="hint6">${G.fac.length} 个${G.facWord||'派系'}　·　${G.units.length} 张单位卡　·　${wlist.length} 种武器　·　数据更新于 ${esc(G.updated)}</p><div class="sources">${G.source.map(([t,u])=>link(u,esc(t))).join('')}</div></div>`}
 function drawNav(){
  document.documentElement.classList.toggle('day',!!prefs.light)

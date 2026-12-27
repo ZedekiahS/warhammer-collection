@@ -9,6 +9,8 @@ import html
 import json
 from pathlib import Path
 
+from model_media import copy_media, model_images
+
 ROOT = Path(__file__).resolve().parent
 HH_STORE = {"army": "liber-cn-rosters-v1", "own": "liber-cn-owned-v1", "mine": "liber-cn-mine-v1"}
 GAMES = [
@@ -79,7 +81,8 @@ def page(data, label, accent, script=None, key="demo", folder=None, tenth=None):
     elif script is None:
         script = "const G=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{looks};\n{script}</script>")
-    for name in ("browse.js", "codex.js"):
+    shell = shell.replace('<link rel="stylesheet" href="models.css">', "<style>" + read("models.css") + "</style>")
+    for name in ("browse.js", "models.js", "codex.js"):
         shell = shell.replace(f'<script src="{name}"></script>', f"<script>{read(name)}</script>")
     for name in ("roster.js", "squad.js", "regiment.js", "ranks.js", "loadout40.js", "boarding40.js", "draft40.js", "draftranks.js", "editions40.js", "muster.js"):
         script = f"<script>{read(name)}</script>" if data is None or "army" in data else ""
@@ -321,6 +324,38 @@ def inventory40(data):
     return cards
 
 
+def mission_deck10(folder, eleven):
+    """A local ten-edition pack is independent of the dispositions table used in eleven."""
+    path = folder / "missions40-10.json"
+    if not path.is_file():
+        return None
+    p = json.loads(path.read_text(encoding="utf-8-sig"))
+    cards, primary, deployments = p["cards"], p["primary"], p["deployments"]
+    if (not p["id"] or p["id"] == eleven.get("id")
+            or len({c["en"] for c in cards}) != len(cards)
+            or sum(bool(c.get("fixed")) and not c.get("noTournament") for c in cards) < 2
+            or sum(c.get("swap") != "mandatory" for c in cards) < 2
+            or any(c.get("swap") not in (None, "redeal", "r1", "mandatory") for c in cards)
+            or any(t.get("effect") not in (None, "adapt") for t in p["twists"])
+            or not p["pool"] or not p["challenges"]
+            or any(not url.startswith("https://") for _, url in p["sources"])):
+        raise ValueError("十版任务牌组、标识或来源有误")
+    for kind in ("strike", "incursion", "asym"):
+        if (not any(d["kind"] == kind for d in deployments)
+                or not any(c["kind"] == ("asym" if kind == "asym" else "normal") for c in primary)):
+            raise ValueError(f"十版任务缺少主任务或部署牌: {kind}")
+    codes = set()
+    for row in p["pool"]:
+        i, j = row["primary"], row["deployment"]
+        if (not row["code"] or row["code"] in codes
+                or not 0 <= i < len(primary) or primary[i]["kind"] != "normal"
+                or not 0 <= j < len(deployments) or deployments[j]["kind"] != "strike"
+                or any(not 1 <= n <= len(p["layouts"]) for n in row["layouts"])):
+            raise ValueError(f"十版锦标赛组合有误: {row['code']}")
+        codes.add(row["code"])
+    return p
+
+
 def journals40(folder, data):
     """Optional local catalog. Resolve cards against this exact release before shipping it."""
     extra = {}
@@ -390,6 +425,9 @@ def journals40(folder, data):
                 if (d["edge"] not in ("左", "上") or d["line"] == [22, 30] or not 0 <= d.get("radius", 0) <= 22
                         or any(not (0 <= x <= 44 and 0 <= y <= 60) for x, y in coords)):
                     raise ValueError(f"部署图坐标有误: {d['en']}")
+    tenth = mission_deck10(folder, extra.get('missions40', {}))
+    if tenth:
+        extra['missions10'] = tenth
     return extra
 
 
@@ -498,6 +536,7 @@ def shell(title, body, stats, art, journals=None):
     if 'id="me"' in body:
         local = json.dumps(journals or {}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
         scripts = f"<script>const JOURNALS={local}</script>"
+        scripts += "<script>" + read("missions10.js") + "</script>"
         for name in ("boxes40", "purchases", "missions40", "operations", "battlelog"):
             css += "\n" + read(name + ".css")
             scripts += "<script>" + read(name + ".js") + "</script>"
@@ -551,6 +590,7 @@ def main():
         stats["hh"] = {"href": args.hh, "count": args.hh_count, "unit": "张单位卡", "store": HH_STORE}
     if args.data:
         if args.hh:
+            model_images(args.data, args.out, "hh")
             boxes = game_boxes(args.data, "hh", args.hh_data)
             if boxes:
                 journals.setdefault("catalogs", {})["hh"] = boxes
@@ -558,10 +598,13 @@ def main():
             source = args.data / f"{key}.json"
             if source.exists():
                 data = json.loads(source.read_text(encoding="utf-8"))
+                model_images(args.data, args.out, key, data["units"])
                 stock_rules(args.data, key, data)
                 tenth = None
                 if key == "40k":
                     journals.update(journals40(args.data, data))
+                    if pack := journals.get("missions10"):
+                        copy_media(args.data, args.out, pack["layouts"] + [d["map"] for d in pack["deployments"]])
                     if journals.get("boxes40", {}).get("boxes"):
                         data["boxCatalog"] = True
                     archive = args.data / "40k-10.json"
@@ -579,6 +622,11 @@ def main():
                                 or any(a not in old or b not in current or a in current or b in old
                                        or old[a] != current[b] for a, b in aliases.items())):
                             raise ValueError("40K 跨版实物映射必须在同派系的不同编号间一一对应")
+                        model_images(args.data, args.out, "40k-10", tenth["units"])
+                        copy_media(args.data, args.out, [
+                            row[5]["file"] for unit in tenth["units"] for sec in unit.get("sec", [])
+                            for row in sec["items"] if len(row) > 5 and row[5]
+                        ])
                         stock_rules(args.data, key, tenth)
                         data["editionNo"], tenth["editionNo"] = 11, 10
                         if data.get("boxCatalog"):
