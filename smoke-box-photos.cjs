@@ -11,6 +11,7 @@ const boxes40={cards,boxes:[
  box('880024','战斗巡逻队 · 远灯会（2024）',['a1','a2'],'old.jpg'),
  {...box('880023','海港巡逻队',['a1'],'port.jpg'),hasOld:true,codes:['880023','880019'],oldCodes:['880019']},
  box('880022','老灯塔',['a3']),box('880021','失落信标',['a3'],'missing.jpg')]}
+boxes40.boxes[2].photo.caption='盒面 2 件，信标按装备登记'
 ;(async()=>{
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL})
  try{
@@ -40,9 +41,16 @@ const boxes40={cards,boxes:[
   assert.ok(await p.isVisible('.kit40-result:last-child .kit40-contents'))
   await click('[data-view=list]')
   assert.ok(await p.isVisible('.kit40-result:first-child .kit40-contents'))
+  await p.fill(search,'880023')
+  assert.equal(await p.innerText('.kit40-print'),boxes40.boxes[2].photo.caption)
+  await click('.kit40-result .kit40-photo')
+  assert.match(await p.innerText(view+' .kit40-caption'),/盒面 2 件/)
+  await p.keyboard.press('Escape')
+  await p.waitForSelector(view,{state:'detached'})
   await p.fill(search,'880019')
   assert.equal(await src('.kit40-result'),'media/lamp.jpg')
   assert.equal(await p.innerText('.kit40-result .kit40-photo span'),'模型参考')
+  assert.equal(await p.locator('.kit40-print').count(),0)
   await p.fill(search,'远灯会 202')
   assert.equal(await p.locator('[data-kit]').count(),2)
   await click('[data-view=grid]')
@@ -106,6 +114,7 @@ const boxes40={cards,boxes:[
   assert.deepEqual(await codes(),['880023'])
   await click('[data-kit="0"]')
   assert.ok(!await p.isChecked('[data-kit-hold]'))
+  assert.equal(await p.innerText('.kit40-preview .kit40-print'),boxes40.boxes[2].photo.caption)
   await click('[data-change-kit]')
   await p.fill(search,'880-019')
   assert.deepEqual(await codes(),['880019'])

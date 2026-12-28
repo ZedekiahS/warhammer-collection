@@ -48,6 +48,7 @@
 #purchases .kit40-results [data-compare]:before{content:"";width:11px;height:10px;border:1px solid currentColor;background:linear-gradient(currentColor,currentColor) center/1px 100% no-repeat}
 #purchases .kit40-results [data-compare]:hover{background:var(--soft);color:var(--fg)}
 #purchases .kit40-results .kit40-number{display:none}
+#purchases .kit40 .kit40-print{display:block;color:var(--gold);font:13px/1.5 var(--sans);margin-top:4px;white-space:normal}
 #purchases .kit40-year{white-space:nowrap}
 #purchases .kit40 strong,#purchases .kit40 b{color:var(--gold);font:600 16px/1.5 var(--serif)}
 #purchases .kit40 strong,.kit40-top button{flex:none}

@@ -259,7 +259,7 @@ function kitPhoto40(game,box,old=false,choices=[]){
  const oldPhoto=item?.oldCodes?.includes(photo?.sku)
  const other=photo&&item.hasOld&&item.status!=='old'&&!!oldPhoto!==!!old
  if(photo&&!other){
-  return {kind:photo.kind,file:photo.file,label:photo.kind==='cover'?'包装图':'商品图',detail:photo.sku,source:photo.source}
+  return {kind:photo.kind,file:photo.file,label:photo.kind==='cover'?'包装图':'商品图',detail:photo.sku,source:photo.source,caption:photo.caption}
  }
  const unit=!item?.mapping&&box.slots.map((s,i)=>!s.physical&&s.models&&catalog.cards[choices[i]||s.units[0]]).find(c=>c?.photo)
  if(unit)return {kind:'ref',file:unit.photo,label:'模型参考',detail:unit.n}
@@ -267,12 +267,12 @@ function kitPhoto40(game,box,old=false,choices=[]){
 }
 function kitPicture40(game,box,old,choices){
  const p=kitPhoto40(game,box,old,choices)
- return p?kitThumbnail40(p.file,box.n||p.detail,p.label,p.detail,p.source):''
+ return p?kitThumbnail40(p.file,box.n||p.detail,p.label,p.detail,p.source,p.caption):''
 }
-function kitThumbnail40(file,name,label,detail,source=''){
+function kitThumbnail40(file,name,label,detail,source='',caption=''){
  const title=label+' · '+name
  return `<button type="button" class="kit40-photo" aria-haspopup="dialog" aria-label="放大${esc(title)}"
-  data-label="${esc(label)}" data-detail="${esc(detail)}" data-source="${esc(source)}">
+  data-label="${esc(label)}" data-detail="${esc(detail)}" data-source="${esc(source)}"${caption?` data-caption="${esc(caption)}"`:''}>
   <img src="media/${esc(file)}" loading="lazy" decoding="async" alt="${esc(name)}">
   ${label.endsWith('参考')?'<span>'+label+'</span>':label==='套件合照'?'<span>合照</span>':''}
   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M6 10h8m-4-4v8"/></svg></button>`
@@ -311,7 +311,8 @@ function kitViewer40(root){
    image.alt=img.alt
    image.src=img.getAttribute('src')
    const contents=pick?.querySelector('.kit40-contents')?.textContent
-   d.querySelector('.kit40-caption').innerHTML=(contents?esc(contents)+' ':'')+
+   d.querySelector('.kit40-caption').innerHTML=(target.dataset.caption?esc(target.dataset.caption)+'<br>':'')+
+    (contents?esc(contents)+' ':'')+
     (source?`<a class="more" href="${esc(source)}" target="_blank" rel="noopener noreferrer">图片来源 ↗</a>`:'')
    if(group.length>1){
     d.querySelector('[data-prev]').disabled=pos===0
@@ -514,7 +515,9 @@ function kitChooser40(form,old,copy,logs){
   function more(){
    const batch=matched.slice(shown,shown+30)
    results.insertAdjacentHTML('beforeend',batch.map(({box:b,type,subject,bought,family},i)=>{
-    const image=kitPicture40(game,b,vintage(b,query))
+    const isOld=vintage(b,query)
+    const image=kitPicture40(game,b,isOld)
+    const caption=b.photo?.caption&&kitPhoto40(game,b,isOld)?.caption
     const code=codeFor(b,query)
     const start=`<div class="kit40-result">${image}<div class="kit40-offer"><button data-kit="${shown+i}" data-code="${esc(code||'')}" type="button">`
     if(subject)return `${start}<span><b>${esc(subject.n)}</b>
@@ -524,11 +527,12 @@ function kitChooser40(form,old,copy,logs){
     const defaultCards=b.slots.map(s=>cards[s.units[0]])
     const held=defaultCards.filter(c=>c.stockOnly||c.kind==='display')
     const use=type==='kit'&&(held.length===defaultCards.length?'仅收藏':held.length?'部分仅收藏':'')
-    const tag=[bought&&'已购 '+num(bought)+' 盒',b.reviewLabel||(b.preferredBuild?'已复核':''),vintage(b,query)?'旧包装':labels[b.status]||(b.hasOld?'含旧包装':''),kind40[type],use].filter(Boolean).join(' · ')
+    const tag=[bought&&'已购 '+num(bought)+' 盒',b.reviewLabel||(b.preferredBuild?'已复核':''),isOld?'旧包装':labels[b.status]||(b.hasOld?'含旧包装':''),kind40[type],use].filter(Boolean).join(' · ')
     const n=b.slots.reduce((sum,s)=>sum+s.models,0),count=n?n+(b.partial?' 个起':' 个'):type==='box'?'整盒':b.slots.reduce((sum,s)=>sum+s.pieces,0)+' 件'
     const title=esc(b.n).replace(/^(.+?) · /,'<span class="kit40-series">$1<span> · </span></span>').replace(/(（\d{4}）)$/,'<span class="kit40-year">$1</span>')
     return `${start}<span><b>${title}</b>${tag?`<em>${esc(tag)}</em>`:''}
      ${compare&&code?`<small class="kit40-number">${esc(code)}</small>`:''}
+     ${caption?`<small class="kit40-print">${esc(caption)}</small>`:''}
      <small class="kit40-codes">${esc(b.en)}${code?' · '+esc(code):''}</small>
      <small class="kit40-contents">${b.slots.map(s=>esc(s.physical||cards[s.units[0]].n)+' ×'+(s.pieces||s.models)).join(' · ')}</small></span>
      <strong>${n&&b.status!=='preview'?'入库 ':''}${count}</strong></button>
@@ -730,11 +734,13 @@ function kitChooser40(form,old,copy,logs){
     return `<li>${samples[i]}<div>${title}${side}${loadout(choices[i],i)}<small>${s.fitted?esc(s.fitted)+' · ':''}${s.mount?esc(u.mounts[s.mount][0])+' · ':''}${s.armament?esc(u.armaments[s.armament][0])+' · ':''}${s.physical?'实物为'+esc(s.physical)+'，按 '+esc(u.n)+' 入库 · ':''}${u.kind?kind40[u.kind]+' · ':''}${side?'':esc(u.f)+' · '}${esc(u.en)}${u.sub&&!side?' · '+esc(u.sub):''}${u.stockLabel?' · '+esc(u.stockLabel):''}${u.stockOnly?' · 仅收藏':''}</small></div><strong>× ${s.pieces||s.models}</strong></li>`
    }).join('')
    const classic=['old','checked'].includes(stockMode)
+   const caption=box.photo?.caption&&kitPhoto40(game,box,classic,choices)?.caption
    const selectedCode=box.codes?.includes(lastPick?.dataset.code)?lastPick.dataset.code:null
    const visibleCodes=selectedCode?[selectedCode,...box.codes.filter(code=>code!==selectedCode)]:box.codes
    preview.innerHTML=`<div class="kit40-top">${kitPicture40(game,box,classic,choices)}<div><b>${esc(box.n)}</b>
     <small>${esc(box.en)}</small>${visibleCodes?.length?`<small>${visibleCodes.slice(0,2).map(esc).join(' · ')}</small>`:''}</div>
     ${old?'':'<button class="act6" type="button" data-change-kit>重选</button>'}</div>
+   ${caption?`<small class="kit40-print">${esc(caption)}</small>`:''}
    ${box.variants?`<label>整盒拼装方案<select data-kit-build>${[index.get(box.id),...box.variants].map((v,i)=>`<option value="${i}" ${i===(box.build||0)?'selected':''}>${esc(i===0&&box.baseLabel?box.baseLabel:v.n)}${i===box.preferredBuild?' · '+esc(box.reviewLabel||'复核推荐'):''}</option>`).join('')}</select></label>`:''}
    <p>${classic?'旧包装 · ':labels[box.status]?labels[box.status]+' · ':''}每盒内容${box.slots.some(s=>s.units.length>1)||box.variants?' · 多盒沿用同一拼装选择':''}${samples.some(Boolean)?' · 下图为模型参考':''}</p>
    <ul>${lines}</ul>
