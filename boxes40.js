@@ -378,7 +378,7 @@ function kitChooser40(form,old,copy,logs){
   gallery=el.dataset.view==='grid';layout()
   if(first)results.scrollTop=first.offsetTop
  }
- const entries=[],codes=new Map(),allFac=new Set()
+ const entries=[],codes=new Map(),allFac=new Set(),families=new Map()
  const models=Object.entries(cards).filter(([,u])=>!u.kind).map(([k,u])=>{
   allFac.add(u.f)
   return {k,u,q:norm([u.n,u.en,u.f,u.sub,u.stockLabel].join(' '))}
@@ -402,6 +402,11 @@ function kitChooser40(form,old,copy,logs){
    year:name.match(/\b(?:19|20)\d\d\b/)?.[0],bought:bought.get(box.id),
    choice:slots.some(s=>new Set(s.units.map(k=>cards[k].en)).size>1),
    subjects:[box.n.replace(/^战斗(?:巡逻队|部队) · /,''),box.en.replace(/^combat patrol:\s*/i,'')].map(norm)}
+  // Compare the same catalog title across printings, keeping faction and series in the key.
+  const family=box.n.replace(/[（(](?:19|20)\d\d[)）]$/,'').trim()
+  if(!families.has(family))families.set(family,[])
+  families.get(family).push(entry)
+  entry.family=family
   for(const code of box.codes||[])codes.set(code.toUpperCase(),entry)
   entries.push(entry)
  }
@@ -433,7 +438,7 @@ function kitChooser40(form,old,copy,logs){
  }
  // A filter can find a mixed listing, but only an exact code identifies its older packaging.
  const codeFor=(b,query=lookup())=>{
-  if(codes.has(query))return b.codes.find(v=>v.toUpperCase()===query)
+  if(codes.get(query)?.box===b)return b.codes.find(v=>v.toUpperCase()===query)
   if(b.hasOld)return b.codes.find(v=>!b.oldCodes?.includes(v))||b.codes[0]
   return b.codes?.[0]
  }
@@ -497,19 +502,22 @@ function kitChooser40(form,old,copy,logs){
   apply.textContent=matched.length?'查看 '+num(matched.length)+(byCard?' 张卡':' 款'):'收起筛选'
   results.scrollTop=0
   results.innerHTML=''
-  bar.querySelector('p').textContent=byCard&&matched.length?
+  const summary=bar.querySelector('p'),back=bar.querySelector('[data-compare-back]')
+  summary.textContent=byCard&&matched.length?
    `${type?'':'未找到整盒，'}按单位登记散模或改装 · 共 ${matched.length} 张卡，数量按实物填写`:
    matched.length?(exact?'已匹配货号或条码'+(fac||withBox?'，已忽略筛选':''):'共 '+num(matched.length)+' 款'+(reset.hidden?'，请核对版本':'')):
    '没有匹配的商品。请核对筛选条件，也可自填盒内清单。'
   let shown=0
   function more(){
    const batch=matched.slice(shown,shown+30)
-   results.insertAdjacentHTML('beforeend',batch.map(({box:b,type,subject,bought},i)=>{
+   results.insertAdjacentHTML('beforeend',batch.map(({box:b,type,subject,bought,family},i)=>{
     const image=kitPicture40(game,b,vintage(b,query))
     const code=codeFor(b,query)
-    const start=`<div class="kit40-result">${image}<button data-kit="${shown+i}" data-code="${esc(code||'')}" type="button">`
+    const start=`<div class="kit40-result">${image}<div class="kit40-offer"><button data-kit="${shown+i}" data-code="${esc(code||'')}" type="button">`
     if(subject)return `${start}<span><b>${esc(subject.n)}</b>
-     <small>${esc([subject.f,subject.en,subject.sub,subject.stockLabel].filter(Boolean).join(' · '))}</small></span><strong>填数量</strong></button></div>`
+     <small>${esc([subject.f,subject.en,subject.sub,subject.stockLabel].filter(Boolean).join(' · '))}</small></span><strong>填数量</strong></button></div></div>`
+    const siblings=families.get(family)
+    const compare=back.hidden&&siblings.length>1
     const defaultCards=b.slots.map(s=>cards[s.units[0]])
     const held=defaultCards.filter(c=>c.stockOnly||c.kind==='display')
     const use=type==='kit'&&(held.length===defaultCards.length?'仅收藏':held.length?'部分仅收藏':'')
@@ -517,9 +525,11 @@ function kitChooser40(form,old,copy,logs){
     const n=b.slots.reduce((sum,s)=>sum+s.models,0),count=n?n+(b.partial?' 个起':' 个'):type==='box'?'整盒':b.slots.reduce((sum,s)=>sum+s.pieces,0)+' 件'
     const title=esc(b.n).replace(/^(.+?) · /,'<span class="kit40-series">$1<span> · </span></span>').replace(/(（\d{4}）)$/,'<span class="kit40-year">$1</span>')
     return `${start}<span><b>${title}</b>${tag?`<em>${esc(tag)}</em>`:''}
+     ${compare&&code?`<small class="kit40-number">${esc(code)}</small>`:''}
      <small class="kit40-codes">${esc(b.en)}${code?' · '+esc(code):''}</small>
      <small class="kit40-contents">${b.slots.map(s=>esc(s.physical||cards[s.units[0]].n)+' ×'+(s.pieces||s.models)).join(' · ')}</small></span>
-     <strong>${n&&b.status!=='preview'?'入库 ':''}${count}</strong></button></div>`
+     <strong>${n&&b.status!=='preview'?'入库 ':''}${count}</strong></button>
+     ${compare?`<button type="button" data-compare="${shown+i}" aria-label="对比${esc(family)}的 ${siblings.length} 款同名商品">对比同名 ${siblings.length} 款</button>`:''}</div></div>`
    }).join(''))
    shown+=batch.length
    if(shown<matched.length)results.insertAdjacentHTML('beforeend',`<button type="button" data-kit-more>显示更多 · 已显示 ${shown} / ${matched.length}</button>`)
@@ -528,6 +538,26 @@ function kitChooser40(form,old,copy,logs){
   more()
   results.onclick=ev=>{
    if(ev.target.hasAttribute('data-kit-more')){ev.target.remove();more();return}
+   const compare=ev.target.closest('[data-compare]')
+   if(compare){
+    // Keep the loaded pages and original focus target while looking beyond the current filters.
+    const previous={rows:[...results.children],matched,shown,gallery,top:results.scrollTop,title:summary.textContent}
+    matched=families.get(matched[compare.dataset.compare].family)
+    panel.classList.add('kit40-comparing')
+    back.hidden=false
+    summary.textContent='同名对比 · 全部 '+matched.length+' 款'
+    results.replaceChildren();shown=0;more();results.scrollTop=0
+    back.focus({preventScroll:true});bar.scrollIntoView({block:'nearest'})
+    back.onclick=()=>{
+     panel.classList.remove('kit40-comparing')
+     back.hidden=true;back.onclick=null
+     matched=previous.matched;shown=previous.shown;gallery=previous.gallery
+     summary.textContent=previous.title
+     results.replaceChildren(...previous.rows);layout();results.scrollTop=previous.top
+     compare.focus({preventScroll:true});compare.scrollIntoView({block:'nearest'})
+    }
+    return
+   }
    const b=ev.target.closest('[data-kit]')
    if(!b)return
    lastPick=b

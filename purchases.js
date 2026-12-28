@@ -161,7 +161,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
       <button type="button" class="act6 solid6" data-apply-kit>查看结果</button>
      </div>
      <div class="kit40-active"></div>
-     <div class="kit40-bar"><div><p role="status"></p><button type="button" data-kit-reset hidden>清空筛选</button></div><div role="group" aria-label="盒装显示方式">
+     <div class="kit40-bar"><div><p role="status"></p><button type="button" data-kit-reset hidden>清空筛选</button><button type="button" data-compare-back hidden>返回结果</button></div><div role="group" aria-label="盒装显示方式">
       <button type="button" data-view="grid" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>看图</button>
       <button type="button" data-view="list" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 2h2m2 0h12M0 8h2m2 0h12M0 14h2m2 0h12"/></svg>清单</button></div></div>
      <div class="kit40-results"></div><button type="button" data-custom40 class="act6">没找到？自填盒内清单</button></div><div class="kit40-preview"></div>

@@ -30,7 +30,8 @@
 #purchases .kit40-active:not(:empty){margin-top:8px}
 #purchases .kit40-bar{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:6px 0 12px}
 #purchases .kit40-bar>div:first-child{display:flex;align-items:center;gap:0 12px;flex-wrap:wrap}
-#purchases .kit40-bar [data-kit-reset]{color:var(--gold);padding-inline:0;text-decoration:underline;text-underline-offset:4px}
+#purchases .kit40-bar :is([data-kit-reset],[data-compare-back]){color:var(--gold);padding-inline:0;text-decoration:underline;text-underline-offset:4px}
+#purchases .kit40-comparing .kit40-search :is(.kit40-filters,.kit40-quick,.kit40-active,.kit40-extra,[data-kit-reset],[data-custom40]){display:none}
 #purchases .kit40-bar [role=group]{display:flex;border:1px solid var(--hair)}
 #purchases .kit40-bar button{display:flex;align-items:center;gap:7px;padding:6px 12px;min-height:36px;color:var(--muted);font-size:14px}
 #purchases .kit40-bar svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.4;fill:none}
@@ -42,6 +43,11 @@
 #purchases .kit40-add{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
 #purchases .kit40-results [data-add40]{padding:8px 6px}
 #purchases .kit40-results [data-kit]{align-self:stretch;flex:1;padding:5px 0}
+#purchases .kit40-offer{flex:1;min-width:0;display:flex;flex-direction:column;align-self:stretch}
+#purchases .kit40-results [data-compare]{min-height:36px;padding:5px 0;border-top:1px solid var(--hair);color:var(--gold);font:13px/1.4 var(--sans);justify-content:center;gap:7px}
+#purchases .kit40-results [data-compare]:before{content:"";width:11px;height:10px;border:1px solid currentColor;background:linear-gradient(currentColor,currentColor) center/1px 100% no-repeat}
+#purchases .kit40-results [data-compare]:hover{background:var(--soft);color:var(--fg)}
+#purchases .kit40-results .kit40-number{display:none}
 #purchases .kit40-year{white-space:nowrap}
 #purchases .kit40 strong,#purchases .kit40 b{color:var(--gold);font:600 16px/1.5 var(--serif)}
 #purchases .kit40 strong,.kit40-top button{flex:none}
@@ -93,11 +99,13 @@
 #purchases .kit40-gallery [data-kit]{flex-direction:column;align-items:flex-start;gap:7px;padding:9px 12px 10px}
 #purchases .kit40-gallery :is(.kit40-series,.kit40-codes){display:block;font:13px/1.55 var(--sans);color:var(--muted)}
 #purchases .kit40-gallery .kit40-series span{display:none}
-#purchases .kit40-gallery .kit40-contents{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+#purchases .kit40:not(.kit40-comparing) .kit40-gallery .kit40-contents{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+#purchases .kit40-comparing .kit40-contents{display:block}
 #purchases .kit40-gallery b{color:var(--fg)}
 #purchases .kit40-gallery strong{display:flex;align-items:center;justify-content:space-between;width:100%;font:600 14px/1.5 var(--sans)}
 #purchases .kit40-gallery strong:after{content:"";width:7px;height:7px;margin-right:3px;border-width:1px 1px 0 0;border-style:solid;transform:rotate(45deg)}
-#purchases .kit40-gallery .kit40-result:has(.kit40-photo:not([hidden])) :is(.kit40-codes,.kit40-contents){display:none}
+#purchases .kit40:not(.kit40-comparing) .kit40-gallery .kit40-result:has(.kit40-photo:not([hidden])) :is(.kit40-codes,.kit40-contents){display:none}
+#purchases .kit40-gallery .kit40-result:has(.kit40-photo:not([hidden])) .kit40-number{display:block;font:12px/1.55 var(--sans);font-variant-numeric:tabular-nums;color:var(--muted)}
 #purchases .kit40-gallery .kit40-missing{margin:10px 12px 0}
 #purchases .kit40-view[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(850px,94vw);max-width:96vw;height:min(90dvh,980px);max-height:95dvh;padding:0;overflow:hidden}
 #purchases .kit40-view::backdrop{background:#060505d9}
@@ -141,7 +149,7 @@
  #purchases .kit40-quick button{padding-inline:6px}
  #purchases .kit40-quick [data-refine]{gap:4px}
  #purchases .kit40-extra select{padding-inline:6px}
- #purchases .kit40-bar [data-kit-reset]{font-size:13px}
+ #purchases .kit40-bar :is([data-kit-reset],[data-compare-back]){font-size:13px}
  #purchases .kit40-preview .kit40-top:has(.kit40-photo){display:grid;grid-template-columns:auto minmax(0,1fr)}
  #purchases .kit40-preview .kit40-top .kit40-photo{grid-row:span 2;width:32vw}
  #purchases .kit40-preview [data-change-kit]{justify-self:start}
