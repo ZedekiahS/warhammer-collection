@@ -346,6 +346,10 @@ const kitSeries40=[
  ['战吼',/^战吼|\bwarcry\b/i],['地下世界',/^地下世界|\b(underworlds|whu)\b/i],
  ['地形与场景',/^(地形|场景)|\b(terrain|battlezone|realm of battle)\b/i]
 ]
+// Keep faction, series and loadout in the comparison key. Only remove a trailing edition label.
+function kitFamily40(title){
+ return title.replace(/[（(](?:(?:19|20)\d\d(?:\s+[^）)]+)?|旧版|新版|旧款|新款|旧装|新装|早期版)[)）]$/,'').trim()
+}
 function kitChooser40(form,old,copy,logs){
  const game=form.elements.game.value,catalog=kitCatalogs.get(game),index=kitIndex.get(game)
  const panel=form.querySelector('.kit40'),e=form.elements,search=panel.querySelector('[type=search]')
@@ -402,8 +406,7 @@ function kitChooser40(form,old,copy,logs){
    year:name.match(/\b(?:19|20)\d\d\b/)?.[0],bought:bought.get(box.id),
    choice:slots.some(s=>new Set(s.units.map(k=>cards[k].en)).size>1),
    subjects:[box.n.replace(/^战斗(?:巡逻队|部队) · /,''),box.en.replace(/^combat patrol:\s*/i,'')].map(norm)}
-  // Compare the same catalog title across printings, keeping faction and series in the key.
-  const family=box.n.replace(/[（(](?:19|20)\d\d[)）]$/,'').trim()
+  const family=kitFamily40(box.n)
   if(!families.has(family))families.set(family,[])
   families.get(family).push(entry)
   entry.family=family

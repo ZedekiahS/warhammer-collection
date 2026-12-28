@@ -31,6 +31,9 @@ const boxes40={cards,boxes:[
   const search='.kit40-search input',click=s=>p.click(s),view='.kit40-view[open]'
   const src=s=>p.getAttribute(s+' img','src')
   await p.goto(home+'me.html#purchases/40k/new-box')
+  const editions=['远灯会（2026）','远灯会（旧版）','远灯会（2007 含颜料）','远灯会(新版)','远灯会（重武器）','远灯会（五人）']
+  assert.deepEqual(await p.evaluate(ns=>ns.map(kitFamily40),editions),
+   ['远灯会','远灯会','远灯会','远灯会','远灯会（重武器）','远灯会（五人）'])
   assert.equal(await p.locator('.kit40-gallery [data-kit]').count(),5)
   assert.equal(await p.locator('.kit40-result:nth-child(4) img').count(),0)
   await p.waitForSelector('.kit40-missing')
