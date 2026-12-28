@@ -158,6 +158,8 @@ const {readFile}=require('node:fs/promises')
   await p.goto(root+'#lists')
   await p.click('[data-run="fac:lamp"]')
   await p.click('.tally6 a[href="#build"]')
+  // The previous view already contains a hidden unit list until hashchange renders the new one.
+  await p.waitForSelector('.bench6[data-view="build"] #hit6 .take6 .model-thumb.portrait')
   assert(await roomForName('#hit6 .take6'))
   await p.click('#hit6 [data-run="add:a1"]')
   await p.click('.tally6 a[href="#opts"]')

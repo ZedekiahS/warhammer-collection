@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from build import shared_style
-from model_media import copy_media, model_images
+from model_media import box_images, copy_media, model_images
 
 ROOT = Path(__file__).resolve().parent
 HH_STORE = {"army": "liber-cn-rosters-v1", "own": "liber-cn-owned-v1", "mine": "liber-cn-mine-v1"}
@@ -611,15 +611,16 @@ def main():
         stats["hh"] = {"href": args.hh, "count": args.hh_count, "unit": "张单位卡", "store": HH_STORE}
     if args.data:
         if args.hh:
-            model_images(args.data, args.out, "hh")
+            figures = model_images(args.data, args.out, "hh")
             boxes = game_boxes(args.data, "hh", args.hh_data)
             if boxes:
+                box_images(args.data, args.out, "hh", boxes, figures)
                 journals.setdefault("catalogs", {})["hh"] = boxes
         for key, title, edition, accent in GAMES[1:]:
             source = args.data / f"{key}.json"
             if source.exists():
                 data = json.loads(source.read_text(encoding="utf-8"))
-                model_images(args.data, args.out, key, data["units"])
+                figures = model_images(args.data, args.out, key, data["units"])
                 stock_rules(args.data, key, data)
                 tenth = None
                 if key == "40k":
@@ -627,6 +628,7 @@ def main():
                     if pack := journals.get("missions10"):
                         copy_media(args.data, args.out, pack["layouts"] + [d["map"] for d in pack["deployments"]])
                     if journals.get("boxes40", {}).get("boxes"):
+                        box_images(args.data, args.out, key, journals["boxes40"], figures)
                         data["boxCatalog"] = True
                     archive = args.data / "40k-10.json"
                     if archive.is_file():
@@ -661,6 +663,7 @@ def main():
                 else:
                     boxes = game_boxes(args.data, key, data)
                     if boxes:
+                        box_images(args.data, args.out, key, boxes, figures)
                         journals.setdefault("catalogs", {})[key] = boxes
                         data["boxCatalog"] = True
                 (args.out / f"{key}.html").write_text(page(data, title, accent, None, key, args.data / "art", tenth), encoding="utf-8")

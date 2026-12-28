@@ -25,7 +25,7 @@ def copy_media(folder, out, files):
 def model_images(folder, out, key, rows=None):
     path = folder / f"models-{key}.json"
     if not path.is_file():
-        return
+        return {}
     figures = json.loads(path.read_text(encoding="utf-8-sig"))
     files = []
     for k, row in figures.items():
@@ -43,3 +43,31 @@ def model_images(folder, out, key, rows=None):
                 raise ValueError(f"模型图没有对应的单位卡: {key} / {k}")
             units[k]["figure"] = figure
     copy_media(folder, out, files)
+    return figures
+
+
+def box_images(folder, out, key, catalog, figures):
+    """Use the actual product code for a box. A unit photo is only a visual reference."""
+    for k, card in catalog["cards"].items():
+        figure = figures.get(k)
+        if not figure:
+            continue
+        if figure["kind"] != 2:
+            card["photo"] = figure["file"]
+        elif figure["en"].casefold() == card["en"].casefold():
+            # Show named groups only beside a component, never as the box itself.
+            card["groupPhoto"] = {"file": figure["file"], "n": figure["n"]}
+    path = folder / f"box-photos-{key}.json"
+    if not path.is_file():
+        return
+    photos = json.loads(path.read_text(encoding="utf-8-sig"))
+    boxes = {b["id"]: b for b in catalog["boxes"]}
+    for product, photo in photos.items():
+        b = boxes.get(product)
+        if (not b or photo["sku"] not in [product, *b.get("codes", [])]
+                or not photo["source"].startswith("https://")
+                or photo["kind"] not in ("cover", "product", "ref")
+                or (photo["kind"] == "ref" and not photo.get("subject", "").strip())):
+            raise ValueError(f"盒装图片与商品编号、类别或来源不符: {key} / {product}")
+        b["photo"] = photo
+    copy_media(folder, out, [photo["file"] for photo in photos.values()])

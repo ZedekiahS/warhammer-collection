@@ -249,6 +249,103 @@ function changeKit40(initial,old,next){
  return [[g.own,JSON.stringify(after)],[g.mine,JSON.stringify(summary)]]
 }
 
+// Only the catalog supplies image paths. Receipts keep their original, image-free format.
+function kitPhoto40(game,box,old=false,choices=[]){
+ if(!box)return
+ const catalog=kitCatalogs.get(game),item=box.source?boxById40(box.source,0,game):box
+ const photo=item?.photo
+ if(photo?.kind==='ref')return {kind:'ref',file:photo.file,label:'模型参考',detail:photo.subject,source:photo.source}
+ // A reissue can share a manifest with a retired box. Prefer a unit to the wrong cover.
+ const oldPhoto=item?.oldCodes?.includes(photo?.sku)
+ const other=photo&&item.hasOld&&item.status!=='old'&&!!oldPhoto!==!!old
+ if(photo&&!other){
+  return {kind:photo.kind,file:photo.file,label:photo.kind==='cover'?'包装图':'商品图',detail:photo.sku,source:photo.source}
+ }
+ const unit=!item?.mapping&&box.slots.map((s,i)=>!s.physical&&s.models&&catalog.cards[choices[i]||s.units[0]]).find(c=>c?.photo)
+ if(unit)return {kind:'ref',file:unit.photo,label:'模型参考',detail:unit.n}
+ if(other)return {kind:'ref',file:photo.file,label:oldPhoto?'旧版参考':'新版参考',detail:photo.sku,source:photo.source}
+}
+function kitPicture40(game,box,old,choices){
+ const p=kitPhoto40(game,box,old,choices)
+ return p?kitThumbnail40(p.file,box.n||p.detail,p.label,p.detail,p.source):''
+}
+function kitThumbnail40(file,name,label,detail,source=''){
+ const title=label+' · '+name
+ return `<button type="button" class="kit40-photo" aria-haspopup="dialog" aria-label="放大${esc(title)}"
+  data-label="${esc(label)}" data-detail="${esc(detail)}" data-source="${esc(source)}">
+  <img src="media/${esc(file)}" loading="lazy" decoding="async" alt="${esc(name)}">
+  ${label.endsWith('参考')?'<span>'+label+'</span>':label==='套件合照'?'<span>合照</span>':''}
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M6 10h8m-4-4v8"/></svg></button>`
+}
+function kitViewer40(root){
+ root.addEventListener('error',event=>{
+  const button=event.target.closest?.('.kit40-photo')
+  if(button&&!button.hidden){
+   button.hidden=true
+   button.insertAdjacentHTML('afterend','<span class="kit40-missing">图片不可用</span>')
+  }
+ },true)
+ root.addEventListener('click',event=>{
+  const button=event.target.closest('.kit40-photo')
+  if(!button)return
+  const d=document.createElement('dialog'),row=button.closest('.kit40-result')
+  const group=row?[...row.parentElement.querySelectorAll('.kit40-photo:not([hidden])')]:[button]
+  let pos=group.indexOf(button)
+  d.className='kit40-view'
+  d.setAttribute('aria-labelledby','kit40-view-title')
+  d.innerHTML=`<header><div aria-live="polite"><small></small><h2 id="kit40-view-title"></h2></div>
+   <button type="button" class="act6" autofocus data-close>关闭</button></header>
+   <img alt=""><p hidden>图片不可用，请核对下方清单。</p><footer><div class="kit40-caption"></div><div class="buy-actions">
+   ${group.length>1?'<button class="act6" type="button" data-prev>上一张</button><button class="act6" type="button" data-next>下一张</button>':''}
+   ${row?'<button class="act6 solid6" type="button" data-select>选这款</button>':''}</div></footer>`
+  const image=d.querySelector('img'),notice=d.querySelector('p')
+  image.onerror=()=>{image.hidden=true;notice.hidden=false}
+  function display(){
+   const target=group[pos],img=target.querySelector('img'),{label,detail,source}=target.dataset
+   const pick=target.parentElement.querySelector('[data-kit]')
+   const code=pick?.dataset.code
+   d.querySelector('header small').textContent=label+' · '+(source&&label!=='模型参考'?'货号 ':'')+detail+
+    (code&&code!==detail?' · 目录编号 '+code:'')
+   d.querySelector('h2').textContent=img.alt
+   image.hidden=false;notice.hidden=true
+   image.alt=img.alt
+   image.src=img.getAttribute('src')
+   const contents=pick?.querySelector('.kit40-contents')?.textContent
+   d.querySelector('.kit40-caption').innerHTML=(contents?esc(contents)+' ':'')+
+    (source?`<a class="more" href="${esc(source)}" target="_blank" rel="noopener noreferrer">图片来源 ↗</a>`:'')
+   if(group.length>1){
+    d.querySelector('[data-prev]').disabled=pos===0
+    d.querySelector('[data-next]').disabled=pos===group.length-1
+   }
+   if(pick)d.querySelector('[data-select]').onclick=()=>{d.close();pick.click()}
+  }
+  function move(delta){
+   if(group[pos+delta]){pos+=delta;display()}
+  }
+  d.onclick=e=>{
+   if(e.target===d||e.target.hasAttribute('data-close'))d.close()
+   if(e.target.hasAttribute('data-prev'))move(-1)
+   if(e.target.hasAttribute('data-next'))move(1)
+  }
+  d.onkeydown=e=>{
+   if(e.key==='ArrowLeft')move(-1)
+   if(e.key==='ArrowRight')move(1)
+  }
+  d.onclose=()=>d.remove()
+  root.append(d);display();d.showModal()
+ })
+}
+
+// Series are labels printed in the catalog, independent of a kit's game rules or suitability for play.
+const kitSeries40=[
+ ['战斗巡逻队',/^战斗巡逻队|\bcombat patrol\b/i],['跳帮巡逻队',/^跳帮巡逻队|\bboarding patrol\b/i],
+ ['战斗部队',/^战斗部队|\bbattleforce\b/i],['先锋军',/^先锋军|\bspearhead:/i],
+ ['入门与起始套装',/入门套装|起始套装|核心套装|首发盒|starter (set|box)|introductory set|start collecting|getting started/i],
+ ['军团通用',/^军团通用/],['营团',/^营团|\bbattalion\b/i],['战区',/^战区|\bkill ?zone\b/i],
+ ['杀戮小队',/^杀戮小队|\bkill team\b/i],['暗影战争',/^暗影战争|\bshadow war:/i],
+ ['战吼',/^战吼|\bwarcry\b/i],['地下世界',/^地下世界|\b(underworlds|whu)\b/i],
+ ['地形与场景',/^(地形|场景)|\b(terrain|battlezone|realm of battle)\b/i]
+]
 function kitChooser40(form,old,copy,logs){
  const game=form.elements.game.value,catalog=kitCatalogs.get(game),index=kitIndex.get(game)
  const panel=form.querySelector('.kit40'),e=form.elements,search=panel.querySelector('[type=search]')
@@ -256,6 +353,31 @@ function kitChooser40(form,old,copy,logs){
  const submit=form.querySelector('[type=submit]'),cards=catalog.cards
  const norm=s=>s.toLowerCase().normalize('NFKD').replace(/\p{M}|[\s'’·:：()（）,，-]/gu,'')
  const filters=panel.querySelector('[data-kit-type]'),faction=panel.querySelector('[data-kit-fac]')
+ const bar=panel.querySelector('.kit40-bar'),views=bar.querySelector('[role=group]')
+ const quick=panel.querySelector('.kit40-quick'),extra=panel.querySelector('.kit40-extra'),active=panel.querySelector('.kit40-active')
+ const refine=quick.querySelector('[data-refine]'),reset=bar.querySelector('[data-kit-reset]')
+ const primary=quick.querySelector('[data-series]'),covers=quick.querySelector('[data-covers]')
+ const field=key=>extra.querySelector('[data-'+key+'-filter]')
+ const series=field('series'),pictures=field('image'),purchased=field('bought'),size=field('size')
+ const builds=field('build'),years=field('year'),order=extra.querySelector('[data-order]'),apply=extra.querySelector('[data-apply-kit]')
+ const bought=new Map()
+ for(const p of logs){
+  if(p.game!==game||!p.kit40)continue
+  const id=p.kit40.source||p.kit40.id
+  if(id!=='custom')bought.set(id,(bought.get(id)||0)+p.qty)
+ }
+ let gallery=true,lastPick,age=''
+ function layout(){
+  const available=results.childElementCount>1&&!!results.querySelector('.kit40-photo:not([hidden])')
+  views.hidden=!available
+  results.classList.toggle('kit40-gallery',available&&gallery)
+  for(const el of views.children)el.setAttribute('aria-pressed',String((el.dataset.view==='grid')===gallery))
+ }
+ for(const el of views.children)el.onclick=()=>{
+  const first=[...results.querySelectorAll('.kit40-result')].find(r=>r.offsetTop+r.offsetHeight>results.scrollTop)
+  gallery=el.dataset.view==='grid';layout()
+  if(first)results.scrollTop=first.offsetTop
+ }
  const entries=[],codes=new Map(),allFac=new Set()
  const models=Object.entries(cards).filter(([,u])=>!u.kind).map(([k,u])=>{
   allFac.add(u.f)
@@ -274,7 +396,11 @@ function kitChooser40(form,old,copy,logs){
   const initial=box.preferredBuild?boxById40(box.id,box.preferredBuild,game):box
   const sealed=initial.slots.every(s=>cards[s.units[0]].kind==='box')
   const type=sealed?'box':units.some(u=>!u.kind)?'kit':units.some(u=>u.kind==='display')?'display':units[0].kind
-  const entry={box:initial,fac,q,title:norm(box.n+box.en),type,
+  const name=box.n+' '+box.en,count=initial.slots.reduce((n,s)=>n+s.models,0)
+  const entry={box:initial,fac,q,title:norm(box.n+box.en),type,count,
+   series:kitSeries40.filter(([,pattern])=>pattern.test(name)).map(([label])=>label),
+   year:name.match(/\b(?:19|20)\d\d\b/)?.[0],bought:bought.get(box.id),
+   choice:slots.some(s=>new Set(s.units.map(k=>cards[k].en)).size>1),
    subjects:[box.n.replace(/^战斗(?:巡逻队|部队) · /,''),box.en.replace(/^combat patrol:\s*/i,'')].map(norm)}
   for(const code of box.codes||[])codes.set(code.toUpperCase(),entry)
   entries.push(entry)
@@ -283,15 +409,35 @@ function kitChooser40(form,old,copy,logs){
  if(entries.some(x=>x.box.hasOld))types.add('old')
  for(const option of [...filters.options])if(option.value&&option.value!=='model'&&!types.has(option.value))option.remove()
  for(const name of [...allFac].sort((a,b)=>a.localeCompare(b,'zh-CN')))faction.add(new Option(name,name))
+ const sets=new Set(entries.flatMap(x=>x.series))
+ for(const [label] of kitSeries40)if(sets.has(label))series.add(new Option(label,label))
+ const values=new Set(entries.map(x=>x.year).filter(Boolean))
+ for(const year of [...values].sort().reverse())years.add(new Option(year+' 年',year))
+ const favorite={'40k':'战斗巡逻队',hh:'军团通用',aos:'先锋军',kt:'战区',tow:'营团'}[game]
+ primary.textContent=favorite
+ const hasCover=entries.some(x=>x.box.photo?.kind==='cover')
+ series.parentElement.hidden=!sets.size
+ years.parentElement.hidden=!values.size
+ for(const el of quick.querySelectorAll('[data-age]'))el.hidden=!types.has(el.dataset.age)
+ for(const opt of [...builds.options]){
+  if(opt.value==='variant'&&!entries.some(x=>x.box.variants?.length)||opt.value==='choice'&&!entries.some(x=>x.choice))opt.remove()
+ }
+ builds.parentElement.hidden=builds.length===1
  const source=old||copy
  let box=kitOf40(source),choices=source?.kit40.choices.slice()||[],weapons=source?.kit40.weapons?.slice()||[]
  let stockMode=source?.kit40.stockMode
  const edition=kitGame(game).edition||kitLabel(game)
- const vintage=b=>{
-  const query=search.value.trim().toUpperCase()
-  const code=codes.has(query)?query:b.codes?.[0]?.toUpperCase()
-  return b.status==='old'||b.oldCodes?.some(v=>v.toUpperCase()===code)
+ const lookup=()=>{
+  const s=search.value.trim().toUpperCase()
+  return codes.has(s)?s:/^[\d -]+$/.test(s)?s.replace(/[ -]/g,''):s
  }
+ // A filter can find a mixed listing, but only an exact code identifies its older packaging.
+ const codeFor=(b,query=lookup())=>{
+  if(codes.has(query))return b.codes.find(v=>v.toUpperCase()===query)
+  if(b.hasOld)return b.codes.find(v=>!b.oldCodes?.includes(v))||b.codes[0]
+  return b.codes?.[0]
+ }
+ const vintage=(b,query=lookup())=>b.status==='old'||b.oldCodes?.some(v=>v.toUpperCase()===query)
  if(copy){
   e.product.value=copy.name
   if(!stockMode&&box?.status==='old')stockMode='old'
@@ -300,6 +446,8 @@ function kitChooser40(form,old,copy,logs){
   ...box.source&&{source:box.source},...stockMode&&{stockMode},...weapons.some(Boolean)&&{weapons:choices.map((_,i)=>weapons[i]||'')}}:null
  const plan=()=>box&&box.status!=='preview'&&kitRows40({game,kit40:recipe(),qty:Number(e.qty.value),id:old?.id||'new'})
  const labels={old:'旧包装',preview:'预告'}
+ const unitPhoto=u=>u.photo?kitThumbnail40(u.photo,u.n,'模型参考',u.en):
+  u.groupPhoto?kitThumbnail40(u.groupPhoto.file,u.n,'套件合照',u.groupPhoto.n+'，含其他模型'):''
  function choose(b,priorWeapons){
   if(b.id!=='custom'&&(!box||b.id!==box.id))stockMode=vintage(b)?'old':undefined
   if(!box&&b.id==='custom')stockMode=undefined
@@ -313,53 +461,86 @@ function kitChooser40(form,old,copy,logs){
  function list(){
   const words=search.value.replace(/(?:战斗)?巡逻(?:队|盒)?/g,' 巡逻 ').replace(/战斗部队/g,' 战斗部队 ')
    .split(/\s+/).map(norm).filter(w=>w&&w!=='40k')
-  const exact=codes.get(search.value.trim().toUpperCase()),type=filters.value,fac=faction.value
-  const matches=x=>(!fac||x.fac.has(fac))&&(!type||type===x.box.status||type==='old'&&x.box.hasOld||type==='now'&&!x.box.status||
-   type===x.type&&x.box.status!=='preview')
-  const matched=exact?[exact]:type==='model'?[]:entries.filter(x=>matches(x)&&words.every(w=>x.q.includes(w)))
-  const byCard=!exact&&(type==='model'||!type&&words.length&&!matched.length)
+  const query=lookup(),exact=codes.get(query),type=filters.value,fac=faction.value
+  const wantModel=type==='model',pic=pictures.value,sort=order.value
+  const withBox=age||type||series.value||size.value||builds.value||years.value||purchased.value||pic
+  const matches=x=>{
+   const b=x.box
+   if(fac&&!x.fac.has(fac)||!words.every(w=>x.q.includes(w)))return false
+   if(age==='old'&&b.status!=='old'&&!b.hasOld||age==='now'&&b.status)return false
+   if(type&&type!==age&&!(type===b.status||type===x.type&&b.status!=='preview'))return false
+   if(series.value&&!x.series.includes(series.value)||years.value&&years.value!==x.year)return false
+   if(purchased.value&&!!x.bought!==(purchased.value==='yes'))return false
+   if(builds.value==='variant'&&!b.variants?.length||builds.value==='choice'&&!x.choice)return false
+   if(size.value&&(!x.count||([1,5,10,20].find(n=>x.count<=n)||21)!==+size.value))return false
+   return true
+  }
+  let matched=exact?[exact]:wantModel?[]:entries.filter(matches)
+  const byCard=!exact&&(wantModel||!withBox&&words.length&&!matched.length)
   if(byCard)for(const {k,u,q} of models){
    if(fac&&u.f!==fac||!words.every(w=>q.includes(w)))continue
    const box={id:'custom',n:u.n,en:u.en,slots:[{models:1,units:[k]}]}
    matched.push({box,subject:u,title:norm(u.n+u.en),subjects:[norm(u.n),norm(u.en)]})
   }
+  const photoKind=x=>kitPhoto40(game,x.box,vintage(x.box,query))?.kind||'none'
+  if(!exact&&pic)matched=matched.filter(x=>pic==='any'?photoKind(x)!=='none':photoKind(x)===pic)
   const rank=x=>!words.every(w=>x.title.includes(w))?2:
    x.subjects.some(s=>words.some(w=>s.startsWith(w)))?0:1
-  if(!exact)matched.sort((a,b)=>rank(a)-rank(b)||Number(!!a.box.status)-Number(!!b.box.status))
+  if(!exact){
+   const priority={cover:0,product:1,ref:2,none:3}
+   if(sort==='photo')for(const x of matched)x.priority=priority[photoKind(x)]
+   const compare={name:(a,b)=>a.box.n.localeCompare(b.box.n,'zh-CN'),more:(a,b)=>b.count-a.count,
+    less:(a,b)=>(a.count||Infinity)-(b.count||Infinity),year:(a,b)=>(b.year||0)-(a.year||0),photo:(a,b)=>a.priority-b.priority}[sort]
+   matched.sort((a,b)=>compare?.(a,b)||rank(a)-rank(b)||Number(!!a.box.status)-Number(!!b.box.status))
+  }
+  showFilters()
+  apply.textContent=matched.length?'查看 '+num(matched.length)+(byCard?' 张卡':' 款'):'收起筛选'
   results.scrollTop=0
-  results.innerHTML=byCard&&matched.length?
-   `<p>${type?'':'未找到整盒，'}按单位登记散模或改装 · 共 ${matched.length} 张卡，数量按实物填写</p>`:
-   matched.length?`<p>${exact?'匹配货号或条码':'共 '+matched.length+' 款 · 同名商品请核对版本或条码'}</p>`:
-   '<p>没有匹配的商品。请核对筛选条件，也可自填盒内清单。</p>'
+  results.innerHTML=''
+  bar.querySelector('p').textContent=byCard&&matched.length?
+   `${type?'':'未找到整盒，'}按单位登记散模或改装 · 共 ${matched.length} 张卡，数量按实物填写`:
+   matched.length?(exact?'已匹配货号或条码'+(fac||withBox?'，已忽略筛选':''):'共 '+num(matched.length)+' 款'+(reset.hidden?'，请核对版本':'')):
+   '没有匹配的商品。请核对筛选条件，也可自填盒内清单。'
   let shown=0
   function more(){
    const batch=matched.slice(shown,shown+30)
-   results.insertAdjacentHTML('beforeend',batch.map(({box:b,type,subject},i)=>{
-    if(subject)return `<button data-kit="${shown+i}" type="button"><span><b>${esc(subject.n)}</b>
-     <small>${esc([subject.f,subject.en,subject.sub,subject.stockLabel].filter(Boolean).join(' · '))}</small></span><strong>填数量</strong></button>`
+   results.insertAdjacentHTML('beforeend',batch.map(({box:b,type,subject,bought},i)=>{
+    const image=kitPicture40(game,b,vintage(b,query))
+    const code=codeFor(b,query)
+    const start=`<div class="kit40-result">${image}<button data-kit="${shown+i}" data-code="${esc(code||'')}" type="button">`
+    if(subject)return `${start}<span><b>${esc(subject.n)}</b>
+     <small>${esc([subject.f,subject.en,subject.sub,subject.stockLabel].filter(Boolean).join(' · '))}</small></span><strong>填数量</strong></button></div>`
     const defaultCards=b.slots.map(s=>cards[s.units[0]])
     const held=defaultCards.filter(c=>c.stockOnly||c.kind==='display')
     const use=type==='kit'&&(held.length===defaultCards.length?'仅收藏':held.length?'部分仅收藏':'')
-    const tag=[b.reviewLabel||(b.preferredBuild?'已复核':''),vintage(b)?'旧包装':labels[b.status]||(b.hasOld?'含旧包装':''),kind40[type],use].filter(Boolean).join(' · ')
-    const code=exact?b.codes.find(v=>v.toUpperCase()===search.value.trim().toUpperCase()):b.codes?.[0]
+    const tag=[bought&&'已购 '+num(bought)+' 盒',b.reviewLabel||(b.preferredBuild?'已复核':''),vintage(b,query)?'旧包装':labels[b.status]||(b.hasOld?'含旧包装':''),kind40[type],use].filter(Boolean).join(' · ')
     const n=b.slots.reduce((sum,s)=>sum+s.models,0),count=n?n+(b.partial?' 个起':' 个'):type==='box'?'整盒':b.slots.reduce((sum,s)=>sum+s.pieces,0)+' 件'
-    return `<button data-kit="${shown+i}" type="button">
-     <span><b>${esc(b.n)}</b>${tag?`<em>${tag}</em>`:''}<small>${esc(b.en)}${code?' · '+esc(code):''}</small>
-     <small>${b.slots.map(s=>esc(s.physical||cards[s.units[0]].n)+' ×'+(s.pieces||s.models)).join(' · ')}</small></span>
-     <strong>${count}</strong></button>`
+    const title=esc(b.n).replace(/^(.+?) · /,'<span class="kit40-series">$1<span> · </span></span>').replace(/(（\d{4}）)$/,'<span class="kit40-year">$1</span>')
+    return `${start}<span><b>${title}</b>${tag?`<em>${esc(tag)}</em>`:''}
+     <small class="kit40-codes">${esc(b.en)}${code?' · '+esc(code):''}</small>
+     <small class="kit40-contents">${b.slots.map(s=>esc(s.physical||cards[s.units[0]].n)+' ×'+(s.pieces||s.models)).join(' · ')}</small></span>
+     <strong>${n&&b.status!=='preview'?'入库 ':''}${count}</strong></button></div>`
    }).join(''))
    shown+=batch.length
    if(shown<matched.length)results.insertAdjacentHTML('beforeend',`<button type="button" data-kit-more>显示更多 · 已显示 ${shown} / ${matched.length}</button>`)
+   layout()
   }
   more()
   results.onclick=ev=>{
    if(ev.target.hasAttribute('data-kit-more')){ev.target.remove();more();return}
-   const b=ev.target.closest('[data-kit]');if(b)choose(matched[+b.dataset.kit].box)
+   const b=ev.target.closest('[data-kit]')
+   if(!b)return
+   lastPick=b
+   choose(matched[+b.dataset.kit].box)
+   if(box.id!=='custom'){
+    preview.querySelector('[data-change-kit]').focus({preventScroll:true})
+    preview.querySelector('.kit40-top').scrollIntoView({block:'nearest'})
+   }
   }
   search.onkeydown=ev=>{
    if(ev.key!=='Enter')return
    ev.preventDefault()
-   if(matched.length===1)choose(matched[0].box)
+   if(matched.length===1)results.querySelector('[data-kit]').click()
   }
  }
  function totals(){
@@ -372,11 +553,68 @@ function kitChooser40(form,old,copy,logs){
   const desc=[inv.n&&num(inv.n)+' 个模型',...inv.extra].filter(Boolean).join(' · ')
   target.innerHTML=`${old?'本笔合计':'将加入收藏'} <b>${desc}</b> · ${num(e.qty.value)} 盒${loose?`，含 ${loose} 个未满编散模`:''}`
  }
- filters.onchange=faction.onchange=list
+ const ages=[...quick.querySelectorAll('[data-age]')],advanced=[...extra.querySelectorAll('select')]
+ const onlyBoxes=[series,purchased,size,builds,years]
+ function showFilters(){
+  const model=filters.value==='model'
+  for(const el of ages){
+   el.hidden=model||filters.value==='preview'||!types.has(el.dataset.age)
+   el.setAttribute('aria-pressed',String(age===el.dataset.age))
+  }
+  primary.hidden=model||!sets.has(favorite)
+  primary.setAttribute('aria-pressed',String(series.value===favorite))
+  covers.hidden=model||!hasCover
+  covers.setAttribute('aria-pressed',String(pictures.value==='cover'))
+  for(const el of onlyBoxes)el.parentElement.hidden=model||el.length<2
+  for(const opt of pictures.options)opt.disabled=model&&['cover','product'].includes(opt.value)
+  for(const opt of order.options)opt.disabled=model&&['year','more','less'].includes(opt.value)
+  const used=advanced.filter(el=>el.value)
+  reset.hidden=!(used.length||age||filters.value||faction.value||search.value)
+  active.replaceChildren()
+  if(extra.hidden)for(const el of used){
+   if(el===series&&el.value===favorite||el===pictures&&el.value==='cover')continue
+   const button=document.createElement('button'),title=el.selectedOptions[0].text
+   button.type='button';button.textContent=title+' ×'
+   button.setAttribute('aria-label','移除条件 '+title)
+   button.onclick=()=>{el.value='';list();refine.focus({preventScroll:true})}
+   active.append(button)
+  }
+ }
+ refine.onclick=()=>{
+  extra.hidden=!extra.hidden
+  refine.setAttribute('aria-expanded',String(!extra.hidden))
+  showFilters()
+ }
+ apply.onclick=()=>{refine.click();refine.focus({preventScroll:true});bar.scrollIntoView({block:'nearest'})}
+ for(const el of ages)el.onclick=()=>{
+  age=age===el.dataset.age?'':el.dataset.age
+  if(['','old','now'].includes(filters.value))filters.value=age
+  list()
+ }
+ primary.onclick=()=>{series.value=series.value===favorite?'':favorite;list()}
+ covers.onclick=()=>{pictures.value=pictures.value==='cover'?'':'cover';list()}
+ filters.onchange=()=>{
+  const type=filters.value
+  if(['old','now'].includes(type))age=type
+  if(!type||type==='preview'||type==='model')age=''
+  if(type==='model'){
+   for(const el of onlyBoxes)el.value=''
+   if(['cover','product'].includes(pictures.value))pictures.value=''
+   if(['year','more','less'].includes(order.value))order.value=''
+  }
+  list()
+ }
+ faction.onchange=list
+ for(const el of advanced)el.onchange=list
+ reset.onclick=()=>{
+  age='';search.value=''
+  for(const el of [faction,filters,...advanced])el.value=''
+  list();search.focus({preventScroll:true})
+ }
  function custom(){
   const lines=choices.map((k,i)=>{
    const u=cards[k],tip=catalog.manual?.[k]
-   return `<li><div><b>${esc(u.n)}</b><small>${esc(u.f)} · ${esc(u.en)} ${esc(u.sub||'')} ${esc(u.stockLabel||'')}</small>
+   return `<li>${unitPhoto(u)}<div><b>${esc(u.n)}</b><small>${esc(u.f)} · ${esc(u.en)} ${esc(u.sub||'')} ${esc(u.stockLabel||'')}</small>
      ${tip?`<small>${esc(tip.note)} <a class="more" href="${esc(tip.url)}" target="_blank" rel="noopener noreferrer">${esc(tip.label)} ↗</a></small>`:''}${loadout(k,i)}</div>
     <input type="number" min="1" max="9999" required data-models="${i}" value="${box.slots[i].models}" aria-label="每盒${esc(u.n)}模型数">
     <button type="button" class="act6" data-take="${i}">移除</button></li>`
@@ -392,8 +630,8 @@ function kitChooser40(form,old,copy,logs){
    const words=find.value.split(/\s+/).map(norm).filter(Boolean)
    if(!words.length){hits.innerHTML='';return}
    const found=models.filter(({k,q})=>!choices.includes(k)&&words.every(w=>q.includes(w)))
-   hits.innerHTML=found.length?found.slice(0,25).map(({k,u})=>`<button type="button" data-add40="${esc(k)}">
-    <span><b>${esc(u.n)}</b><small>${esc(u.f)} · ${esc(u.en)} ${esc(u.sub||'')} ${esc(u.stockLabel||'')}</small></span>＋</button>`).join('')+
+   hits.innerHTML=found.length?found.slice(0,25).map(({k,u})=>`<div class="kit40-add">${unitPhoto(u)}<button type="button" data-add40="${esc(k)}">
+    <span><b>${esc(u.n)}</b><small>${esc(u.f)} · ${esc(u.en)} ${esc(u.sub||'')} ${esc(u.stockLabel||'')}</small></span>＋</button></div>`).join('')+
     (found.length>25?'<p>显示前 25 项，请输入更完整的名称。</p>':''):'<p>没有匹配的单位，已添加的可直接修改数量。</p>'
   }
   hits.onclick=ev=>{
@@ -430,6 +668,7 @@ function kitChooser40(form,old,copy,logs){
   if(!box){
    submit.disabled=true
    if(old)preview.parentElement.querySelector('.kit40-search').innerHTML='此盒装暂不在本版目录。'
+   else if(lastPick?.isConnected)lastPick.focus()
    else{list();search.focus({preventScroll:true})}
    return
   }
@@ -437,6 +676,7 @@ function kitChooser40(form,old,copy,logs){
   else{
    const previous=logs.find(p=>p.game===game&&p.kit40?.source===box.id&&kitOf40(p))
    const parts=box.slots.some(s=>s.pieces),shelf=box.slots.every(s=>cards[s.units[0]].kind)
+   const samples=box.slots.map((s,i)=>!s.physical&&!box.mapping&&(box.slots.length>1||s.units.length>1)?unitPhoto(cards[choices[i]]):'')
    const lines=box.slots.map((s,i)=>{
     const u=cards[choices[i]],groups=new Map()
     // The same build can belong to multiple armies. Keep that choice separate from the model.
@@ -454,11 +694,16 @@ function kitChooser40(form,old,copy,logs){
      }).join('')}</select>`
     const armies=groups.get(u.en)
     const side=armies.length===1?'':`<label class="kit40-side">归属<select data-kit-side="${i}" aria-label="${esc(u.n)}的归属">${armies.map(k=>option(k,[cards[k].f,cards[k].sub].filter(Boolean).join(' · '))).join('')}</select></label>`
-    return `<li><div>${title}${side}${loadout(choices[i],i)}<small>${s.fitted?esc(s.fitted)+' · ':''}${s.mount?esc(u.mounts[s.mount][0])+' · ':''}${s.armament?esc(u.armaments[s.armament][0])+' · ':''}${s.physical?'实物为'+esc(s.physical)+'，按 '+esc(u.n)+' 入库 · ':''}${u.kind?kind40[u.kind]+' · ':''}${side?'':esc(u.f)+' · '}${esc(u.en)}${u.sub&&!side?' · '+esc(u.sub):''}${u.stockLabel?' · '+esc(u.stockLabel):''}${u.stockOnly?' · 仅收藏':''}</small></div><strong>× ${s.pieces||s.models}</strong></li>`
+    return `<li>${samples[i]}<div>${title}${side}${loadout(choices[i],i)}<small>${s.fitted?esc(s.fitted)+' · ':''}${s.mount?esc(u.mounts[s.mount][0])+' · ':''}${s.armament?esc(u.armaments[s.armament][0])+' · ':''}${s.physical?'实物为'+esc(s.physical)+'，按 '+esc(u.n)+' 入库 · ':''}${u.kind?kind40[u.kind]+' · ':''}${side?'':esc(u.f)+' · '}${esc(u.en)}${u.sub&&!side?' · '+esc(u.sub):''}${u.stockLabel?' · '+esc(u.stockLabel):''}${u.stockOnly?' · 仅收藏':''}</small></div><strong>× ${s.pieces||s.models}</strong></li>`
    }).join('')
-   preview.innerHTML=`<div class="kit40-top"><div><b>${esc(box.n)}</b><small>${esc(box.en)}</small></div>${old?'':'<button class="act6" type="button" data-change-kit>重选</button>'}</div>
+   const classic=['old','checked'].includes(stockMode)
+   const selectedCode=box.codes?.includes(lastPick?.dataset.code)?lastPick.dataset.code:null
+   const visibleCodes=selectedCode?[selectedCode,...box.codes.filter(code=>code!==selectedCode)]:box.codes
+   preview.innerHTML=`<div class="kit40-top">${kitPicture40(game,box,classic,choices)}<div><b>${esc(box.n)}</b>
+    <small>${esc(box.en)}</small>${visibleCodes?.length?`<small>${visibleCodes.slice(0,2).map(esc).join(' · ')}</small>`:''}</div>
+    ${old?'':'<button class="act6" type="button" data-change-kit>重选</button>'}</div>
    ${box.variants?`<label>整盒拼装方案<select data-kit-build>${[index.get(box.id),...box.variants].map((v,i)=>`<option value="${i}" ${i===(box.build||0)?'selected':''}>${esc(i===0&&box.baseLabel?box.baseLabel:v.n)}${i===box.preferredBuild?' · '+esc(box.reviewLabel||'复核推荐'):''}</option>`).join('')}</select></label>`:''}
-   <p>${labels[box.status]?labels[box.status]+' · ':''}每盒内容${box.slots.some(s=>s.units.length>1)||box.variants?' · 多盒沿用同一拼装选择':''}</p>
+   <p>${classic?'旧包装 · ':labels[box.status]?labels[box.status]+' · ':''}每盒内容${box.slots.some(s=>s.units.length>1)||box.variants?' · 多盒沿用同一拼装选择':''}${samples.some(Boolean)?' · 下图为模型参考':''}</p>
    <ul>${lines}</ul>
    ${box.note?`<p>${esc(box.note)}</p>`:''}
    ${stockPicker()}<div class="kit40-total" aria-live="polite"></div>

@@ -24,6 +24,7 @@ function validPurchase(b){
 
 function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
  root.id='purchases'
+ kitViewer40(root)
  const gameName=k=>GAMES.find(g=>g.k===k)?.n||'通用'
  const byKey=new Map(stock.map(x=>[x.key,x]))
  const button=(id,t,cls='')=>`<button type="button" class="act6 ${cls}" data-buy="${id}">${t}</button>`
@@ -73,7 +74,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
      ${warn?`<span class="warn6">该卡累计关联 ${num(n)} 个，当前收藏 ${num(current)} 个。</span>`:''}</div><span>${num(x.models)} 个</span></li>`
    }).join('')
    return `<article class="buy-row" data-record="${esc(b.id)}">
-    <div class="buy-item"><small>${esc(codes)}${b.date?'　·　'+esc(b.date):''}</small>
+    <div class="buy-item">${kitPicture40(b.game,kitOf40(b),['old','checked'].includes(b.kit40?.stockMode),b.kit40?.choices)}<small>${esc(codes)}${b.date?'　·　'+esc(b.date):''}</small>
      <h3>${esc(b.name)} <span>× ${num(b.qty)} ${b.unit}</span></h3>
      ${b.kit40?`<small>${[b.kit40.id==='custom'?'自填清单':'已登记盒装',kitSummary40(b)].filter(Boolean).join(' · ')}　<a class="more" href="${esc(kitGame(b.game).href)}#owned">查看 ${esc(kitLabel(b.game))} 收藏 ›</a></small>`:''}${b.channel?`<p>${esc(b.channel)}</p>`:''}${b.note?`<p class="buy-note">${esc(b.note)}</p>`:''}</div>
     <div class="buy-cost">${b.cents===null?'<small>未记金额</small>':esc(money(b.currency,b.cents))}</div>
@@ -142,9 +143,27 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
     ${kit?`<section class="kit40">
     <div class="kit40-search"><div class="kit40-top"><h3>${esc(kitLabel(target))} 盒装库</h3>
      ${!old&&available.length>1?`<label class="kit40-switch">入库游戏<select data-kit-game>${available.map(g=>option(g.k,kitLabel(g.k),target)).join('')}</select></label>`:''}</div>
-     <label>检索 ${kitCatalogs.get(target).boxes.length} 款商品<input type="search" placeholder="中英文盒名、兵种、版本、货号或条码" aria-label="查找 ${esc(kitLabel(target))} 盒装"></label>
-     <div class="kit40-filters"><select data-kit-fac aria-label="筛选派系"><option value="">全部派系</option></select>
+     <div class="kit40-filters"><input type="search" placeholder="中英文盒名、兵种、版本、货号或条码" aria-label="查找 ${esc(kitLabel(target))} 盒装">
+     <select data-kit-fac aria-label="筛选派系"><option value="">全部派系</option></select>
      <select data-kit-type aria-label="筛选商品"><option value="">全部商品</option><option value="now">现行商品</option><option value="kit">可入库单位</option><option value="part">零件与升级包</option><option value="display">展示模型</option><option value="old">旧版商品</option><option value="box">待清点整盒</option><option value="preview">预告款</option><option value="model">散模或改装 · 按单位</option></select></div>
+     <div class="kit40-quick">
+      <button type="button" data-age="now">现行</button><button type="button" data-age="old">旧版</button>
+      <button type="button" data-covers>包装图</button><button type="button" data-series></button>
+      <button type="button" data-refine aria-label="更多筛选" aria-expanded="false" aria-controls="kit40-extra"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></svg><span><span>更多</span>筛选</span></button></div>
+     <div class="kit40-extra" id="kit40-extra" hidden>
+      <label>商品系列<select data-series-filter><option value="">全部系列</option></select></label>
+      <label>图片<select data-image-filter><option value="">全部图片</option><option value="any">有图</option><option value="cover">包装图</option><option value="product">商品图</option><option value="ref">参考图</option><option value="none">暂无图</option></select></label>
+      <label>购买记录<select data-bought-filter><option value="">不限购买记录</option><option value="yes">已购</option><option value="no">未购</option></select></label>
+      <label>每盒模型数<select data-size-filter><option value="">不限数量</option><option value="1">单个模型</option><option value="5">2–5 个</option><option value="10">6–10 个</option><option value="20">11–20 个</option><option value="21">21 个及以上</option></select></label>
+      <label>拼装方式<select data-build-filter><option value="">不限拼装</option><option value="variant">整盒多方案</option><option value="choice">可选单位</option></select></label>
+      <label>名称标注年份<select data-year-filter><option value="">全部年份</option></select></label>
+      <label>排序<select data-order><option value="">默认排序</option><option value="photo">包装图优先</option><option value="name">名称顺序</option><option value="more">模型从多到少</option><option value="less">模型从少到多</option><option value="year">年份从新到旧</option></select></label>
+      <button type="button" class="act6 solid6" data-apply-kit>查看结果</button>
+     </div>
+     <div class="kit40-active"></div>
+     <div class="kit40-bar"><div><p role="status"></p><button type="button" data-kit-reset hidden>清空筛选</button></div><div role="group" aria-label="盒装显示方式">
+      <button type="button" data-view="grid" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>看图</button>
+      <button type="button" data-view="list" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 2h2m2 0h12M0 8h2m2 0h12M0 14h2m2 0h12"/></svg>清单</button></div></div>
      <div class="kit40-results"></div><button type="button" data-custom40 class="act6">没找到？自填盒内清单</button></div><div class="kit40-preview"></div>
      ${old?'':button('manual','切换到手动登记')}</section>`:kits&&!old&&!open?button('use-kit','选择盒装并自动入库'):''}
     <div class="buy-grid">
