@@ -1,0 +1,29 @@
+.archive-all{border-bottom:1px solid var(--hair);padding-bottom:24px;margin-bottom:25px;overflow-wrap:anywhere}
+.archive-all h2,.archive-all h3{font:700 clamp(18px,2.4vw,22px)/1.5 var(--serif);color:var(--fg);margin:24px 0 7px}
+.archive-title{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:clamp(12px,2.4vw,22px);border:1px solid var(--hair);border-left:3px solid var(--brass);background:linear-gradient(110deg,var(--panel),#302318ad)}
+.archive-title h2{margin:0 0 6px;color:var(--gold)}
+.archive-all p{margin:7px 0;line-height:1.7}
+.archive-all small,.archive-title p{font:15px/1.65 var(--sans);color:var(--muted)}
+.archive-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.archive-buttons[hidden],.archive-all [hidden]{display:none!important}
+.archive-buttons b{color:var(--gold);overflow-wrap:anywhere}
+.archive-title .archive-buttons{flex-direction:column;justify-content:center;align-items:stretch;margin:0}
+.archive-all button{min-height:44px}
+.archive-all button:disabled{cursor:wait;opacity:.6}
+.archive-tally{display:grid;gap:1px;margin:16px 0 10px}
+.archive-tally>div{display:grid;grid-template-columns:35px minmax(110px,1fr) repeat(4,minmax(0,1fr));gap:5px 12px;align-items:center;font:15px/1.5 var(--sans);color:var(--muted);border-bottom:1px solid var(--line);padding:9px 0}
+.archive-tally>div span:first-of-type{font:600 16px/1.5 var(--serif);color:var(--fg)}
+.archive-tally b{font-weight:500;color:var(--gold)}
+.archive-tally .mark{display:block;width:32px;height:32px;background:var(--insignia,var(--mark)) center/contain no-repeat}
+.archive-status:not(:empty){color:var(--gold);margin:18px 0 0;line-height:1.6}
+.archive-preview{margin-top:16px;padding:0 16px 8px;background:var(--panel);border:1px solid var(--brass)}
+.archive-preview h3{margin:16px 0 6px}
+@media(max-width:760px){
+ .archive-title{grid-template-columns:minmax(0,1fr)}
+ .archive-title .archive-buttons{flex-direction:row;justify-content:flex-start}
+ .archive-tally>div{grid-template-columns:35px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:4px 6px;font-size:14px}
+ .archive-tally .mark{grid-row:span 2}
+ .archive-tally>div span:first-of-type{grid-column:span 2}
+ .archive-preview{padding-inline:9px}
+ .archive-buttons .act6{padding:8px 11px;font-size:14px}
+}

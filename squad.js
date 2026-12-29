@@ -533,7 +533,7 @@ function teamRun(action,v,a){
  const fromStock=action==='ownedteam'
  if(!fromStock&&action!=='completeteam')return
  if(eventIssue(a))return notice(eventIssue(a))
- const {next,issue}=fromStock?ownedTeam(a,owned):{next:draftTeam(a)}
+ const {next,issue}=fromStock?ownedTeam(a,bench.supply(owned)):{next:draftTeam(a)}
  if(!next)return notice(fromStock?'仅用收藏未能补齐，原名单已保留。'+issue:'保留已选配置时无法补齐，请检查名额、武器和装备限制。')
  const changes=fromStock?next.rows.filter((r,i)=>a.rows[i]&&r.s!==a.rows[i].s).length:0
  if(next.rows.length===a.rows.length&&!changes&&!warnings(a).length)return notice('当前名单已满足编制要求。')

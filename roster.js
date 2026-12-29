@@ -16,7 +16,7 @@ function journalLink(section,label,ref){
  return `<a class="act6" href="me.html#${section}${target}">${esc(label)}</a>`
 }
 // The eligibility of a unit card and a collector's choice for a particular lot are independent.
-const stockFlags=r=>['old','checked','shelf'].includes(r.stockMode)?{stockMode:r.stockMode}:{}
+const stockFlags=r=>({...bench.fields(r),...['old','checked','shelf'].includes(r.stockMode)&&{stockMode:r.stockMode}})
 const heldStock=(r,u)=>r.stockMode==='shelf'||r.stockMode==='old'||!!u?.stockOnly
 const useNote=(r,u)=>[u?.stockLabel,r.stockMode==='old'?'旧盒待核对':r.stockMode==='checked'?'旧盒已核对':'',heldStock(r,u)?'仅收藏':''].filter(Boolean).join(' · ')
 function stockControl(r,i,button,u){
@@ -47,9 +47,9 @@ function mergeStock6(local,incoming,profile){
   let n=left
   for(const x of group){const used=Math.min(n,x.n);n-=used;x.n-=used}
   if(!n)continue
-  const existing=group.find(x=>x.row.stockMode===r.stockMode&&x.row.n+n<=9999)?.row
+  const existing=!r.craft&&group.find(x=>!x.row.craft&&x.row.stockMode===r.stockMode&&x.row.n+n<=9999)?.row
   if(existing)existing.n+=n
-  else local.push({...r,n})
+  else local.push(bench.split(structuredClone(r),n))
  }
 }
 const wide=matchMedia('(min-width:1200px)')

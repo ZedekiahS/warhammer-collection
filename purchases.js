@@ -60,7 +60,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
     <select aria-label="按游戏筛选购买记录">${games('全部游戏',filter)}</select></div>
    <div class="buy-list"></div>
    <dialog aria-labelledby="buy-confirm"><h3 id="buy-confirm">删除购买记录？</h3><p></p>
-    <label hidden class="kit40-return"><input type="checkbox"> 同时撤回本笔入库的模型和配件（仅限未修改的整批）</label>
+    <label hidden class="kit40-return"><input type="checkbox"> 同时撤回本笔入库的模型、制作进度和配件（仅限原配置整批，保留照片）</label>
     <div class="buy-actions">${button('keep','取消')}${button('remove','确认删除','buy-delete')}</div></dialog>`
   selected('new').onclick=()=>edit()
   if(kits)selected('kit').onclick=()=>edit(null,{},true)
@@ -174,6 +174,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
      <label>实付总价（选填）<span class="buy-pair"><input name="price" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99" placeholder="整笔金额" value="${entry.cents===null?'':(entry.cents/100).toFixed(2)}">
       <select name="currency" aria-label="购买币种">${codes.map(k=>option(k,k,entry.currency)).join('')}</select></span></label>
      <label>购买日期（选填）<input name="date" type="date" min="0001-01-01" max="9999-12-31" value="${esc(entry.date)}"></label>
+     ${kit&&!old?`<label>模型入库进度<select name="stage"><option value="">未登记</option>${bench.labels.slice(0,5).map((s,i)=>`<option value="${i}">${s}</option>`).join('')}</select></label>`:''}
      <label class="buy-full">渠道（选填）<input name="channel" placeholder="店铺、平台或卖家" maxlength="100" value="${esc(entry.channel)}"></label>
      <label class="buy-full">备注（选填）<textarea name="note" rows="2" maxlength="1000">${esc(entry.note)}</textarea></label>
     </div>
@@ -258,7 +259,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
    }else if(old?.kit40)item.kit40=old.kit40
    if(!validPurchase(item)||(!kit&&links.some(x=>x.models>cap(x)))){warning.textContent='请检查金额、日期和关联模型数量。';return}
    const sync=kit&&(!old||picker.corrected()||old.qty!==item.qty||JSON.stringify(old.kit40)!==JSON.stringify(item.kit40))
-   if(!replace(old,item,sync?{old,next:item}:null))return
+   if(!replace(old,item,sync?{old,next:item,stage:fields.stage?.value}:null))return
    if(sync){
     const n=count(item.links,'models'),what=[n&&num(n)+' 个模型',kitSummary40(item)].filter(Boolean).join(' · ')
     return afterKit('已保存「'+item.name+'」，本笔共 '+what+'，已同步至 '+kitLabel(item.game)+' 收藏。')

@@ -94,6 +94,7 @@ function save(){
    unsaved=true;notice('另一页面已更新收藏，本次修改未保存。请刷新后核对。');return
   }
   localStorage.setItem(armyKey,JSON.stringify(armies))
+  bench.sync(owned)
   const view=JSON.stringify(owned)
   if(!other40||view!==lastView40){
    const data=other40?JSON.stringify(storageRows40()):view
@@ -384,12 +385,13 @@ const meter=a=>{
 const hint=a=>patrol(a)?`<p class="hint6">跳帮行动 · 选择一个分队，按征召表编入单位。无需角色，有角色时由角色担任军阀。领袖独立行动。分组只影响部署，整队计分。<a href="${esc(A.patrol.url)}" target="_blank" rel="noopener">征召总则 ↗</a></p>`:mode.hint?mode.hint(a):`<p class="hint6">${A.singleDetachment?'十版限 1 个分队。常规同名单位限 3 支，战线和专属运输限 6 支，史诗英雄限 1 支。最多 3 项不同的普通强化。':sizeRule(a)?'自动检查分数、分队点、同名单位、军阀、强化、附属、盟军和各条换装的数量。':'官方只给出 '+A.sizes.map(s=>num(s.pts)+' 分').join('和 ')+' 的限制。自定义分数不检查分队点、强化数量和同名单位上限，盟军上限按最接近的一档计算。'}${A.transportNote?esc(A.transportNote):''}${A.exclusive?'装备会自动分配到模型，也可手动指定。标为待核对的选项请查看单位卡。':'换装之间的互斥和单位卡上的特殊限制请按条文核对。'}</p>`
 // Datasheets that describe the same models, for example a unit listed in two categories, count together.
 const keepOnShelf=r=>heldStock(r,units.get(r.u))
-const cardOf=k=>mode.card?.(units.get(k))??k,ownedAs=k=>{const c=cardOf(k);return owned.filter(r=>!r.loose&&!keepOnShelf(r)&&cardOf(r.u)===c)}
+const cardOf=k=>mode.card?.(units.get(k))??k,ownedAs=(k,rows=owned)=>{const c=cardOf(k);return rows.filter(r=>!r.loose&&!keepOnShelf(r)&&cardOf(r.u)===c)}
 function lack(a){
- if(!owned.length||!a.rows.length)return ''
+ const stock=bench.supply(owned)
+ if(!owned.length&&!stock.length||!a.rows.length)return ''
  const need=new Map();for(const [k,n] of [...a.rows.map(r=>[r.u,models(r)]),...(mode.needs?.(a)||[])]){const c=cardOf(k),x=need.get(c)||{k,n:0};x.n+=n;need.set(c,x)}
- const miss=[...need.values()].map(({k,n})=>({u:units.get(k),need:n,have:ownSum(ownedAs(k)).models})).filter(x=>x.need>x.have)
- return `<details class="check6" id="lack6"><summary>${miss.length?`收藏缺口 · ${miss.length} 种${W.unit}`:'收藏中的模型数量足够'}</summary>${miss.map(x=>`<p>${esc(x.u.n)} · ${W.list}需要 ${x.need} 个模型，已有 ${x.have} 个，还差 ${x.need-x.have} 个</p>`).join('')}<p>只比较模型数量，不核对武器装备。</p></details>`
+ const miss=[...need.values()].map(({k,n})=>({u:units.get(k),need:n,have:ownSum(ownedAs(k,stock)).models})).filter(x=>x.need>x.have)
+ return `<details class="check6" id="lack6"><summary>${miss.length?`收藏缺口 · ${miss.length} 种${W.unit}`:'收藏中的模型数量足够'}</summary>${miss.map(x=>`<p>${esc(x.u.n)} · ${W.list}需要 ${x.need} 个模型，已有 ${x.have} 个，还差 ${x.need-x.have} 个</p>`).join('')}<p>只比较模型数量，不核对武器装备。按可用整队计算，含已核对的跨游戏借用，跳过仅收藏、暂不可用和未拼齐的批次。</p></details>`
 }
 // Options of a unit by group, each with what is taken of what is allowed. One choice at most: ticking another replaces it.
 const tallyOf=(r,i)=>{const g=units.get(r.u).opt[i],n=gears(r).filter(l=>l.i===i).reduce((t,l)=>t+l.n,0),max=optionMax(g,r);return `<small data-tally="${i}" class="${n>max||g.r&&!n?'warn6':''}">${max===Infinity?n?'已选 '+n:'数量按条文核对':n+' / '+max}</small>`}
@@ -567,17 +569,17 @@ const assemblySizes=u=>A.cats?[[String(u.buy.a),'',models(fresh(u))]]:u.buy.s
 function ownRow(r,i){
  const u=stockUnit(r)
  if(r.edSource?.reason)return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>仅收藏 · ${esc(r.edSource.reason)}</small><h3>${esc(u.n)}</h3><small>${esc([u.en,r.note].filter(Boolean).join(' · '))}</small></div>
-  <b>${r.n} 个</b><a class="act6" href="?edition=${other40.editionNo}#owned">到${esc(other40.edition)}编辑</a></div></section>`
+  <b>${r.n} 个</b><a class="act6" href="?edition=${other40.editionNo}#owned">到${esc(other40.edition)}编辑</a></div>${bench.row(r,i)}</section>`
  if(supply40(r.u))return `<section class="line6" id="own-${i}"><div class="linehead6 bare6"><div><small>${r.stockMode==='old'?'旧盒 · ':''}${goodLabel40[u.kind]} · 不参与建军</small>
   <h3>${esc(u.n)}</h3><small>${esc(u.en)}</small>${displayLink40(r)}${u.kind==='box'?'<a class="more" href="me.html#purchases">去购买记录编辑清单 ›</a>':''}</div>
-  <b>${r.n} ${u.kind==='box'?'盒':u.kind==='part'?'件':'个'}</b>${act('owndrop:'+i,'移出收藏')}</div></section>`
+  <b>${r.n} ${u.kind==='box'?'盒':u.kind==='part'?'件':'个'}</b>${act('owndrop:'+i,'移出收藏')}</div>${bench.row(r,i)}</section>`
  if(r.loose){
-  const n=owned.filter(x=>x.loose&&!keepOnShelf(x)&&x.u===r.u).reduce((s,x)=>s+x.n,0)
+  const n=owned.filter(x=>x.loose&&!keepOnShelf(x)&&!bench.blocked(x)&&x.u===r.u).reduce((s,x)=>s+x.n,0)
   return `<section class="line6" id="own-${i}"><div class="linehead6 bare6 photographed">${modelsView.thumb(u)}<div><small>散模</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small>${esc(ownInfo(r))}</small>
-  <div class="tools6">${stockControl(r,i,act,u)}${assemblySizes(u).filter(s=>!keepOnShelf(r)&&s[2]<=n).map(s=>act('assemble40:'+i+'|'+s[0],'凑成 '+s[2]+' 人队','plus')).join('')}</div></div><b>${r.n} 个</b>${act('owndrop:'+i,'移出收藏')}</div></section>`
+  <div class="tools6">${stockControl(r,i,act,u)}${assemblySizes(u).filter(s=>!keepOnShelf(r)&&s[2]<=n).map(s=>act('assemble40:'+i+'|'+s[0],'凑成 '+s[2]+' 人队','plus')).join('')}</div></div><b>${r.n} 个</b>${act('owndrop:'+i,'移出收藏')}</div>${bench.row(r,i)}</section>`
  }
  return `<section class="line6" id="own-${i}"><div class="linehead6 bare6 photographed">${modelsView.thumb(u)}<div><small>${esc(u.r)}</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small data-info>${esc(ownInfo(r))}</small><div class="qty6"><button class="act6" data-run="ownless:${i}" aria-label="减少一个" ${r.n<2?'disabled':''}>−</button><b>${r.n} ${scored?'支':'个'}</b><button class="act6" data-run="ownmore:${i}" aria-label="增加一个">＋</button></div></div><b data-cost>${ownPrice(r)}</b>${act('ownedit:'+i,openOwn===i?'收起':'编辑')}</div>
- ${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}<div class="tools6">${stockControl(r,i,act,u)}${keepOnShelf(r)?'':act('deploy:'+i,'加入当前'+W.list,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${unsaved?'':journalLink('purchases','登记购买',r.edSource?.raw.u||u.k)}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
+ ${bench.row(r,i)}${openOwn===i?`<div class="edit6" data-own="${i}"><p class="hint6">以下为${scored?'每支单位':'每个模型'}的配置。</p><div class="tools6">${sizeField(r)}${field('备注',`<input data-set="note" value="${esc(r.note)}" maxlength="420" placeholder="涂装进度、存放位置等">`)}</div>${baseGear(u)}${mixEditor40(r)}${gearEditor(r)}${u.load?`<div data-load40>${assignEditor40(r)}</div>`:''}<div class="tools6">${stockControl(r,i,act,u)}${keepOnShelf(r)||!bench.local([r]).length?'':act('deploy:'+i,'加入当前'+W.list,'plus','solid6')}${r.n>1?act('ownsplit:'+i,`分出一${scored?'支':'个'}另行配置`,'list'):''}${unsaved?'':journalLink('purchases','登记购买',r.edSource?.raw.u||u.k)}${act('owndrop:'+i,'移出收藏','close')}</div></div>`:''}</section>`
 }
 // Part packs occupy shelf space but never reserve or supply squads. Each socket consumes one pack.
 function fitParts40(recipe,picks=[]){
@@ -613,7 +615,7 @@ function fitTeam40(team){
  // This is a manual physical conversion, not a draft. A legacy sculpt can supply a legacy result.
  // Respect personal reservations and carry unverified models through to the finished unit.
  for(const loose of [true,false])for(const r of owned){
-  if(r.stockMode==='shelf'||!need[r.u]||!!r.loose!==loose||r.note||r.mix||Object.keys(r.g).length||Object.keys(r.pins||{}).length)continue
+  if(r.stockMode==='shelf'||bench.blocked(r)||!need[r.u]||!!r.loose!==loose||r.note||r.mix||Object.keys(r.g).length||Object.keys(r.pins||{}).length)continue
   const n=Math.min(need[r.u],r.n*(loose?1:models(r)))
   taken.set(r,n)
   need[r.u]-=n
@@ -623,12 +625,12 @@ function fitTeam40(team){
 }
 function takeTeam40(r,n,spare){
  if(!n)return [r]
- if(r.loose)return n===r.n?[]:[{...r,n:r.n-n}]
+ if(r.loose)return n===r.n?[]:bench.spread(r.craft,[{...r,n:r.n-n}])
  const size=models(r),opened=Math.ceil(n/size),rest=r.n-opened
  const out=rest?[{...r,n:rest}]:[]
  // Some squads include a support model that cannot receive the infantry upgrade.
  if(spare)out.push({u:spare,s:'display',n:1,g:{},loose:true,note:''})
- return out.concat(packModels40(r,opened*size-n-(spare?1:0)))
+ return bench.spread(r.craft,out.concat(packModels40(r,opened*size-n-(spare?1:0))))
 }
 function packModels40(r,left){
  const out=[]
@@ -655,7 +657,7 @@ function teamPanels40(){
  }).filter(Boolean).sort((a,b)=>a.missing-b.missing)
  const count=panels.filter(x=>!x.missing).length
  return panels.length?`<details class="line6 teams40"><summary>从收藏混编或改装 · ${count?count+' 种可组建':'查看缺少的模型'}</summary>
-  <p class="hint6">优先使用散模，再依照收藏顺序拆队。有备注、自选装备或手动留作展示的模型会保留。确认后扣除列出的模型和配件，余下的模型按整队和散模保留，原购买记录不变。</p>
+  <p class="hint6">优先使用散模，再依照收藏顺序拆队。只使用在手且没有备注、自选装备或展示标记的模型。保留制作进度与购买记录，改装或混编后请重新核对跨游戏关联。</p>
   <div>${panels.map(x=>x.html).join('')}</div></details>`:''
 }
 function ownList(){
@@ -672,7 +674,7 @@ function ownList(){
 function ownedPage(){
  return desk('owned',`${editionBar()}<div class="head6"><div class="kicker">${esc(G.edition)} · 实物全计，标为「仅收藏」的模型不计建军分数或可用库存</div><div id="ownsum" class="meter6">${ownText(owned)}</div></div>${unsaved?'<p class="warn6">本地保存不可用，本次修改在关闭页面后会丢失。</p>':''}
  <div class="tools6"><input type="search" data-ownfind="q" placeholder="查找要添加的${W.unit}，中英文均可" aria-label="查找要添加的${W.unit}" value="${esc(ownFind.q)}">${field(G.facWord||'派系',`<select data-ownfind="fac">${facOptions(ownFind.fac)}</select>`)}${G.boxCatalog&&!unsaved?journalLink('purchases','购入盒装','new-box'):''}${journalLink('purchases','购买记录')}</div>
- <div id="ownhit">${ownHits()}</div><div id="ownlist">${ownList()}</div><p class="hint6">在「编辑」里切换建军用途。旧盒请先核对所选规则下的单位、装备与底座。仅收藏的模型不参加补齐、拆并或缺口计算。${scored?'分数按首支单位的价格和所选换装累计，不含强化。':''}</p>${backupBox()}`)
+ <div id="ownhit">${ownHits()}</div>${bench.totals()}<div id="ownlist">${ownList()}</div><p class="hint6">在「编辑」里切换建军用途。旧盒请先核对所选规则下的单位、装备与底座。仅收藏的模型不参加补齐、拆并或缺口计算。${scored?'分数按首支单位的价格和所选换装累计，不含强化。':''}</p>${backupBox()}`)
 }
 // The personal page (me.js) has no game data, so every save leaves it a summary: names, points and counts.
 const brief=()=>({list:W.list,
@@ -725,7 +727,7 @@ function backupBox(){
  ${warn(b.lost,'当前资料里没有这些单位，将跳过：')}${warn(b.changed,'这些单位的配置选项与备份时不同，导入后请核对：')}
  <div class="tools6">${blank?act('importall','导入','save','solid6'):act('importall','替换现有内容','save')+act('importadd','合并到现有内容','plus')}${act('importcancel','取消','close')}</div>
  ${blank?'':'<p class="hint6">替换会清空现有的收藏和'+W.list+'。合并会保留现有内容，配置相同的收藏取较多的数量，相同或空白的'+W.list+'不重复添加。</p>'}`
- :`<div class="tools6">${act('backup','导出备份','save')}${act('restore','导入备份','file')}${beforeImport?act('importundo','撤销导入','back'):''}<input hidden type="file" id="backupFile" accept=".json,application/json"></div>
+ :`<div class="tools6">${act('backup','导出备份','save')}${journalLink('backup','完整档案与照片')}${act('restore','导入备份','file')}${beforeImport?act('importundo','撤销导入','back'):''}<input hidden type="file" id="backupFile" accept=".json,application/json"></div>
  <p class="hint6">备份包含${esc(G.title)}的全部${other40?'共用收藏和'+esc(G.edition):'收藏和'}${W.list}，不含星标。${beforeImport?'撤销会回到导入前的状态，导入后所做的修改也会一并撤销。':'清除浏览器数据或更换设备前，请先导出一份。'}</p>`)+'</section>'
 }
 function applyBackup(merge){
@@ -768,6 +770,7 @@ function refresh(box,r){
  box.querySelectorAll('[data-tally]').forEach(n=>n.outerHTML=tallyOf(r,+n.dataset.tally))
  if(box.dataset.own){
   const line=box.closest('.line6')
+  bench.update(line,r,+box.dataset.own)
   line.querySelector('[data-info]').textContent=ownInfo(r);line.querySelector('[data-cost]').textContent=ownPrice(r)
   document.querySelectorAll('[data-group]').forEach(n=>n.textContent=ownText(owned.filter(x=>stockUnit(x).f===n.dataset.group)));$('ownsum').textContent=ownText(owned);if(A.cats)mode.refresh?.(box,r);return
  }
@@ -777,11 +780,12 @@ function refresh(box,r){
  if(meter)meter.outerHTML=transportMeter(army(),r)
  box.querySelector('[data-cost]').textContent=price(army(),r);drawDesk();mode.refresh?.(box,r)
 }
-function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;delete x.lot40;delete x.stockMode;delete x.edSource;delete x.stockEdition;delete x.ride;delete x.split;delete x.extraSeats;a.rows.push(x);return x}
+function addRow(a,r){const x={...structuredClone(r),id:a.next++,e:'',w:false,to:0};delete x.n;delete x.craft;delete x.lot40;delete x.stockMode;delete x.edSource;delete x.stockEdition;delete x.ride;delete x.split;delete x.extraSeats;a.rows.push(x);return x}
 const fresh=(u,a,e)=>mode.fresh?mode.fresh(u,a):({u:u.k,s:patrol(a)?patrolAllowed(a,u)[0]||u.buy.s[0][0]:scored||!a?u.buy.s[0][0]:e?.[1]?.length===1?e[1][0]:firstLoad(a,u),g:{},note:''})
 // A new list takes the faction of the first unit. Teams already contain their fixed operatives then.
 function enlist(a,u,r){
  if(!showUnit(a,u)&&!u.buy?.own)return notice('这张卡不在常规范围内。可在军表设置中选择显示扩展卡。')
+ if(r&&!bench.local([r]).length)return notice('这批实物暂时不能凑成可用整队。')
  if(r&&keepOnShelf(r))return notice('这批模型仅作收藏，不参与建军。')
  if(!a.fac&&A.allyOnly?.includes(u.f))return notice('此单位仅可作为盟军，请先选择军队派系。')
  if(!a.fac&&a.classified&&!A.classified.teams.includes(u.f))return notice('主队不在当前赛事名单内，可切换为全部三版队伍。')
@@ -796,7 +800,7 @@ function enlist(a,u,r){
  save();notice(`已加入「${a.name}」 · ${u.n}${at?' · '+at:''}`)
 }
 const sameRow=r=>JSON.stringify([r.u,r.s,r.note,Object.entries(r.g).sort(),r.mix||0,Object.entries(r.pins||{}).sort()])
-function addOwn(u){const r=fresh(u),o=owned.find(x=>!x.loose&&!x.lot40&&!x.stockMode&&sameRow(x)===sameRow(r));if(o)o.n++;else owned.push({...r,n:1})}
+function addOwn(u){const r=fresh(u),o=owned.find(x=>!x.loose&&!x.lot40&&!x.stockMode&&!x.craft&&sameRow(x)===sameRow(r));if(o)o.n++;else owned.push({...r,n:1})}
 const removed=(t)=>{undo={at:page==='owned'?'owned':'army',t,state:structuredClone({owned,armies})}}
 function run(b,ev){
  const [act_,...rest]=b.dataset.run.split(':'),v=rest.join(':'),a=army(),row=a.rows.find(r=>r.id===+v),o=owned[+v],u=units.get(v)
@@ -805,10 +809,10 @@ function run(b,ev){
  switch(act_){
  case 'patrol':case 'draft':return startPatrol(a,v,act_==='draft')
  case 'completepatrol':return startPatrol(a,v,true,true)
- case 'ownedpatrol':return startPatrol(a,v,true,true,owned,$('regroupPatrol')?.checked)
+ case 'ownedpatrol':return startPatrol(a,v,true,true,bench.supply(owned),$('regroupPatrol')?.checked)
  case 'editioncopy':return adoptEdition40()
  case 'draft40':return startStandard40(a)
- case 'draftowned40':return startStandard40(a,owned,$('regroup40')?.checked)
+ case 'draftowned40':return startStandard40(a,bench.supply(owned),$('regroup40')?.checked)
  case 'remedy40':return remedy40(a,v)
  case 'resetentries':for(const r of a.rows)delete r.entry;break
  case 'resplit':delete row.first;break
@@ -821,7 +825,7 @@ function run(b,ev){
   notice(`已加入 · ${u.n}${where?' · '+where:''}`);redraw();const el=$('row-'+x.id);el?.classList.add('new6');if(wide.matches)el?.scrollIntoView({block:'nearest'});return
  }
  case 'take':return enlist(a,u)
- case 'own':addOwn(u);save();notice('已加入收藏 · '+u.n);if(page==='owned'){$('ownsum').textContent=ownText(owned);$('ownhit').innerHTML=ownHits();$('ownlist').innerHTML=ownList()}else b.outerHTML=ownBtn(u);return drawNav()
+ case 'own':addOwn(u);save();notice('已加入收藏 · '+u.n);if(page==='owned'){$('ownsum').textContent=ownText(owned);$('ownhit').innerHTML=ownHits();$('ownlist').innerHTML=ownList();bench.refresh()}else b.outerHTML=ownBtn(u);return drawNav()
  case 'edit':openRow=openRow===+v&&wide.matches?0:+v;if(!wide.matches)return go(viewOf()==='opts'?'army':'opts');break
  case 'copy':{const i=a.rows.indexOf(row),x=addRow(a,row);if(A.regs)x.to=row.to;a.rows.splice(i+1,0,a.rows.pop());mode.copy?.(a,x,row);if(openRow)openRow=x.id;break}
  case 'remove':removed('移出 '+units.get(row.u).n);a.rows=a.rows.filter(r=>r!==row&&!(mode.whole&&r.to===row.id));a.rows.forEach(r=>{if(r.to===row.id)r.to=0;if(r.ride===row.id){delete r.ride;delete r.split;delete r.extraSeats}else if(r.split===row.id)r.split=-1});if(!a.rows.some(r=>r.id===openRow))openRow=0;save();if(viewOf()==='opts'&&!wide.matches)return go('army');break
@@ -836,12 +840,14 @@ function run(b,ev){
   const team=G.mixed40[+v],{taken,ready,unverified}=fitTeam40(team),unit=units.get(team.u)
   if(!ready)return notice('可用模型不足，请核对收藏。')
   removed((team.kit?'改装 ':'混编 ')+unit.n)
+  const parts=[...taken].filter(([r])=>r.craft).map(([r,n])=>bench.slice(r.craft,r.craft.total-n,n))
   owned=owned.flatMap(r=>takeTeam40(r,taken.get(r),team.spare))
   openOwn=owned.length
   const result=fresh(unit)
   if(unverified)result.stockMode='old'
-  if(team.kit)owned.push(...packModels40(result,Object.values(team.needs)[0]))
-  else owned.push({...result,n:1})
+  const rows=team.kit?packModels40(result,Object.values(team.needs)[0]):[{...result,n:1}]
+  if(parts.length)bench.spread(bench.combine(parts,ownSum(rows).models,true),rows)
+  owned.push(...rows)
   break
  }
  case 'forge40':{
@@ -850,19 +856,20 @@ function run(b,ev){
   removed('组装 '+units.get(row.u).n)
   for(const k of used)owned.find(r=>r.u===k&&r.n>0).n--
   owned=owned.filter(r=>r.n>0)
+  row.craft=bench.fresh(1);row.craft.stages[2]=1
   owned.push(row)
   openOwn=owned.length-1
   break
  }
  case 'assemble40':{
-  const [i,s]=v.split('|'),unit=units.get(owned[i].u),parts=owned.filter(x=>x.loose&&!keepOnShelf(x)&&x.u===unit.k)
+  const [i,s]=v.split('|'),unit=units.get(owned[i].u),parts=owned.filter(x=>x.loose&&!keepOnShelf(x)&&!bench.blocked(x)&&x.u===unit.k)
   if(keepOnShelf(owned[i]))return
   let need=assemblySizes(unit).find(x=>x[0]===s)[2]
   if(need>parts.reduce((n,r)=>n+r.n,0))return
   removed('散模编队')
-  for(const x of parts){const n=Math.min(x.n,need);x.n-=n;need-=n;if(!need)break}
+  const packed=bench.pack(parts,need,{...fresh(unit),s,n:1})
   owned=owned.filter(x=>x.n)
-  owned.push({...fresh(unit),s,n:1})
+  owned.push(packed)
   openOwn=owned.length-1
   break
  }
@@ -870,7 +877,7 @@ function run(b,ev){
  case 'ownless':if(o.n>1)o.n--;break
  case 'ownmode':if(o&&!units.get(o.u)?.stockOnly)switchStock(o);break
  case 'ownedit':openOwn=openOwn===+v?-1:+v;break
- case 'ownsplit':o.n--;owned.splice(+v+1,0,{...structuredClone(o),n:1});openOwn=+v+1;break
+ case 'ownsplit':if(o.n<2)return;owned.splice(+v+1,0,bench.split(o,1));openOwn=+v+1;break
  case 'owndrop':removed('移出 '+stockUnit(o).n);owned.splice(+v,1);openOwn=-1;break
  case 'deploy':return enlist(a,units.get(o.u),o)
  case 'backup':return exportBackup()
@@ -979,13 +986,26 @@ function edit(ev){
 }
 document.addEventListener('input',edit);document.addEventListener('change',edit)
 
+bench.setup({game:G.id,edition:G.id==='40k'?G.editionNo||11:0,rows:()=>owned,count:r=>ownSum([r]).models,
+ unit:r=>units.get(r.u)||{...stockUnit(r),k:r.edSource?.raw.u||r.u},
+ save:()=>{undo=null;redraw();return !unsaved},
+ profile:l=>{
+  const u=units.get(l.unit)
+  if(!u?.buy||u.stockOnly||u.boardingOnly||u.buy.own||u.buy.feature||u.buy.mixed)return
+  const row=fresh(u)
+  if(l.size){
+   if(A.cats||!u.buy.s.some(s=>s[0]===l.size))return
+   row.s=l.size
+  }
+  return {row,each:models(row),href:'#u/'+u.k}
+ }})
 try{
  const raw=localStorage.getItem(ownKey)
  lastStock40=raw
  const lost=new Set(),a=JSON.parse(localStorage.getItem(armyKey)||'null'),o=JSON.parse(raw||'[]')
  if(a)armies=readArmies(a,lost)
  const missingStock=new Set()
- owned=readOwned(o,missingStock)
+ owned=readOwned(o,missingStock);bench.sync(owned)
  if(other40&&missingStock.size)throw Error('unknown shared stock card')
  for(const k of missingStock)lost.add(k)
  lastView40=JSON.stringify(owned)
@@ -1001,7 +1021,7 @@ try{
    if(raw===lastStock40)return
    const lost=new Set(),latest=readOwned(JSON.parse(raw||'[]'),lost)
    if(lost.size)throw Error('unknown stock card')
-   owned=latest;lastStock40=raw;lastView40=JSON.stringify(owned);openOwn=-1;undo=beforeImport=null
+   owned=latest;bench.sync(owned);lastStock40=raw;lastView40=JSON.stringify(owned);openOwn=-1;undo=beforeImport=null
   }catch{unsaved=true;notice('无法读取另一页面的收藏更改，未覆盖数据。请刷新后核对。');return}
   render()
  }

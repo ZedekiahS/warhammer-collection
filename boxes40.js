@@ -227,7 +227,7 @@ function kitLinks40(rows,game='40k'){
 }
 // Only roll back a lot that still matches its original assembly. A receipt alone is not proof
 // of ownership, in particular after importing the two independent backups in either order.
-function changeKit40(initial,old,next){
+function changeKit40(initial,old,next,stage){
  const game=(old||next).game,g=kitGame(game),label=kitLabel(game)
  if(old&&next&&old.game!==next.game)throw Error('已有入库记录不能切换游戏。')
  if(initial!==localStorage.getItem(g.own))throw Error(label+' 收藏已在另一个页面更改，请刷新后重试。')
@@ -246,6 +246,22 @@ function changeKit40(initial,old,next){
  if(!brief&&[g.army,g.army10].some(k=>k&&read(k)?.lists?.some(l=>l.fac||rowsOf(l).length)))throw Error('请先打开 '+label+' 军表更新摘要，再登记入库。')
  const prior=brief?.own?.items,previous=new Map(rows.map((r,i)=>[r,prior?.[i]]))
  const summary={...(brief||{list:game==='kt'?'名单':'军表',lists:[]}),own:kitStock(after,game,previous)}
+ // A quantity correction can retain the progress of an unchanged build.
+ // A different build or an ambiguous reduction needs a manual stock edit.
+ for(const r of current)if(r.craft){
+  const {craft:c}=bench.fields(r)
+  const i=add.findIndex(x=>!x.craft&&sameLotRow({...r,n:x.n},x,game))
+  const total=i<0?0:summary.own.items[keep.length+i].models
+  if(!next&&c.state==='home'&&!c.links.length&&!c.place)continue
+  if(!total)throw Error('这批实物已有制作进度、收纳记录或跨游戏关联。请先在收藏中核对，购买记录仍可改价或单独删除。')
+  const copy={...c,total,stages:c.stages.map(n=>n===c.total?Math.min(n,total):n)}
+  if(!bench.valid(copy))throw Error('更正后数量不足以保留已登记的制作进度或跨游戏关联，请先到收藏核对。')
+  add[i].craft=copy
+ }
+ if(!old&&/^[0-4]$/.test(stage))add.forEach((r,i)=>{
+  const n=summary.own.items[keep.length+i].models
+  if(n){r.craft=bench.fresh(n);r.craft.stages[+stage]=n}
+ })
  // Keep the full equipment descriptions produced by the game for untouched models.
  if(prior?.length===rows.length){
   let i=0

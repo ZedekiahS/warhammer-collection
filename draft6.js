@@ -304,7 +304,7 @@ function draftArmy6(source,stock){
  }finally{draftView6=previous}
 }
 function startDraft6(only){
- const original=force(),{next,issue}=draftArmy6(original,only?owned:undefined)
+ const original=force(),{next,issue}=draftArmy6(original,only?bench.supply(owned):undefined)
  if(issue)return showNotice((only?'仅用收藏未能补齐。':'未能补齐。')+issue)
  const before=allRows().length,after=next.dets.flatMap(d=>d.rows)
  if(JSON.stringify(original.dets)===JSON.stringify(next.dets))return showNotice('未找到可追加的合法单位，原表已保留。')

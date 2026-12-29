@@ -93,7 +93,8 @@ def page(data, label, accent, script=None, key="demo", folder=None, tenth=None):
         script = "const G=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{looks};\n{script}</script>")
     shell = shell.replace('<link rel="stylesheet" href="models.css">', "<style>" + read("models.css") + "</style>")
-    for name in ("browse.js", "models.js", "codex.js"):
+    shell = shell.replace('<link rel="stylesheet" href="workshop.css">', "<style>" + read("workshop.css") + "</style>")
+    for name in ("browse.js", "models.js", "workshop.js", "codex.js"):
         shell = shell.replace(f'<script src="{name}"></script>', f"<script>{read(name)}</script>")
     for name in ("roster.js", "squad.js", "regiment.js", "ranks.js", "loadout40.js", "boarding40.js", "draft40.js", "draftranks.js", "editions40.js", "muster.js"):
         script = f"<script>{read(name)}</script>" if data is None or "army" in data else ""
@@ -554,9 +555,10 @@ def shell(title, body, stats, art, journals=None):
         local = json.dumps(journals or {}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
         scripts = f"<script>const JOURNALS={local}</script>"
         scripts += "<script>" + read("missions10.js") + "</script>"
-        for name in ("boxes40", "purchases", "missions40", "operations", "battlelog"):
+        for name in ("boxes40", "purchases", "missions40", "operations", "battlelog", "workshop", "archive"):
             css += "\n" + read(name + ".css")
             scripts += "<script>" + read(name + ".js") + "</script>"
+        scripts += "<script>" + read("workshop-hub.js") + "</script>"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>{title}</title><link rel="icon" href="data:,"><style>{css}</style></head>
@@ -598,7 +600,7 @@ def portal(stats, art):
         cards.append(f'<a class="game g-{key}" {style} href="{html.escape(info["href"])}"><div>{inner}</div></a>' if info
                      else f'<div class="game wait g-{key}" {style}><div>{inner}</div></div>')
     return shell("战锤档案馆", f"""<header class="mast"><h1>战锤档案馆</h1><a class="mycard" href="me.html"><h2>我的</h2><div id="mycount"></div></a></header>
-<nav class="archive-nav" aria-label="档案"><a aria-current="page" href="index.html">兵种与规则</a><a href="me.html">军表与收藏</a><a href="me.html#purchases">购买记录</a><a href="me.html#battles">对战记录</a></nav>
+<nav class="archive-nav" aria-label="档案"><a aria-current="page" href="index.html">兵种与规则</a><a href="me.html">军表与收藏</a><a href="me.html#workshop">模型工坊</a><a href="me.html#purchases">购买记录</a><a href="me.html#battles">对战记录</a><a href="me.html#backup">档案备份</a></nav>
 <nav class="games" aria-label="游戏">{''.join(cards)}</nav>""", stats, art)
 
 
@@ -666,6 +668,7 @@ def main():
                                         or not any(s[0] == size for s in cards10.get(unit, {}).get("sizes", []))):
                                     raise ValueError(f"40K 十版实物或规格未找到: {code}")
                             journals["boxes40"]["cards10"] = cards10
+                            journals["boxes40"]["aliases"] = aliases
                 else:
                     boxes = game_boxes(args.data, key, data)
                     if boxes:

@@ -838,7 +838,7 @@ function draftHost(source,inventory,regroup=false){
 function hostRun(action,v,a){
  const only=action==='ownedhost'
  if(action!=='completehost'&&!only)return
- const {next,issue}=draftHost(a,only?owned:undefined,only&&$('regrouphost')?.checked)
+ const {next,issue}=draftHost(a,only?bench.supply(owned):undefined,only&&$('regrouphost')?.checked)
  if(issue)return notice((only?'仅用收藏未能补齐，原表已保留。':'未能补齐，原表已保留。')+issue)
  if(JSON.stringify(next)===JSON.stringify(a))return notice('未找到可追加的合法单位，原表已保留。')
  const added=next.rows.length-a.rows.length,copy=a.rows.length>0

@@ -840,7 +840,7 @@ function copyRow(a,x,row){
 }
 function rankRun(k,v,a,row){
  if(k==='completeranks')return startRanks(a)
- if(k==='ownedranks')return startRanks(a,owned,$('regroupranks')?.checked)
+ if(k==='ownedranks')return startRanks(a,bench.supply(owned),$('regroupranks')?.checked)
  if(k==='unkit'){const c=scene(row),xs=taken(row,c);for(const x of [...xs,...carried(row,c,xs)])if(x.lost)delete row.g[x.key];settle(row);fill(row,c)}
 }
 document.addEventListener('toggle',ev=>{const k=ev.target.dataset?.shelf;if(k)openShelves[ev.target.open?'add':'delete'](k)},true)

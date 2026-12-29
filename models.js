@@ -6,6 +6,7 @@ const modelsView=(()=>{
  const camera='<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg>'
  const zoom='<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 16l8-8"/></svg>'
  let db,keyOf,notice,book,modal
+ const albums=new Map()
  function start(name,key,notify,fallback){
   keyOf=key;notice=notify;book=fallback
   // Close small gaps in the studio matte to keep painted insignia and highlights.
@@ -32,9 +33,13 @@ const modelsView=(()=>{
     cursor.onsuccess=()=>{
      const c=cursor.result
      if(!c)return
-     if(c.value instanceof Blob){files.set(c.key,URL.createObjectURL(c.value));refresh(c.key)}
+     if(c.value instanceof Blob){
+      if(Array.isArray(c.key))albums.set(JSON.stringify(c.key),c.value)
+      else{files.set(c.key,URL.createObjectURL(c.value));refresh(c.key)}
+     }
      c.continue()
     }
+    cursor.source.transaction.oncomplete=()=>document.querySelector('[data-album]')?.redraw?.()
    }
   }catch{notice('本机照片库不可用')}
  }
@@ -68,35 +73,86 @@ const modelsView=(()=>{
   if(!u)return
   for(const el of document.querySelectorAll(`[data-model-key="${CSS.escape(String(key))}"]`))el.outerHTML=output(u,el.dataset.modelView)
  }
- function write(u,blob){
-  if(!db)return notice('本机照片库不可用，请检查浏览器权限')
-  const key=keyOf(u)
-  try{
+ async function write(u,blob,albumKey,done){
+  if(!db)return (done||notice)('本机照片库不可用，请检查浏览器权限')
+  const key=albumKey||keyOf(u)
+  const put=()=>new Promise((resolve,reject)=>{
    const tx=db.transaction('photos','readwrite')
    const shelf=tx.objectStore('photos')
    if(blob)shelf.put(blob,key)
    else shelf.delete(key)
-   tx.oncomplete=()=>{
-    if(files.has(key))URL.revokeObjectURL(files.get(key))
-    if(blob)files.set(key,URL.createObjectURL(blob))
-    else files.delete(key)
-    refresh(key)
-    notice(blob?'照片已保存在本机浏览器，不随军表导出':'已恢复原有图片')
-   }
-   tx.onabort=()=>notice('照片保存失败，请检查可用空间')
-  }catch{notice('本机照片库不可写，请检查浏览器权限')}
+   tx.oncomplete=()=>resolve(true)
+   tx.onabort=()=>reject(tx.error)
+  })
+  // A second tab must not insert a photo between the restore preview check
+  // and the replacement of this game's photo store.
+  try{
+   const saved=navigator.locks?await navigator.locks.request('warhammer.collection.restore.v1',
+    {mode:'shared',ifAvailable:true},lock=>lock&&put()):await put()
+   if(!saved)return (done||notice)('另一页面正在恢复完整档案，照片未保存。请稍后重试。')
+  }catch{return (done||notice)('照片保存失败，请检查浏览器权限和可用空间')}
+  if(albumKey){
+   if(blob)albums.set(JSON.stringify(key),blob)
+   else albums.delete(JSON.stringify(key))
+   done(blob?'照片已存入制作相册':'照片已移除')
+   return
+  }
+  if(files.has(key))URL.revokeObjectURL(files.get(key))
+  if(blob)files.set(key,URL.createObjectURL(blob))
+  else files.delete(key)
+  refresh(key)
+  const message=blob?'照片已保存在本机浏览器，不随军表导出':'已恢复原有图片'
+  if(done)done(message)
+  else notice(message)
  }
- async function save(u,file){
+ async function save(u,file,albumKey,done){
   if(!file)return
-  if(!['image/jpeg','image/png','image/webp'].includes(file.type))return notice('请使用 JPG、PNG 或 WebP 照片')
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))return (done||notice)('请使用 JPG、PNG 或 WebP 照片')
   try{
    const im=await createImageBitmap(file),canvas=document.createElement('canvas'),scale=Math.min(1,1200/Math.max(im.width,im.height))
    canvas.width=Math.max(1,Math.round(im.width*scale));canvas.height=Math.max(1,Math.round(im.height*scale))
    canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);im.close()
    const data=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9))
    if(!data)throw Error()
-   write(u,data)
-  }catch{notice('无法载入照片，请检查图片文件')}
+   write(u,data,albumKey,done)
+  }catch{(done||notice)('无法载入照片，请检查图片文件')}
+ }
+ // Array keys keep the dated workshop photographs separate from existing
+ // string/number portrait keys. A photo follows the unit even after a split.
+ function album(u,box,labels){
+  const id=keyOf(u),urls=[]
+  const release=()=>{while(urls.length)URL.revokeObjectURL(urls.pop())}
+  box.closest('dialog').addEventListener('close',release,{once:true})
+  box.innerHTML=`<h3>制作相册</h3><div class="wk-album-tools"><select aria-label="照片阶段">${labels.slice(0,5).map((l,i)=>`<option value="${i}">${l}</option>`).join('')}<option value="5" selected>未分类</option></select>
+    <button class="act6" type="button" data-upload>添加照片</button><input hidden type="file" accept="image/jpeg,image/png,image/webp"></div>
+    <p role="status" class="hint6">同一单位的各批次共用相册。照片单独保存，随完整档案备份。</p><div class="wk-album"></div>`
+  const status=box.querySelector('[role=status]'),file=box.querySelector('input'),button=box.querySelector('[data-upload]')
+  const done=message=>{status.textContent=message;button.disabled=false;if(box.isConnected)box.redraw()}
+  button.onclick=()=>file.click()
+  file.onchange=()=>{
+   if(!file.files.length)return
+   const selected=file.files[0]
+   file.value='';button.disabled=true
+   save(u,selected,['progress',id,Date.now(),+box.querySelector('select').value],done)
+  }
+  box.redraw=()=>{
+   release()
+   const photos=[...albums].map(([k,v])=>[JSON.parse(k),v]).filter(([k])=>k[0]==='progress'&&k[1]===id).sort(([a],[b])=>b[2]-a[2])
+   const gallery=box.querySelector('.wk-album')
+   gallery.innerHTML=photos.map(([k,blob],i)=>{
+    const url=URL.createObjectURL(blob),caption=new Date(k[2]).toLocaleDateString('zh-CN')+' · '+(labels[k[3]]||'未分类')
+    urls.push(url)
+    return `<figure><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${esc(caption)}" loading="lazy"></a>
+     <figcaption>${esc(caption)}</figcaption><button type="button" data-front="${i}">用作单位图</button><button type="button" data-remove-shot="${i}">移除</button></figure>`
+   }).join('')
+   for(const b of gallery.querySelectorAll('[data-front]'))b.onclick=()=>{
+    if(!files.has(id)||confirm('将当前单位图替换为这张照片？'))write(u,photos[b.dataset.front][1],null,done)
+   }
+   for(const b of gallery.querySelectorAll('[data-remove-shot]'))b.onclick=()=>{
+    if(confirm('从制作相册移除这张照片？已选用的单位图会保留。'))write(u,null,photos[b.dataset.removeShot][0],done)
+   }
+  }
+  box.redraw()
  }
  function view(u,kit=false){
   const f=get(u,kit)
@@ -112,7 +168,7 @@ const modelsView=(()=>{
    <div class="model-scroll" tabindex="0"><button class="model-zoom" type="button" aria-label="放大图片" aria-pressed="false"><img src="${esc(f.src)}" alt="${esc(p?.n||name)}"></button></div>
    <div class="model-meta">${p?`<div><b>${esc(p.n)}</b>　${esc(p.en)}<small>${esc(note)}　${p.page?'官方队规 · 第 '+esc(p.page)+' 页':'货号 '+esc(p.sku)}</small></div>
    <a class="act6" target="_blank" rel="noopener noreferrer" href="${esc(p.source)}">${p.page?'查看队规':'商品来源'} ↗</a>`:
-   '<div>仅保存在这个浏览器中，军表和记录备份不包含照片。</div><button type="button" class="act6" data-restore>移除照片</button>'}</div>`
+   '<div>照片保存在本机，换设备请使用完整档案备份。</div><button type="button" class="act6" data-restore>移除照片</button>'}</div>`
   const close=()=>d.close(),area=d.querySelector('.model-scroll'),enlarge=d.querySelector('.model-zoom')
   d.querySelector('[data-close]').onclick=close
   d.onclick=ev=>{if(ev.target===d)close()}
@@ -161,5 +217,5 @@ const modelsView=(()=>{
   if(p&&ev.target.getAttribute('src')==='media/'+p.file)fail(p.file)
  },true)
  window.addEventListener('hashchange',()=>modal?.close())
- return {start,hero:u=>output(u,'hero'),thumb:(u,mode='list')=>output(u,mode),input:u=>output(u,'input')}
+ return {start,album,hero:u=>output(u,'hero'),thumb:(u,mode='list')=>output(u,mode),input:u=>output(u,'input')}
 })()

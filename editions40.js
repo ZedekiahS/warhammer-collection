@@ -98,10 +98,13 @@ function projectStock40(r,a){
 }
 function storedStock40(r){
  const {edSource:src,...row}=r
- if(src?.reason)return src.raw
+ if(src?.reason){
+  const {craft,...raw}=src.raw
+  return {...raw,...bench.fields(r)}
+ }
  if(src&&profile40(r)===src.view&&r.n*(src.scale||1)<=9999){
-  const {stockMode,...raw}=src.raw
-  return {...raw,n:r.n*(src.scale||1),...(r.note||raw.note!=null?{note:r.note}:{}),...(!src.hold||r.stockMode!=='old'?stockFlags(r):{})}
+  const {stockMode,craft,...raw}=src.raw
+  return {...raw,n:r.n*(src.scale||1),...(r.note||raw.note!=null?{note:r.note}:{}),...(!src.hold||r.stockMode!=='old'?stockFlags(r):bench.fields(r))}
  }
  if(G.editionNo===10&&!supply40(r.u))row.stockEdition=10
  return row

@@ -29,7 +29,9 @@ function gameBlock(g){
  return top+`<div class="mycols"><div><h3>${esc(g.word)}</h3>${g.rows.map(l=>listRow(g,l)).join('')||`<a class="myrow" href="${esc(g.href)}#lists"><div>还没有${esc(g.word)}<small>去建一份</small></div></a>`}</div>
  <div><h3>收藏${g.army10?(g.own.editionNo===10?' · 十版估值':g.own.editionNo===11?' · 十一版估值':' · 入库时估值'):''}</h3>${g.own.f.length?g.own.f.map(([n,t])=>`<a class="myrow" href="${ownHref}"><div>${esc(n)}<small>${esc(t)}</small></div></a>`).join('')+(g.own.f.length>1?`<p class="hint6">合计　${esc(g.own.t)}</p>`:''):`<a class="myrow" href="${esc(g.href)}#owned"><div>还没有登记收藏<small>去添加已有的模型</small></div></a>`}</div></div></section>`
 }
+let leaveWorkshop
 function draw(){
+ if(leaveWorkshop){leaveWorkshop();leaveWorkshop=null}
  const all=GAMES.map(records),have=all.filter(g=>!g.none),none=all.filter(g=>g.none),lists=all.reduce((n,g)=>n+g.lists,0),models=all.reduce((n,g)=>n+g.models,0)
  const me=document.getElementById('me'),count=document.getElementById('mycount')
  // Unreadable records and collections without a summary have no number here, so a zero is left out.
@@ -43,12 +45,14 @@ function draw(){
  if(!me)return
  const [page,game,ref]=location.hash.slice(1).split('/')
  const journals=page==='purchases'||page==='battles'||page==='backup'
- const tabs=[['','军表与收藏'],['purchases','购买记录'],['battles','对战记录'],['backup','记录备份']]
- me.innerHTML='<a href="index.html">‹ 兵种与规则</a><nav class="archive-nav" aria-label="我的档案">'+tabs.map(([k,t])=>`<a href="#${k}" ${(journals?page:'')===k?'aria-current="page"':''}>${t}</a>`).join('')+'</nav>'
+ const tabs=[['','军表与收藏'],['workshop','模型工坊'],['purchases','购买记录'],['battles','对战记录'],['backup','档案备份']]
+ me.innerHTML='<a href="index.html">‹ 兵种与规则</a><nav class="archive-nav" aria-label="我的档案">'+tabs.map(([k,t])=>`<a href="#${k}" ${(journals||page==='workshop'?page:'')===k?'aria-current="page"':''}>${t}</a>`).join('')+'</nav>'
+ if(page==='workshop'){leaveWorkshop=workshopPage(me,all,game,ref);return}
+ if(page==='backup')fullArchive(me)
  if(journals)return journalPage(me,all,page,game,ref)
  me.insertAdjacentHTML('beforeend',`<h1>我的</h1><p>${have.length?sums.map(([n,t])=>(t==='个模型'?'收藏 ':'')+num(n)+' '+t).join('　·　')||'已有记录':'还没有军表或收藏。选一个游戏开始。'}</p>${have.map(gameBlock).join('')}
  ${none.length?`<section class="mygame"><h2 class="gamesh">${have.length?'其他游戏':'开始记录'}</h2><div class="nones">${none.map(g=>`<div class="mynone strip g-${g.k}"><i class="mark"></i><h3>${esc(g.n)}</h3><div class="mytools">${act(g.href+'#lists','写军表')}${act(g.href+'#owned','收藏')}</div></div>`).join('')}</div></section>`:''}
- <p class="hint6">记录只保存在当前浏览器。请在各游戏的军表或收藏页导出备份。购买与对战可在「记录备份」中单独导出。</p>`)
+ <p class="hint6">记录和照片保存在当前浏览器。换设备前请到<a class="more" href="#backup">档案备份</a>导出完整档案或连接同步文件。</p>`)
 }
 // Also when the browser returns to this page with its back button.
 window.addEventListener('pageshow',draw)
@@ -100,7 +104,7 @@ function journalPage(me,all,page,game,ref){
     const text=JSON.stringify(next)
     let writes=[]
     if(receipt){
-     try{writes=changeKit40(kitSnapshot,receipt.old,receipt.next)}
+     try{writes=changeKit40(kitSnapshot,receipt.old,receipt.next,receipt.stage)}
      catch(error){status.textContent=error.message;status.scrollIntoView({block:'nearest'});return false}
     }
     // Browser storage can run out of space between writes. Restore the previous stock and summary
@@ -156,8 +160,8 @@ function journalPage(me,all,page,game,ref){
 
 function journalBackup(root,data,save){
  const counts=d=>`${d.purchases.length} 笔购买、${d.battles.length} 场对战`
- root.innerHTML=`<h1>记录备份</h1><p>${counts(data)}</p>
- <p class="hint6">此处备份购买和对战，包括已关联的模型与军表快照。收藏、可编辑军表请到各游戏分别备份。照片不包含在内。</p>
+ root.innerHTML=`<h2>仅备份购买和对战</h2><p>${counts(data)}</p>
+ <p class="hint6">沿用原有 JSON 格式，包含关联模型与军表快照。单独导入只替换购买和对战，不改收藏、军表或照片。</p>
  <div class="tools6"><button class="act6 solid6" id="log-out">导出记录</button><button class="act6" id="log-in">导入记录</button><input hidden id="log-file" type="file" accept=".json,application/json"></div>
  <div id="log-preview" role="status"></div>`
  const file=root.querySelector('#log-file'),preview=root.querySelector('#log-preview')
