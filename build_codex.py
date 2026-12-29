@@ -125,6 +125,12 @@ def attach_cards(catalog, cards, goods):
         if "preferredBuild" in b and (type(b["preferredBuild"]) is not int
                                       or not 1 <= b["preferredBuild"] <= len(b.get("variants", []))):
             raise ValueError(f"默认清单不存在: {b['id']}")
+        if "previousModels" in b:
+            slot = b["slots"][0]
+            if (type(b["previousModels"]) is not int or not 1 <= b["previousModels"] <= 9999
+                    or len(b["slots"]) != 1 or b.get("variants") or len(slot["units"]) != 1
+                    or slot["units"][0] in goods or b["previousModels"] == slot["models"]):
+                raise ValueError(f"原每盒数量仅适用于单一兵种的数量更正: {b['id']}")
         if any(not url.startswith("https://") or not label.strip() for label, url in b.get("evidence", [])):
             raise ValueError(f"复核来源无效: {b['id']}")
         seen.add(b["id"])

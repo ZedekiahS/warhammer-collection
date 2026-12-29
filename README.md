@@ -182,6 +182,7 @@ python build_codex.py
 - 任务包使用稳定的 `id`，含 `title`、`intro`、`url`、`plans`、`cards`。各游戏的专用字段和编号见 `build_codex.py` 的 `game_missions`。地图只接收数值坐标，原图用 HTTPS 链接。保存后场景和牌按顺序引用。变更顺序、计分规则或选牌约束时，需换用新的包编号。
 - 40K 的 `boxes40.json` 可用 `manual` 为特定单位键提供实物登记提示和来源。待清点整盒的 `hintCards` 可预选待核对的卡。可选的 `hintCounts` 与之逐项对应，仅在用户选择按实物清点时预填，登记整盒时不计模型数。
 - 复核旧盒时，保留原始 `slots` 和已有方案顺序。用 `preferredBuild` 指定新购时预选的 `variants` 方案，编号从 1 开始。旧单仍使用当时的方案，未指定编号的记录使用原始清单。可用 `baseLabel` 标注原方案，用 `evidence` 保存补充依据的标题与 HTTPS 链接。
+- 单一兵种、无拼装分支的盒装勘误可用 `previousModels` 记录原每盒数量。新购和「再买一笔」用更正后的数量。旧单按原数量保留，核实实物后可在「编辑」中勾选更正，保存时同步未改动的整批收藏。运行 `node smoke-kit-corrections.cjs` 可验证这两种情况。
 
 加载全部目录时，荷鲁斯之乱两个构建命令须引用同一版单位资料与同一份盒装清单。没有荷鲁斯之乱盒装目录时可省略 `--hh-data` 与 `--boxes`。
 

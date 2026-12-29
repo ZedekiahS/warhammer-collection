@@ -257,7 +257,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
     item.links=kitLinks40(rows,item.game)
    }else if(old?.kit40)item.kit40=old.kit40
    if(!validPurchase(item)||(!kit&&links.some(x=>x.models>cap(x)))){warning.textContent='请检查金额、日期和关联模型数量。';return}
-   const sync=kit&&(!old||old.qty!==item.qty||JSON.stringify(old.kit40)!==JSON.stringify(item.kit40))
+   const sync=kit&&(!old||picker.corrected()||old.qty!==item.qty||JSON.stringify(old.kit40)!==JSON.stringify(item.kit40))
    if(!replace(old,item,sync?{old,next:item}:null))return
    if(sync){
     const n=count(item.links,'models'),what=[n&&num(n)+' 个模型',kitSummary40(item)].filter(Boolean).join(' · ')
