@@ -9,6 +9,11 @@ const bench=(()=>{
  const names={hh:'荷鲁斯之乱','40k':'40K',aos:'西格玛时代',tow:'中古战锤',kt:'杀戮小队'}
  const key=g=>g==='hh'?'liber-cn-owned-v1':'codex.'+g+'.owned.v1'
  const sum=a=>a.reduce((n,x)=>n+x,0)
+ const holdNames={loan:'借出',repair:'维修',lost:'待找回',paint:'补漆'}
+ const away=c=>sum((c?.holds||[]).map(h=>h.n))
+ const held=r=>away(r?.craft)>0
+ const holdText=c=>(c?.holds||[]).map(h=>holdNames[h.kind]+' '+h.n).join(' · ')
+ const holdTip='这批模型还有借还或维修记录，请先在「模型工坊 → 借还维修」处理后再拆分、更换配置或移出。'
  const validNum=v=>Number.isSafeInteger(v)&&v>=0
  const word=(v,max)=>typeof v==='string'&&v.length<=max
  const target=l=>l.game+(l.edition||'')
@@ -16,6 +21,9 @@ const bench=(()=>{
  function valid(c){
   if(!c||!validNum(c.total)||!c.total||!Array.isArray(c.stages)||c.stages.length!==5||
     !c.stages.every(validNum)||sum(c.stages)>c.total||typeof c.state!=='string'||!Object.hasOwn(state,c.state)||!word(c.place,90)||!Array.isArray(c.links))return false
+  if(c.tag!==undefined&&(typeof c.tag!=='string'||!/^[a-z0-9-]{1,90}$/.test(c.tag)))return false
+  if(c.holds!==undefined&&(!c.tag||!Array.isArray(c.holds)||c.state!=='home'||!c.holds.every(h=>h&&word(h.id,90)&&/^[a-z0-9-]+$/.test(h.id)&&
+    word(h.kind,12)&&Object.hasOwn(holdNames,h.kind)&&validNum(h.n)&&h.n>0)||new Set(c.holds.map(h=>h.id)).size!==c.holds.length||away(c)>c.total))return false
   const used=new Map()
   return c.links.every(l=>{
    if(!l||typeof l.game!=='string'||!Object.hasOwn(names,l.game)||(l.game==='40k'?![10,11].includes(l.edition):l.edition!==0)||
@@ -39,12 +47,14 @@ const bench=(()=>{
   const c=r.craft
   if(!c)return n
   if(blocked(r))return 0
-  return assigned(c)?Math.min(n,built(c)):n
+  // Use completed models first, in the same order as a physical split.
+  return Math.max(0,(assigned(c)?Math.min(n,built(c)):n)-away(c))
  }
  // Completed models stay in the first batch, unrecorded ones come off first.
  // For a split the same ranges are used for both halves, independently per target.
  function slice(c,offset,total){
   const part={...c,total,stages:[0,0,0,0,0],links:[]}
+  if(offset)delete part.tag
   const take=(start,n)=>Math.max(0,Math.min(start+n,offset+total)-Math.max(start,offset))
   let start=0
   for(let i=4;i>=0;i--){part.stages[i]=take(start,c.stages[i]);start+=c.stages[i]}
@@ -57,7 +67,7 @@ const bench=(()=>{
   return part
  }
  function set(r,c){
-  if(c&&(assigned(c)||c.place||c.state!=='home'||c.links.length))r.craft=c
+  if(c&&(c.tag||assigned(c)||c.place||c.state!=='home'||c.links.length))r.craft=c
   else delete r.craft
  }
  function resize(r,total){
@@ -125,8 +135,8 @@ const bench=(()=>{
    if(l.game!==game||l.edition!==edition)continue
    const available=Math.min(l.n,Math.max(0,usable(r,c.total)-used))
    const reason=!l.ok?'待核对':r.stockMode==='shelf'||r.stockMode==='old'?'来源仅收藏':blocked(r)?state[c.state]:
-    !available?'已拼装数量不足':''
-   const painted=Math.min(available,Math.max(0,c.stages[4]-used))
+    !available?holdText(c)||'已拼装数量不足':''
+   const painted=Math.min(available,Math.max(0,c.stages[4]-away(c)-used))
    if(l.ok)used+=l.n
    out.push({...l,available,painted,reason})
   }
@@ -172,7 +182,7 @@ const bench=(()=>{
  const bar=nums=>`<div class="wk-track" aria-hidden="true">${nums.map((n,i)=>n?`<i class="wk-${i}" style="flex:${n}"></i>`:'').join('')}</div>`
  const summary=c=>counts(c).map((n,i)=>n?labels[i]+' '+n:'').filter(Boolean).join(' · ')
  function strip(c){
-  return `<div class="wk-progress">${bar(counts(c))}<span>${esc(summary(c))}</span></div>`
+  return `<div class="wk-progress">${bar(counts(c))}<span>${esc([summary(c),holdText(c)].filter(Boolean).join(' · '))}</span></div>`
  }
  function meter(items,active=''){
   const total=sum(items.map(x=>x.total)),nums=labels.map((_,i)=>sum(items.map(x=>counts(x)[i])))
@@ -251,9 +261,9 @@ const bench=(()=>{
    <div class="wk-fields">${c.stages.map((v,i)=>`<label><span><i class="wk-${i}"></i>${labels[i]}</span><input data-bodies="${i}" type="number" min="0" max="${n}" value="${v}" step="1" inputmode="numeric" required></label>`).join('')}
     <div><span><i class="wk-5"></i>未登记</span><output data-remain></output></div></div>
    <p class="hint6">每个模型只计一次。开始登记后，只有已拼装、涂装中或已涂完的整队参与收藏补齐。全批未登记时沿用原库存。</p>
-   <div class="wk-pair"><label>实物状态<select name="status">${Object.entries(state).map(([k,s])=>`<option value="${k}" ${k===c.state?'selected':''}>${s}</option>`).join('')}</select></label>
+   <div class="wk-pair"><label>实物状态<select name="status" ${away(c)?'disabled':''}>${Object.entries(state).map(([k,s])=>`<option value="${k}" ${k===c.state?'selected':''}>${s}</option>`).join('')}</select></label>
     <label>收纳位置或借给谁<input name="place" maxlength="90" placeholder="例如 A 箱第二层" value="${esc(c.place)}"></label></div>
-   <p class="hint6">借出、维修或暂存他处的整批模型保留在收藏里，暂停用于建军。</p>
+   <p class="hint6">${away(c)?holdText(c)+'。请在模型工坊的「借还维修」按数量处理。':'借出、维修或暂存他处的整批模型保留在收藏里，暂停用于建军。'}</p>
    ${unit?'<div data-album></div>':''}</section>
    <footer><span role="alert"></span><button class="act6 solid6" type="submit">保存进度</button></footer></form>`
   const form=d.querySelector('form'),alert=form.querySelector('[role=alert]'),inputs=[...form.querySelectorAll('[data-bodies]')]
@@ -315,6 +325,6 @@ const bench=(()=>{
  function sync(rows){
   for(const r of rows)if(r.craft)resize(r,cfg.count(r))
  }
- return {labels,names,state,gameName,target,counts,summary,meter,strip,modal,fields,valid,fresh,set,split,pack,slice,resize,combine,spread,
+ return {labels,names,state,gameName,away,held,holdText,holdTip,holdNames,target,counts,summary,meter,strip,modal,fields,valid,fresh,set,split,pack,slice,resize,combine,spread,
   blocked,usable,allocations,supply,local,setup,editor,sync,update,refresh,row,totals,applyFilter}
 })()

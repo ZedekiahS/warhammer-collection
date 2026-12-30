@@ -19,7 +19,7 @@ function records(g){
 const act=(h,t,main='')=>`<a class="act6 ${main}" href="${esc(h)}">${esc(t)}</a>`
 function listRow(g,l){
  const [sum,max]=l.p||[]
- return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}${l.editionNo===10?'?edition=10':''}#army/${Number(l.ordinal??l.i)}"><div>${esc(l.n)}<small>${[l.editionNo&&`第 ${l.editionNo} 版`,l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?'<div class="mytools">'+act(g.href+(l.editionNo===10?'?edition=10':'')+'#tactics/list-'+Number(l.ordinal??l.i),'试算')+act('#planning/'+g.k+'/'+l.i,'备战')+act('#battles/'+g.k+'/'+l.i,'对战')+act('#forces/'+g.k+'/list-'+l.i,'建档')+act('#events/'+g.k+'/list-'+l.i,'约战')+act('#community/'+g.k+'/list-'+l.i,'分享')+'</div>':''}</div>`
+ return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}${l.editionNo===10?'?edition=10':''}#army/${Number(l.ordinal??l.i)}"><div>${esc(l.n)}<small>${[l.editionNo&&`第 ${l.editionNo} 版`,l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?'<div class="mytools">'+act(g.href+(l.editionNo===10?'?edition=10':'')+'#tactics/list-'+Number(l.ordinal??l.i),'试算')+act('#planning/'+g.k+'/'+l.i,'备战')+act('#planning/'+g.k+'/inspect-'+l.i,'验模')+act('#battles/'+g.k+'/'+l.i,'对战')+act('#forces/'+g.k+'/list-'+l.i,'建档')+act('#events/'+g.k+'/list-'+l.i,'约战')+act('#community/'+g.k+'/list-'+l.i,'分享')+'</div>':''}</div>`
 }
 function gameBlock(g){
  const top=`<section class="mygame" style="--accent:${g.accent}"><header class="strip g-${g.k}"><i class="mark"></i><h2>${esc(g.n)}</h2><div>${g.army10?act(g.href+'?edition=10#lists','十版军表')+act(g.href+'#lists','十一版军表'):act(g.href+'#lists','写'+(g.word||'军表'))}${act(g.href+'#owned','收藏')}${act(g.href,'查资料')}${act(g.href+'#impact','版本变化')}</div></header>`
@@ -79,11 +79,11 @@ function draw(){
   return
  }
  const [page,game,ref]=location.hash.slice(1).split('/')
- const craft=['assembly','parts','paints','recipes'].includes(page)
+ const craft=['care','assembly','parts','paints','recipes'].includes(page)
  const saga=Object.hasOwn(historyTabs,page),social=Object.hasOwn(clubTabs,page)
- const journals=saga||social||craft||['purchases','planning','battles','backup'].includes(page)
+ const journals=saga||social||craft||['purchases','planning','battles','reviews','backup'].includes(page)
  const tabs=[['','军表与收藏'],['workshop','模型工坊'],['planning','备战与愿望单'],['purchases','购买记录'],['battles','对战记录'],['forces','军团史册'],['events','约战与好友'],['backup','档案备份']]
- const current=saga?'forces':social?'events':craft?'workshop':journals||page==='workshop'?page:''
+ const current=page==='reviews'?'battles':saga?'forces':social?'events':craft?'workshop':journals||page==='workshop'?page:''
  const brief={'':'军表收藏',planning:'备战清单',events:'约战好友'}
  me.innerHTML='<a href="index.html">‹ 兵种与规则</a><nav class="archive-nav" id="my-nav" aria-label="我的档案">'+tabs.map(([k,t])=>
   `<a href="#${k}" ${current===k?'aria-current="page"':''} aria-label="${t}">${brief[k]?`<span>${t}</span><span class="nav-brief">${brief[k]}</span>`:t}</a>`).join('')+'</nav>'
@@ -174,7 +174,7 @@ function journalPage(me,all,page,game,ref){
    return false
   }
  }
- function save(next=data,receipt){
+ function save(next=data,receipt,batches){
   status.textContent=''
   try{
    if(localStorage.getItem(archiveKey)!==saved)status.textContent='另一个页面已更新记录，本次修改未保存。请刷新后重试。'
@@ -182,6 +182,10 @@ function journalPage(me,all,page,game,ref){
    else{
     const text=JSON.stringify(next)
     let writes=[]
+    if(batches?.length){
+     try{writes=modelChecks.writes(batches)}
+     catch(e){status.textContent=e.message;status.scrollIntoView({block:'nearest'});return false}
+    }
     if(receipt){
      try{writes=changeKit40(kitSnapshot,receipt.old,receipt.next,receipt.stage)}
      catch(error){status.textContent=error.message;status.scrollIntoView({block:'nearest'});return false}
@@ -216,7 +220,7 @@ function journalPage(me,all,page,game,ref){
    continue
   }
   for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,editionNo:l.editionNo,name:l.n,fac:l.f,text:l.text,operation:l.operation,
-   field:fieldGuide.valid(l.field)?l.field:null,points:l.p?l.p.join(' / ')+' 分':l.u})
+   field:fieldGuide.valid(l.field)?l.field:null,trialId:l.trialId,points:l.p?l.p.join(' / ')+' 分':l.u})
   // Count interchangeable models by card, so reorganising squads never creates another purchase.
   for(const item of g.own.items||[]){
    if(item.models===0)continue
@@ -226,12 +230,14 @@ function journalPage(me,all,page,game,ref){
   }
  }
  if(old.length)status.innerHTML='部分旧记录暂时无法关联。请打开对应游戏更新摘要，再回到这里。 '+old.join(' ')
- const planning=planningDesk(data,teams,next=>{
-  if(!save({...data,planning:next}))return false
+ const planning=planningDesk(data,teams,(next,batches)=>{
+  if(!save({...data,planning:next},null,batches))return false
   data.planning=next
   return true
  })
  if(page==='planning')return planning.page(root,game,ref)
+ if(page==='reviews')return debriefPage(root,data,teams,game,ref,save)
+ if(page==='care')return carePage(root,game,ref,data,teams,planning.commit)
  if(['assembly','parts','paints','recipes'].includes(page)){
   leaveWorkshop=studioPage(root,page,game,ref,data,teams,planning,next=>{
    if(!save({...data,studio:next}))return status.textContent

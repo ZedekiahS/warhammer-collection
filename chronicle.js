@@ -1,5 +1,5 @@
 const historyTabs={forces:'军团履历',campaigns:'持续战役',gallery:'作品展示',lore:'世界观'}
-const clubTabs={events:'约战日程',friends:'我的好友',community:'分享墙'}
+const clubTabs={events:'约战日程',checks:'双方核对',friends:'我的好友',community:'分享墙'}
 function chroniclePage(root,page,game,ref,data,teams,stock,save){
  const api=chronicleData,club=Object.hasOwn(clubTabs,page),tabs=club?clubTabs:historyTabs
  const db=()=>data.chronicle||api.empty()
@@ -76,6 +76,7 @@ function chroniclePage(root,page,game,ref,data,teams,stock,save){
  }
  function put(key,v,msg,to){
   return update(d=>{
+   if(key==='checks')d.checks??=[]
    const ix=d[key].findIndex(x=>x.id===v.id)
    if(ix===-1)d[key].unshift(v)
    else d[key][ix]=v

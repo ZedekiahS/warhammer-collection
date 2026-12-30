@@ -12,7 +12,7 @@ function validBattle(b){
  const round=n=>Number.isInteger(n)&&n>=1&&n<=b.rounds.length
  return pair(b.decks,cards=>Array.isArray(cards)&&cards.every(c=>typeof c?.title==='string'&&c.title.trim()&&!/[\r\n]/.test(c.title)
   &&(c.draw===undefined||round(c.draw))&&(c.result===undefined?c.at===undefined:['done','drop'].includes(c.result)&&round(c.draw)&&round(c.at)&&c.draw<=c.at))
-  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)&&operations.valid(b)&&battleConsole.valid(b)
+  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)&&operations.valid(b)&&battleConsole.valid(b)&&afterAction.valid(b)
 }
 
 function showBattles(root,logs,save,teams,link={},book=chronicleData.empty()){
@@ -60,7 +60,7 @@ function showBattles(root,logs,save,teams,link={},book=chronicleData.empty()){
    <i class="mark" aria-hidden="true"></i><span><small>${gameLabel(b)}</small><b>${esc(b.name)} <em>对阵</em> ${esc(b.opponent)}</b>
    <small>${esc(b.mission||livePack40(b)?.title||'未填写任务')} · 第 ${b.rounds.length} ${operations.turnWord(b)}</small></span><span class="bl-result"><strong>${totals(b)}</strong>
    ${b.done?'<span class="bl-'+result(b)+'">'+(b.override?'手动判定 · ':'')+results[result(b)]+'</span>':'继续计分 ›'}</span></button>`).join('')
-  root.innerHTML=heading('对战记录',`<select data-bl-filter aria-label="按游戏筛选">${opt('','全部游戏',!filter)}${options(filter)}</select>`+btn('new','新建对战','solid6'))
+  root.innerHTML=heading('对战记录',`<select data-bl-filter aria-label="按游戏筛选">${opt('','全部游戏',!filter)}${options(filter)}</select>`+act('#reviews','战后复盘')+btn('new','新建对战','solid6'))
    +`<div class="bl-stats">${stat(finished.length,'已结束')}${stat(n('win'),'胜')}${stat(n('draw'),'平')}${stat(n('loss'),'负')}${stat(rate,'胜率')}</div>
     <p class="bl-tip">胜率按我方胜场占已结束场次的比例计算。</p>`
    +(live.length?'<h3>进行中 · '+live.length+'</h3>'+cards(live):'')
@@ -93,17 +93,19 @@ function showBattles(root,logs,save,teams,link={},book=chronicleData.empty()){
   controls.stop()
   const current=logs[index],k=current?.game||game(preset.game)?.k||filter||GAMES[0].k
   const m=preset.event,c=preset.campaign
+  const contract=m&&book.checks?.find(x=>x.id===m.id&&x.invite===m.rev&&chronicleData.same(m,x))?.own?.slip
   const locked=preset.edition||current?.campaignId&&book.campaigns.find(x=>x.id===current.campaignId)?.edition||
    current?.meetId&&book.meets.find(x=>x.id===current.meetId)?.edition
   const day=m?new Date(m.start):null
   const old=current||{date:day?new Date(+day-day.getTimezoneOffset()*60000).toISOString().slice(0,10):today(),name:preset.force?.name||'',
-   opponent:m?.rival||'',mission:m?.name||'',battleId:supplyPlan.id(),...c&&{campaignId:c.id},...m&&{meetId:m.id},...m?.friend&&{friendId:m.friend},decks:[[],[]],rounds:[round()],override:'',done:false}
+   opponent:m?.rival||'',mission:contract?.mission||m?.name||'',battleId:supplyPlan.id(),...c&&{campaignId:c.id},...m&&{meetId:m.id},...m?.friend&&{friendId:m.friend},decks:[[],[]],rounds:[round()],override:'',done:false}
   const text=(key,title,value,extra='')=>field(title,`<input name="${key}" value="${esc(value)}" ${extra}>`)
   const submit=current?'保存修改':'开始对战'
   root.innerHTML=heading(current?'编辑对战':'新建对战',btn('cancel','返回'))+`<form data-bl-edit>
    <div class="bl-pair">${field('游戏',`<select name="game" ${current||m||c?'disabled':''}>${options(k)}</select>`)}
    ${text('date','对战日期',old.date,'type="date" required')}</div>
    ${m||c?`<p class="bl-tip">${esc([c?.name,m?.place,m?.format,m?.rules].filter(Boolean).join('　'))}</p>`:''}
+   ${contract?'<p class="bl-tip">'+esc([contract.mission,matchCheck.bySide[contract.first],contract.terrain,contract.rules].filter(Boolean).join(' · '))+'</p>':''}
    <div data-bl-team></div>
    ${book.friends.length?field('关联好友',`<select name="friend">${opt('','不关联',!old.friendId)}${book.friends.map(f=>opt(f.id,f.name,f.id===old.friendId)).join('')}</select>`):''}
    <p class="bl-tip" data-bl-roster></p>
@@ -179,6 +181,21 @@ function showBattles(root,logs,save,teams,link={},book=chronicleData.empty()){
    if(locked&&chronicleData.edition(b)!==locked)return error('请选择约定的规则版本。')
    if(current?.field&&team!==current&&!e.replaceField.checked)return error('请先确认是否重置场上状态。')
    if(team!==current&&(current?.field||team?.field))battleConsole.attach(b,team?.field)
+   if(!current||team!==current){
+    delete b.replay;delete b.trialId
+    if(team){
+     if(team.trialId)b.trialId=team.trialId
+     try{
+      const snap=afterAction.freeze(team)
+      if(snap)b.replay=snap
+     }catch(err){return error('无法保存开局配置，请先打开对应军表核对。'+err.message)}
+    }
+   }
+   if(!current&&contract?.first){
+    if(!b.field)battleConsole.attach(b)
+    const table=b.rounds[0].table
+    table.starter=table.side=contract.first-1
+   }
    if(!b.ops40&&!b.ops)for(let i=0;i<2;i++){
     const titles=e['deck'+i].value.split('\n').map(s=>s.trim()).filter(Boolean)
     if(new Set(titles).size!==titles.length)return error(sides[i]+'牌堆有重复牌名，请保留一张。')
@@ -214,14 +231,14 @@ function showBattles(root,logs,save,teams,link={},book=chronicleData.empty()){
   const extra=[
    b.campaignId&&book.campaigns.some(c=>c.id===b.campaignId)&&act('#campaigns/'+b.game+'/'+b.campaignId,'返回战役'),
    b.meetId&&book.meets.some(m=>m.id===b.meetId)&&act('#events/'+b.game+'/'+b.meetId,'查看约战'),
-   snapshot(b)
+   btn('check','双方核对'),snapshot(b)
   ].filter(Boolean)
   const related=extra.length?'<div class="bl-related">'+extra.join('')+'</div>':''
   root.innerHTML=heading(b.done?'对战战报':'战场计分',bar)
    +`<div class="bl-banner strip g-${b.game}"><div class="bl-caption"><i class="mark" aria-hidden="true"></i><div>${gameLabel(b)}<h3>${esc(b.mission||livePack40(b)?.title||'未填写任务')}</h3></div></div>
     <div class="bl-score"><b>${esc(b.name)}</b><strong data-total>${totals(b)}</strong><b>${esc(b.opponent)}</b></div>
     <div class="bl-verdict">${summary}</div></div>
-    ${b.done?`<div class="bl-actions">${btn('chronicle','记入战役')}${btn('post','分享战报')}</div>`:''}
+    ${b.done?`<div class="bl-actions">${btn('review','战后复盘')}${btn('chronicle','记入战役')}${btn('post','分享战报')}</div>`:''}
     ${b.done?related:''}
     <div class="bl-rounds" aria-label="计分回合">${b.rounds.map((x,j)=>btn('round/'+j,`第 ${j+1} ${word} <span data-round="${j}">${operations.points(b,j).join(' − ')}</span>`,j===turn?'bl-active':'',`aria-pressed="${j===turn}"`)).join('')}
     ${b.done||b.ops&&(!operations.live(b)||b.rounds.length>=operations.cap(b))||!b.ops&&!progress.next?'':btn('next',b.ops40?'＋ 新战斗轮':b.ops?'＋ 新'+word:'＋ 新回合','',progress.next?'':'hidden')}</div>
@@ -299,6 +316,11 @@ function showBattles(root,logs,save,teams,link={},book=chronicleData.empty()){
    return editRound(el)
   }
   const b=structuredClone(logs[index])
+  if(action==='check'||action==='review'&&b.done){
+   if(!b.battleId){b.battleId=supplyPlan.id();if(!store(b,'关联战报'))return}
+   location.hash=action==='review'?'#reviews/'+b.game+'/'+b.battleId:'#checks/'+b.game+'/'+(b.meetId||b.battleId)
+   return
+  }
   if((action==='chronicle'||action==='post')&&b.done){
    if(!b.battleId){
     b.battleId=supplyPlan.id()

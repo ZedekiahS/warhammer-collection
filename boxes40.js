@@ -252,6 +252,7 @@ function changeKit40(initial,old,next,stage){
   const {craft:c}=bench.fields(r)
   const i=add.findIndex(x=>!x.craft&&sameLotRow({...r,n:x.n},x,game))
   const total=i<0?0:summary.own.items[keep.length+i].models
+  if(bench.held(r)&&total!==c.total)throw Error(bench.holdTip)
   if(!next&&c.state==='home'&&!c.links.length&&!c.place)continue
   if(!total)throw Error('这批实物已有制作进度、收纳记录或跨游戏关联。请先在收藏中核对，购买记录仍可改价或单独删除。')
   const copy={...c,total,stages:c.stages.map(n=>n===c.total?Math.min(n,total):n)}

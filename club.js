@@ -91,6 +91,28 @@ function clubHouse(ctx){
  }
  async function incoming(file){
   const {value:c,image}=await cards.unpack(file)
+  if(c.kind==='check'){
+   const targets=matchCheck.targets(data,c),slip=matchCheck.opposite(c.item.slip)
+   const d=prompt('接收对战确认单',cardBody(c)+menu('target','对应本机记录',
+     (targets.length>1?option('','请选择对应的本机对战',''):'')+targets.map((t,i)=>option(i,t.name,targets.length===1?0:-1)).join(''))+
+    '<div data-difference></div>'+tip('对照结果统一为本机视角。只收录对方的确认单，不会改写你的分数。昵称由发送方填写。')+row(button('accept','核对并收录',true)))
+   const pick=d.querySelector('select'),preview=d.querySelector('[data-difference]')
+   const compare=()=>{
+    if(!pick.value){preview.innerHTML=tip('有多场相同版次的对战，请选择后再对照。');return}
+    const t=targets[+pick.value],diffs=matchCheck.compare(t.s,slip).filter(l=>l.diff)
+    preview.innerHTML=tip(diffs.length?'有差异 · '+diffs.map(l=>l.label).join('、'):'两边内容相同，收录后请核对签认状态。')
+   }
+   pick.onchange=compare;compare()
+   guard(d,'[data-sc=accept]',()=>{
+    if(!pick.value)return '请先选择对应的本机对战。'
+    const t=targets[+pick.value]
+    if(!matchCheck.targets(data,c).some(x=>x.id===t.id))throw Error('本机记录已变化。')
+    const peer={key:c.item.id,by:c.from.id,name:c.from.name,rev:c.item.rev,slip}
+    const ok=put('checks',{...t.v,peer,witness:''},'已收到对方的确认单。',path('checks',t.game,t.id))
+    if(ok===true)d.close();else return ok
+   })
+   return
+  }
   const {friend,meet}=cards.inspect(db(),c)
   const old=meet&&c.kind==='rsvp'?'回执对应「'+meet.name+'」 · '+cards.period(meet):
    c.kind==='invite'&&meet?'这将更新已有约战「'+meet.name+'」，请重新核对时间。':
@@ -212,7 +234,7 @@ function clubHouse(ctx){
     ${tip('对手 · '+(m.rival||f?.name||'等待回执'))}${m.reply?prose((m.host?'我的回执 · ':'对方回执 · ')+m.reply):''}
     ${prose(m.rules)}${m.note?tip('私有备忘 · '+m.note):''}
     ${m.team&&!t?tip('原军表已移除、改名或存在重名。开局前请重新选择。'):''}
-    ${row(t?act(path('planning',t.game,t.i),'备战 · '+t.name):'',c?act(path('campaigns',c.game,c.id),c.name):'',
+    ${row(can?act(path('checks',m.game,m.id),'双方核对'):'',t?act(path('planning',t.game,t.i),'备战 · '+t.name):'',c?act(path('campaigns',c.game,c.id),c.name):'',
      !b?button('edit','编辑约战'):'',!m.host&&can&&!b?button('cancel','取消约战'):'',!b?button('drop','移除记录'):'')}
     ${!m.host?tip('手动确认或导入对方的回执。改期和取消后，请重新分享最新邀请。'):''}</article>${row(io())}`
    on('ics',()=>files.download(new Blob([cards.calendar(m)],{type:'text/calendar;charset=utf-8'}),'约战-'+m.id+'.ics'))
@@ -359,7 +381,8 @@ function clubHouse(ctx){
  }
  function show(node){
   body=node
-  ;({events,friends,community:circle})[page]()
+  if(page==='checks')showCheck(ctx,node,io,outgoing)
+  else ({events,friends,community:circle})[page]()
   on('open',openFile);on('inbox',inbox)
  }
  return {show,share,close:()=>{folder=null}}

@@ -76,7 +76,7 @@ const fieldGuide=(()=>{
  const valid=f=>!!f&&Array.isArray(f.units)&&Array.isArray(f.rules)&&
   f.units.every(u=>u&&typeof u.k==='string'&&typeof u.n==='string'&&Number.isSafeInteger(u.q)&&u.q>0&&
    Number.isSafeInteger(u.hp)&&u.hp>=0&&u.hp<=999&&typeof u.gear==='string'&&
-   (u.id===undefined||Number.isSafeInteger(u.id))&&(u.weapon===undefined||typeof u.weapon==='string')&&
+   (u.baseSize===undefined||typeof u.baseSize==='string')&&(u.id===undefined||Number.isSafeInteger(u.id))&&(u.weapon===undefined||typeof u.weapon==='string')&&
    (u.relation===undefined||typeof u.relation==='string'))&&
   f.rules.every(t=>t&&typeof t.name==='string'&&typeof t.body==='string'&&typeof t.source==='string'&&
    Array.isArray(t.p)&&t.p.length&&t.p.every(x=>typeof x==='string')&&[0,1,2].includes(t.side)&&typeof t.once==='boolean'&&

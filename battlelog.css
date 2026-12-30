@@ -122,3 +122,21 @@
  #me .battlelog:has(.fc-desk)>.bl-bar h1{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
  .battlelog:has(.fc-desk)>.bl-bar .act6{flex:1;justify-content:center}
 }
+.rv-round,.rv-game{display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:12px;align-items:center;padding:11px 15px;border-bottom:1px solid var(--hair);background-color:var(--panel);font-variant-numeric:tabular-nums}
+.rv-round .act6{min-width:76px}
+.rv-round small,.rv-game small,.rv-game details{grid-column:1/-1}
+.rv-game{grid-template-columns:minmax(0,1fr) auto}
+.rv-game .act6{white-space:normal;text-align:left;justify-content:flex-start;overflow-wrap:anywhere}
+.review .sc-head h1{display:flex;align-items:baseline;gap:2px 16px;flex-wrap:wrap}
+.review .sc-head h1 span{color:var(--gold);font-variant-numeric:tabular-nums}
+.review>details,.review .rv-round{background-color:var(--panel)}
+.review>details{border-left:2px solid var(--brass);padding:0 12px;margin:8px 0}
+.review>details summary{display:list-item;line-height:1.5;padding:10px 0}
+.review>details p{padding-bottom:12px}
+.review .sc-prose{white-space:pre-wrap}
+.review .sc-actions{margin:14px 0}
+@media(max-width:540px){
+ .rv-round{grid-template-columns:1fr 1fr 1fr 1.1fr 48px;padding:10px 8px;gap:5px;font-size:14px}
+ .rv-round .act6{min-width:0;padding:5px}
+ .rv-game{grid-template-columns:minmax(0,1fr);padding:12px 0;gap:6px}
+}

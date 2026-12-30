@@ -592,7 +592,7 @@ def shell(title, body, stats, art, journals=None):
             css += "\n" + read(name + ".css")
             scripts += "<script>" + read(name + ".js") + "</script>"
         css += "\n" + read("planning.css")
-        for name in ("workshop-hub", "planning-core", "planning", "impact", "chronicle-core", "worlds", "club-core", "club"):
+        for name in ("workshop-hub", "planning-core", "planning", "impact", "chronicle-core", "worlds", "match-check", "model-checks", "care", "debrief", "club-core", "club"):
             scripts += "<script>" + read(name + ".js") + "</script>"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

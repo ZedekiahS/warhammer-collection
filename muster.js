@@ -54,6 +54,7 @@ function readArmies(raw,lost,changed){
   if(new Set(rows.map(r=>r.id)).size<rows.length)throw Error('duplicate id')
   const size=scored?(a.size==='x'||musterSizes().some(s=>s.k===a.size)?a.size:usualSize):facs.get(fac)?.team.v.some(v=>v[0]===a.size)?a.size:''
   const out={name:String(a.name||'未命名'+W.army).slice(0,54),size,limit:int(a.limit,1,999999),fac,dets:[...new Set(a.dets)].filter(d=>patrol(a)?patrolDets(facs.get(fac)).some(t=>patrolKey(t)===d):detOf(fac,d)),rows,next:Math.max(int(a.next,1,1e9),1,...rows.map(r=>r.id+1))}
+  if(typeof a.trialId==='string'&&/^[a-z0-9-]{1,90}$/.test(a.trialId))out.trialId=a.trialId
   if(A.classified&&a.classified===true)out.classified=true
   if(hasArchiveCards&&a.showArchive===true)out.showArchive=true
   if(patrol(out)&&a.zones>0)out.zones=int(a.zones,1,99)
@@ -85,15 +86,19 @@ const readOwned=(raw,lost,changed)=>raw.map(r=>{
  if(r.loose===true&&scored)x.loose=true
  return {...x,...stockFlags(r),n:int(r.n,1,9999)}
 }).filter(Boolean)
-let lastStock40,lastView40
+let lastStock40,lastView40,lastBank40
 const detOf=(fac,en)=>!facs.has(fac)?undefined:mode.det?mode.det(fac,en):facs.get(fac).dets?.find(d=>d.m&&d.en===en)
 function save(){
  if(unsaved)return
  try{
+  if(ruleImpact.changedBank(armyKey,lastBank40)){
+   unsaved=true;notice('另一页面已更新军表，本次修改未保存。请刷新后核对。');return
+  }
   if(lastStock40!==localStorage.getItem(ownKey)){
    unsaved=true;notice('另一页面已更新收藏，本次修改未保存。请刷新后核对。');return
   }
-  localStorage.setItem(armyKey,JSON.stringify(armies))
+  const text=JSON.stringify(armies)
+  localStorage.setItem(armyKey,text);lastBank40=text
   bench.sync(owned)
   const view=JSON.stringify(owned)
   if(!other40||view!==lastView40){
@@ -574,7 +579,7 @@ function ownRow(r,i){
   <h3>${esc(u.n)}</h3><small>${esc(u.en)}</small>${displayLink40(r)}${u.kind==='box'?'<a class="more" href="me.html#purchases">去购买记录编辑清单 ›</a>':''}</div>
   <b>${r.n} ${u.kind==='box'?'盒':u.kind==='part'?'件':'个'}</b>${act('owndrop:'+i,'移出收藏')}</div>${bench.row(r,i)}</section>`
  if(r.loose){
-  const n=owned.filter(x=>x.loose&&!keepOnShelf(x)&&!bench.blocked(x)&&x.u===r.u).reduce((s,x)=>s+x.n,0)
+  const n=owned.filter(x=>x.loose&&!keepOnShelf(x)&&!bench.blocked(x)&&!bench.held(x)&&x.u===r.u).reduce((s,x)=>s+x.n,0)
   return `<section class="line6" id="own-${i}"><div class="linehead6 bare6 photographed">${modelsView.thumb(u)}<div><small>散模</small><h3><a href="#u/${u.k}">${esc(u.n)}</a></h3><small>${esc(ownInfo(r))}</small>
   <div class="tools6">${stockControl(r,i,act,u)}${assemblySizes(u).filter(s=>!keepOnShelf(r)&&s[2]<=n).map(s=>act('assemble40:'+i+'|'+s[0],'凑成 '+s[2]+' 人队','plus')).join('')}</div></div><b>${r.n} 个</b>${act('owndrop:'+i,'移出收藏')}</div>${bench.row(r,i)}</section>`
  }
@@ -615,7 +620,7 @@ function fitTeam40(team){
  // This is a manual physical conversion, not a draft. A legacy sculpt can supply a legacy result.
  // Respect personal reservations and carry unverified models through to the finished unit.
  for(const loose of [true,false])for(const r of owned){
-  if(r.stockMode==='shelf'||bench.blocked(r)||!need[r.u]||!!r.loose!==loose||r.note||r.mix||Object.keys(r.g).length||Object.keys(r.pins||{}).length)continue
+  if(r.stockMode==='shelf'||bench.blocked(r)||bench.held(r)||!need[r.u]||!!r.loose!==loose||r.note||r.mix||Object.keys(r.g).length||Object.keys(r.pins||{}).length)continue
   const n=Math.min(need[r.u],r.n*(loose?1:models(r)))
   taken.set(r,n)
   need[r.u]-=n
@@ -693,7 +698,8 @@ function fieldList(a){
    if(target)relation.push(t+' '+which(a,target))
   }
   const gear=r?fieldGuide.clean(rowInfo(a,r)): '著名兵团'
-  list.units.push({k,n:u.n,q,hp,gear,...(!scored&&r?{weapon:r.s}:{}),
+  const bases=new Set((u.stats||[]).flatMap(s=>s.c.includes('底座')?s.r.map(row=>row[s.c.indexOf('底座')+1]).filter(Boolean):[]))
+  list.units.push({k,n:u.n,q,hp,gear,...(bases.size?{baseSize:[...bases].join('、')}:{}),...(!scored&&r?{weapon:r.s}:{}),
    ...(relation.length?{relation:relation.join('、')}:{})})
   list.sections(u.sec,i,s=>!['武器特性','受损','附属限制'].includes(s.h))
   if(!r)return
@@ -743,7 +749,7 @@ function fieldList(a){
 }
 // The personal page uses a snapshot instead of opening all the game readers.
 const brief=()=>({list:W.list,
- lists:armies.lists.map((a,i)=>({i,n:a.name,f:facs.get(a.fac)?.n||'',u:`${a.rows.length} ${W.n}${W.unit}`,p:scored?[total(a),limitOf(a)]:null,field:a.fac&&a.rows.length?fieldList(a):undefined,operation:a.fac&&a.rows.length?mode.operation?.(a):undefined,text:a.fac&&a.rows.length?armyText(a,false):'',none:!a.fac&&!a.rows.length})),
+ lists:armies.lists.map((a,i)=>({i,n:a.name,trialId:a.trialId,f:facs.get(a.fac)?.n||'',u:`${a.rows.length} ${W.n}${W.unit}`,p:scored?[total(a),limitOf(a)]:null,field:a.fac&&a.rows.length?fieldList(a):undefined,operation:a.fac&&a.rows.length?mode.operation?.(a):undefined,text:a.fac&&a.rows.length?armyText(a,false):'',none:!a.fac&&!a.rows.length})),
  own:{items:owned.map(r=>{const u=stockUnit(r);return {card:r.edSource?.raw.u||r.u,name:u.n,fac:facs.get(u.f)?.n||'其他收藏',models:ownSum([r]).models,pts:ownSum([r]).pts,detail:ownInfo(r)}}),
   t:ownText(owned),n:ownSum(owned).models,f:stockFac.map(f=>[f.n,owned.filter(r=>stockUnit(r).f===f.id)]).filter(x=>x[1].length).map(([n,rows])=>[n,ownText(rows)])}})
 // When it cannot be made or stored it is removed, so that the personal page never shows an outdated one.
@@ -800,6 +806,7 @@ function backupBox(){
  <p class="hint6">备份包含${esc(G.title)}的全部${other40?'共用收藏和'+esc(G.edition):'收藏和'}${W.list}，不含星标。${beforeImport?'撤销会回到导入前的状态，导入后所做的修改也会一并撤销。':'清除浏览器数据或更换设备前，请先导出一份。'}</p>`)+'</section>'
 }
 function applyBackup(merge){
+ if(owned.some(bench.held)||incoming.owned.some(bench.held))return notice('有未完成的借还或维修。请用完整档案一起恢复实物和记录。')
  const sameArmy=a=>JSON.stringify([a.name.replace(/（导入）$/,''),a.size,a.limit,a.fac,a.dets,a.rows.map(r=>[r.id,sameRow(r),r.e,r.w,r.to,r.ride||0,r.split||0,r.extraSeats??null,r.flight||0,r.tow||0,!!r.character,r.autoKit,patrol(a)&&patrolRead(r)])])
  const next=incoming;beforeImport=structuredClone({owned,armies})
  if(merge){
@@ -873,6 +880,7 @@ function addOwn(u){const r=fresh(u),o=owned.find(x=>!x.loose&&!x.lot40&&!x.stock
 const removed=(t)=>{undo={at:page==='owned'?'owned':'army',t,state:structuredClone({owned,armies})}}
 function run(b,ev){
  const [act_,...rest]=b.dataset.run.split(':'),v=rest.join(':'),a=army(),row=a.rows.find(r=>r.id===+v),o=owned[+v],u=units.get(v)
+ if(bench.held(o)&&['ownmore','ownless','ownsplit','owndrop','ownmode'].includes(act_))return notice(bench.holdTip)
  if(deskRun(act_,v,ev))return
  if(!['edit','ownedit','undo','backup','restore','text'].includes(act_))undo=null
  switch(act_){
@@ -901,7 +909,7 @@ function run(b,ev){
  case 'unpower':row.e=powersOf(a,row).filter(x=>!x.lost).map(x=>x.key).join('|');break
  // A list without a faction is still a blank sheet: use it before adding another.
  case 'new':{let i=armies.lists.findIndex(a=>!a.fac&&!a.rows.length);if(i<0)i=armies.lists.push(blankArmy(armies.lists.length+1))-1;armies.active=i;openRow=0;freshOffer();save();return go('army')}
- case 'dup':{const l=structuredClone(armies.lists[v]);l.name=(l.name+'（副本）').slice(0,54);armies.lists.splice(+v+1,0,l);if(armies.active>+v)armies.active++;break}
+ case 'dup':{const l=structuredClone(armies.lists[v]);delete l.trialId;l.name=(l.name+'（副本）').slice(0,54);armies.lists.splice(+v+1,0,l);if(armies.active>+v)armies.active++;break}
  case 'drop':removed('删除 '+armies.lists[v].name);armies.lists.splice(+v,1);if(!armies.lists.length)armies.lists.push(blankArmy(1));if(armies.active>=+v)armies.active=Math.max(0,armies.active-1);openRow=0;freshOffer();break
  case 'undo':({owned,armies}=undo.state);undo=null;openRow=0;openOwn=-1;break
  case 'text':return exportText()
@@ -931,7 +939,7 @@ function run(b,ev){
   break
  }
  case 'assemble40':{
-  const [i,s]=v.split('|'),unit=units.get(owned[i].u),parts=owned.filter(x=>x.loose&&!keepOnShelf(x)&&!bench.blocked(x)&&x.u===unit.k)
+  const [i,s]=v.split('|'),unit=units.get(owned[i].u),parts=owned.filter(x=>x.loose&&!keepOnShelf(x)&&!bench.blocked(x)&&!bench.held(x)&&x.u===unit.k)
   if(keepOnShelf(owned[i]))return
   let need=assemblySizes(unit).find(x=>x[0]===s)[2]
   if(need>parts.reduce((n,r)=>n+r.n,0))return
@@ -1029,6 +1037,7 @@ function edit(ev){
  }
  const box=el.closest('[data-row],[data-own]');if(!box||!(d.set||d.gear))return
  const r=box.dataset.own?owned[box.dataset.own]:a.rows.find(x=>x.id===+box.dataset.row)
+ if(bench.held(r)&&d.set!=='note'){notice(bench.holdTip);redraw();return}
  if(!done)dropUndo()
  if(d.set==='note'){if(!done){r.note=el.value;refresh(box,r)}return}
  if(d.gear==='#'){if(done)el.value=r.s;else{r.s=String(int(el.value,1,999));refresh(box,r)}return}
@@ -1071,7 +1080,8 @@ bench.setup({game:G.id,edition:G.id==='40k'?G.editionNo||11:0,rows:()=>owned,cou
 try{
  const raw=localStorage.getItem(ownKey)
  lastStock40=raw
- const lost=new Set(),a=JSON.parse(localStorage.getItem(armyKey)||'null'),o=JSON.parse(raw||'[]')
+ lastBank40=localStorage.getItem(armyKey)
+ const lost=new Set(),a=JSON.parse(lastBank40||'null'),o=JSON.parse(raw||'[]')
  if(a)armies=readArmies(a,lost)
  const missingStock=new Set()
  owned=readOwned(o,missingStock);bench.sync(owned)

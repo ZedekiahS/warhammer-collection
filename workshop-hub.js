@@ -53,7 +53,7 @@ function workshopPage(me,all,game,ref){
   el('[data-all-totals]').innerHTML=rows.length?bench.meter(items.map(x=>x.c),stage):''
   const list=rows.map(({g,r,i,item,c,sku,card,portrait},idx)=>{
    if(gameBox.value&&gameBox.value!==g.k||stage!==''&&!bench.counts(c)[+stage])return ''
-   if(state==='linked'?!c.links.length:state==='pending'?!c.links.some(l=>!l.ok):state&&state!==c.state)return ''
+   if(state==='linked'?!c.links.length:state==='pending'?!c.links.some(l=>!l.ok):state&&state!==c.state&&!c.holds?.some(h=>state==='lent'?h.kind==='loan':state==='repair'?['repair','paint'].includes(h.kind):false))return ''
    if(!words.every(w=>[item.name,item.fac,card?.en,sku,c.place,r.note,...c.links.map(l=>l.name)].join(' ').toLowerCase().includes(w)))return ''
    const link=g.href+(r.stockEdition===10?'?edition=10':'')+'#owned/'+i
    const picture=portrait||(card?.photo?'media/'+card.photo:'')
@@ -64,6 +64,7 @@ function workshopPage(me,all,game,ref){
     <div class="wk-actions"><button class="act6" data-wk-edit="${idx}">${r.craft?'更新进度':'登记进度'}</button>
      ${games.some(a=>a.k!==g.k)?`<button class="act6" data-associate="${idx}">跨游戏关联</button>`:''}
      ${sku?act('#assembly/'+g.k+'/'+encodeURIComponent(sku),'拼装说明'):''}
+     ${act('#care/'+g.k+'/lot-'+i,'借出或报修')}
      ${act('#recipes/'+g.k+'/'+encodeURIComponent(item.name),'涂装配方')}
      ${act('#gallery/'+g.k+'/unit-'+encodeURIComponent(item.card),'收录作品')}
      <a class="more" href="${esc(link)}">收藏与照片 ›</a></div></article>`

@@ -44,6 +44,7 @@ const archiveFiles=(()=>{
     (hh?(number(r.id)||text(r.id)&&r.loose)&&record(r.count):text(r.u)&&record(r.g))&&
     (r.craft===undefined||bench.valid(r.craft)&&r.craft.total%r.n===0&&
      (!m?.own?.items||m.own.items[i]?.models===r.craft.total)&&r.craft.links.every(l=>l.game!==g.k))),g.n+'的实物或关联数量无效。')
+   check(kitCare.consistent(data[archiveKey]?.planning?.care,g.k,own),g.n+'的借还与维修数量和实物不一致。')
    if(m!==undefined)check(record(m)&&Array.isArray(m.lists)&&number(m.own?.n)&&Array.isArray(m.own.f)&&
     (!m.own.items||Array.isArray(m.own.items)&&m.own.items.every(x=>number(x?.models)&&text(x.name))),g.n+'的收藏摘要无效。')
    let lists=0,stars=0
@@ -68,6 +69,8 @@ const archiveFiles=(()=>{
   return {stats,purchases:data[archiveKey]?.purchases.length||0,battles:data[archiveKey]?.battles.length||0,
    chronicle:book&&[book.forces.length,book.campaigns.length,book.entries.length,book.works.length,book.notes.length,book.friends.length,book.meets.length,book.posts.length],
    studio:studio&&[studio.manuals.length,studio.parts.length,studio.paints.length,studio.recipes.length],
+   care:plan?.care?.length||0,
+   inspections:plan?.inspections?.reduce((n,x)=>n+x.items.length,0)||0,checks:book?.checks?.length||0,
    wishes:plan?.wishes.length||0,trips:plan?.trips.length||0}
  }
  // The database name and store come only from the installed game. The existing
@@ -123,7 +126,7 @@ const archiveFiles=(()=>{
  const attachment=hash=>state(['studio',hash])
  const references=values=>{
   const data=JSON.parse(values[archiveKey])
-  return new Map([...studioData.files(data?.studio),...chronicleData.files(data?.chronicle)])
+  return new Map([...studioData.files(data?.studio),...chronicleData.files(data?.chronicle),...modelChecks.files(data?.planning)])
  }
  async function checkFile(blob,photo){
   check(blob instanceof Blob&&blob.size>0&&blob.size<=32*1024*1024,'附件须在 32 MB 以内。')
@@ -333,11 +336,12 @@ function fullArchive(me){
     <span>${esc(kitLabel(x.game))}</span><b>${x.models==null?num(x.lots)+' 批':num(x.models)+' 个模型'}</b>
     <span>${num(x.lists)} 份军表</span><span>${num(x.stars)} 个星标</span><span>${num(x.links)} 个关联</span></div>`).join('')}</div>
    <div class="archive-included">
-    ${row('个人记录',[num(purchases)+' 笔购买',num(s.summary.wishes)+' 项愿望',num(s.summary.trips)+' 份清单',num(battles)+' 场对战'])}
+    ${row('个人记录',[num(purchases)+' 笔购买',num(s.summary.wishes)+' 项愿望',num(s.summary.trips)+' 份清单',num(s.summary.care)+' 笔借还维修',num(battles)+' 场对战'])}
+    ${s.summary.inspections||s.summary.checks?row('赛前与结算',[num(s.summary.inspections)+' 条验模',num(s.summary.checks)+' 份确认单']):''}
     ${s.summary.studio?row('模型工坊',s.summary.studio.map((n,i)=>num(n)+[' 份说明',' 项零件',' 种颜料',' 份配方'][i])):''}
     ${s.summary.chronicle?row('史册与约战',s.summary.chronicle.map((n,i)=>num(n)+[' 支军团',' 场战役',' 个章节',' 件作品',' 篇故事',' 位好友',' 场约战',' 条分享或评论'][i])):''}
     ${row('照片与附件',[num(photos.length)+' 张单位与进度照',num(images)+' 张附件图片',num(documents.length-images)+' 份 PDF',...(s.blobs.length?[mb.toFixed(1)+' MB']:[])])}
-   </div>${images?'<p class="hint6">作品、徽章、分享和工坊中的图片按附件保存。同一张附件图片只备份一次。</p>':''}`
+   </div>${images?'<p class="hint6">验模、作品、徽章、分享和工坊中的图片按附件保存。同一张附件图片只备份一次。</p>':''}`
  }
  function say(t,error=false){
   status.textContent=t

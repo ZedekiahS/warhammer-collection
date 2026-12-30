@@ -2,7 +2,7 @@
 // the displayed fields, plus opaque IDs needed to route replies, can leave here.
 const clubCards=(()=>{
  const a=chronicleData,app='warhammer.club.card.v1'
- const kinds={friend:'好友名片',invite:'约战邀请',rsvp:'约战回执',post:'分享卡片'}
+ const kinds={friend:'好友名片',invite:'约战邀请',rsvp:'约战回执',check:'对战确认单',post:'分享卡片'}
  const end=m=>new Date(Date.parse(m.start)+m.minutes*60000)
  const fmt=date=>new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'}).format(date)
  const period=m=>fmt(new Date(m.start))+' 至 '+end(m).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+(new Date(m.start).toDateString()===end(m).toDateString()?'':'（次日）')
@@ -29,6 +29,7 @@ const clubCards=(()=>{
   if(!v||v.app!==app||!a.id(v.id)||!a.time(v.sent)||!a.id(v.from?.id)||!a.name(v.from.name,80)||!v.item)return false
   const x=v.item
   const target=a.id(x.id)&&Number.isSafeInteger(x.rev)&&x.rev>=1&&x.rev<=999999
+  if(v.kind==='check')return matchCheck.validItem(x)
   if(v.kind==='friend')return a.str(x.contact,200)&&a.gameList(x.games)
   if(v.kind==='invite')return target&&a.name(x.name)&&a.appointment(x)&&typeof x.cancel==='boolean'
   if(v.kind==='rsvp')return target&&a.id(x.host)&&['yes','no'].includes(x.status)&&a.str(x.reply,500)
@@ -38,6 +39,7 @@ const clubCards=(()=>{
  }
  function publicFields(kind,v){
   const pick=keys=>Object.fromEntries(keys.map(k=>[k,v[k]]))
+  if(kind==='check')return matchCheck.publicItem(v)
   if(kind==='friend')return pick(['contact','games'])
   if(kind==='invite')return {...pick(['id','name','game','edition','rev','start','minutes','place','format','rules']),cancel:v.cancel??(v.status==='cancel')}
   if(kind==='rsvp')return pick(['id','host','rev','status','reply'])
@@ -83,6 +85,7 @@ const clubCards=(()=>{
  }
  function content(card){
   const v=card.item,who=card.from.name
+  if(card.kind==='check')return who+'　'+kinds.check+'\n'+matchCheck.describe(v)
   const label=v.game?kitGame(v.game).n+(v.edition?' · 第 '+v.edition+' 版':''):''
   return [who+'　'+kinds[card.kind],...(card.kind==='friend'?[v.games.map(g=>kitGame(g).n).join('、'),v.contact]:
    card.kind==='invite'?[v.cancel?'约战已取消':'约战 · 第 '+v.rev+' 版邀请',v.name,label,period(v),v.place,v.format,v.rules]:

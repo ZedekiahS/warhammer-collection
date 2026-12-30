@@ -52,6 +52,9 @@
 .impact-item ul{padding-left:20px;margin:8px 0}
 .impact-item li{margin-bottom:6px}
 .impact-item .lab-row{margin-bottom:0}
+.analysis .trial-points{display:flex;gap:4px 20px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.analysis .trial-copy{align-items:flex-end}
+.analysis .trial-copy>label:not(.lab-toggle){flex-basis:240px}
 .analysis [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 @media(max-width:750px){
  .lab-sides{grid-template-columns:1fr}

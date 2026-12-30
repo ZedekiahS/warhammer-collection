@@ -25,10 +25,10 @@ function planningDesk(data,teams,save){
    <span>${cap!=null?`预算 ${money(cap)} · ${cost>cap?'<strong>超出 '+money(cost-cap)+'</strong>':(unknown?'已知部分余 ':'余 ')+money(cap-cost)}`:'未设预算'}</span>
    ${button('budget','设置预算')}</div>`
  }
- function commit(change,message='已保存'){
+ function commit(change,message='已保存',batches){
   const copy=structuredClone(plan)
   change(copy)
-  if(!save(copy))return false
+  if(!save(copy,batches))return false
   plan=copy;prices=api.prices(plan,logs);status=message
   return true
  }
@@ -97,8 +97,8 @@ function planningDesk(data,teams,save){
  }
  function page(el,game,ref){
   root=el;root.className='planning';kitViewer40(root)
-  team=choice(game+'/'+ref?.replace(/^pack-/,''))||teams.find(t=>t.field)||teams[0]
-  tab=game==='wishes'||ref?.includes('unit-')?'wishes':game==='pack'||ref?.startsWith('pack-')?'pack':'supply'
+  team=choice(game+'/'+ref?.replace(/^(pack|inspect)-/,''))||teams.find(t=>t.field)||teams[0]
+  tab=game==='wishes'||ref?.includes('unit-')?'wishes':game==='inspect'||ref?.startsWith('inspect-')?'inspect':game==='pack'||ref?.startsWith('pack-')?'pack':'supply'
   render()
   if(ref?.startsWith('unit-')||ref?.startsWith('oldunit-')){
    history.replaceState(null,'','#planning/wishes')
@@ -112,10 +112,10 @@ function planningDesk(data,teams,save){
  }
  const el=q=>root.querySelector(q)
  function say(t){el('[data-plan-message]').textContent=t}
- const locationForTab=()=>tab==='wishes'?'#planning/wishes':team?'#planning/'+team.game+'/'+(tab==='pack'?'pack-':'')+team.i:tab==='pack'?'#planning/pack':'#planning'
+ const locationForTab=()=>tab==='wishes'?'#planning/wishes':team?'#planning/'+team.game+'/'+(tab==='supply'?'':tab+'-')+team.i:tab==='supply'?'#planning':'#planning/'+tab
  function render(){
-  root.innerHTML=`<div class="pl-title"><h1>备战与愿望单</h1>${tab!=='pack'?currency():''}</div>
-   <div class="pl-tabs">${[['supply','购买建议'],['wishes','愿望单'],['pack','装箱清单']].map(([k,t])=>`<button type="button" data-plan="tab-${k}" aria-pressed="${k===tab}">${t}</button>`).join('')}</div>
+  root.innerHTML=`<div class="pl-title"><h1>备战与愿望单</h1>${['supply','wishes'].includes(tab)?currency():''}</div>
+   <div class="pl-tabs">${[['supply','购买建议'],['wishes','愿望单'],['inspect','实物验模'],['pack','装箱清单']].map(([k,t])=>`<button type="button" data-plan="tab-${k}" aria-pressed="${k===tab}">${t}</button>`).join('')}</div>
    <div role="status" data-plan-message>${esc(status)}</div>
    ${tab==='wishes'?'':team?`<section class="strip pl-team g-${team.game}"><i class="mark" aria-hidden="true"></i><label>备战军表<select data-plan-team>${selector(teams,team)}</select></label>
     <div class="pl-flex">${act(api.teamURL(team)+'#army/'+String(team.i).replace(/^10-/,''),'查看军表')}${act('#battles/'+api.teamKey(team),'开始对战','solid6')}</div></section>`:''}
@@ -158,7 +158,8 @@ function planningDesk(data,teams,save){
   }
   let inv
   try{inv=api.inventory(team)}catch(e){area.innerHTML=`<p class="warn6">${esc(e.message)} 已暂停采购建议。</p>`;return}
-  if(tab==='pack')packPage(area,inv)
+  if(tab==='inspect')inspectionPage(area,team,inv,plan,commit,render)
+  else if(tab==='pack')packPage(area,inv)
   else supplyPage(area,inv)
  }
  function supplyPage(area,inv){
@@ -171,7 +172,7 @@ function planningDesk(data,teams,save){
   area.innerHTML=`<div class="pl-summary"><h2>${num(n)} 个模型 <small>${short?'缺实物 '+num(short)+' 个':'实物数量已齐'}</small></h2>${button('tab-pack','去装箱 ›')}</div>
    <div class="pl-goals">${goals.map(([k,t,v])=>`<button type="button" data-goal="${k}" aria-pressed="${goal===k}"><span>${t}</span><b>${num(n-v)} <small>/ ${num(n)}</small></b></button>`).join('')}</div>
    <p class="hint6" data-goal-hint></p><div data-stock></div>
-   <p class="hint6">只比较实物数量。装备、底座和最终资格请回军表核对。借出、待拼和仅收藏的实物照常计入拥有数，避免重复购买。</p>
+   <p class="hint6">只比较实物数量。在「实物验模」对照装备与底座，最终资格请回军表核对。借出、待拼和仅收藏的实物照常计入拥有数，避免重复购买。</p>
    <div data-proposals></div>`
   function showStock(){
    const have=x=>Math.min(x.need,goal==='paint'?x.painted:goal==='built'?x.built:x.ready)
@@ -331,12 +332,12 @@ function planningDesk(data,teams,save){
  function packPage(area,inv){
   let trip=api.trip(team,plan)
   const groups=new Map(inv.groups.map(x=>[x.key,x]))
-  const units=team.field.units
+  const units=team.field.units,checks=modelChecks.list(team,inv,plan).rows
   function rows(){
    const items=units.map((u,i)=>{
     const x=groups.get(inv.key(u.k))
     return {n:u.n+' × '+u.q,detail:[u.gear,u.relation&&!u.gear.includes(u.relation)&&u.relation].filter(Boolean).join(' · '),
-     place:x.places.join('、'),href:api.unitURL(team,u),state:trip.items[i],warning:x.unready?'同类还需准备 '+x.unready+' 个':x.change?'武器配置待核对':''}
+     place:[x.places.join('、'),'验模 · '+checks[i].state].filter(Boolean).join('　'),href:api.unitURL(team,u),state:trip.items[i],warning:x.unready?'同类还需准备 '+x.unready+' 个':x.change?'武器配置待核对':''}
    })
    api.gear.forEach((n,i)=>items.push({n,state:trip.items[units.length+i]}))
    trip.extra.forEach((x,i)=>items.push({n:x.n,state:x,extra:i}))
@@ -352,17 +353,28 @@ function planningDesk(data,teams,save){
    trip=next;drawList();return true
   }
   function drawList(){
+   const warning=kitCare.overlaps(team,teams,plan,data)
+   const follow=(state,i)=>{
+    const item=plan.care?.find(x=>x.id===state.care)
+    if(!item&&!state.issue)return ''
+    const open=kitCare.pending(plan.care,state.care)
+    const detail=open.length?open.map(x=>act('#care/'+x.game+'/view-'+x.id,bench.holdNames[x.kind]+' · 余 '+kitCare.left(x))).join(''):
+     item?act('#care/'+item.game+'/view-'+item.id,'已处理'):''
+    return '<div class="pl-flex">'+detail+(state.issue&&!open.length?
+     act('#care/'+team.game+'/trip-'+team.i+'.'+i,(item?'再次登记':'登记')+state.issue):'')+'</div>'
+   }
    const list=rows(),count=k=>list.filter(x=>x.state[k]).length
-   const issues=list.filter(x=>x.state.issue).length
+   const issues=list.filter(({state:s})=>kitCare.pending(plan.care,s.care).length||s.issue&&!plan.care?.some(t=>t.id===s.care)).length
    area.innerHTML=`<div class="pl-summary"><h2>出发与返程</h2><div class="pl-flex">${button('print','打印清单')+button('reset','重新打包')}</div></div>
     <div class="pl-totals"><span>装箱 <b>${count('out')} / ${list.length}</b></span><span>收回 <b>${count('back')} / ${count('out')}</b></span><span>待处理 <b>${issues}</b></span></div>
-    <p class="hint6">按军表逐队打勾。收纳位置列出同类批次，装备请与实物核对。返程备注只记录在清单中，不会直接减库存。</p>
+    ${warning.map(s=>'<p class="warn6" data-trip-conflict>'+esc(s)+'</p>').join('')}
+    <p class="hint6">按军表逐队打勾。${act('#planning/'+team.game+'/inspect-'+team.i,'核对实物与批次')}　登记返程异常后，可继续跟进维修与遗失。仅填写备注不会扣库存。</p>
     <div class="pl-pack-head"><b>部队与随行用品</b><span>装箱</span><span>收回</span><span>记录</span></div>
     ${list.map(({n,href,place,detail,warning,state,extra},i)=>`<div class="pl-pack-row ${i===units.length?'pl-divider':''}">
      <div>${href?`<a class="more" target="_blank" rel="noopener" href="${esc(href)}">${esc(n)} ↗</a>`:esc(n)}
       ${place?`<small class="pl-highlight">${esc(place)}</small>`:''}${detail?`<small>${esc(detail)}</small>`:''}
       ${warning?`<small class="warn6">${warning}</small>`:''}
-      ${state.issue||state.note?`<small class="pl-highlight">${esc([state.issue,state.note].filter(Boolean).join(' · '))}</small>`:''}</div>
+      ${state.issue||state.note?`<small class="pl-highlight">${esc([state.issue,state.note].filter(Boolean).join(' · '))}</small>`:''}${follow(state,i)}</div>
      ${['out','back'].map((k,j)=>`<label><input type="checkbox" data-pl-check="${i}" value="${k}" aria-label="${esc(n)}${j?'收回':'装箱'}" ${state[k]?'checked':''} ${j&&!state.out?'disabled':''}></label>`).join('')}
      ${button('note-'+i,state.issue||'备注')}</div>`).join('')}
     <form data-pl-extra><input aria-label="额外用品" required maxlength="120" placeholder="例如地形板、备用底座"><button class="act6" type="submit">添加用品</button></form>
@@ -386,7 +398,11 @@ function planningDesk(data,teams,save){
     journalForm(n,`<label>返程情况<select name="issue">${['','丢失','损坏','补漆'].map(x=>option(x,x||'正常',x===state.issue)).join('')}</select></label>
      <label>备注<input name="note" maxlength="180" value="${esc(state.note)}"></label>${extra!=null?'<label><input name="remove" type="checkbox"> 移除此项额外用品</label>':''}`,'保存记录',e=>saveTrip(t=>{
       if(e.remove?.checked)t.extra.splice(extra,1)
-      else Object.assign(at(t,i),{issue:e.issue.value,note:e.note.value.trim()})
+      else{
+       const r=at(t,i)
+       if(r.issue!==e.issue.value&&!kitCare.pending(plan.care,r.care).length)delete r.care
+       Object.assign(r,{issue:e.issue.value,note:e.note.value.trim()})
+      }
      }))
    })
    el('[data-plan="reset"]').onclick=()=>journalForm('重新打包','<p>清空这份军表的装箱和收回勾选。额外用品、异常和备注都会保留。</p>','确认重置',()=>saveTrip(t=>{
@@ -396,5 +412,5 @@ function planningDesk(data,teams,save){
   }
   drawList()
  }
- return {page,boxPanel,order,wish}
+ return {page,boxPanel,order,wish,commit}
 }

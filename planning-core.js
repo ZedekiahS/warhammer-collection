@@ -7,10 +7,12 @@ const supplyPlan=(()=>{
  const cur=v=>typeof v==='string'&&/^[A-Z]{3}$/.test(v)
  const game=k=>GAMES.some(g=>g.k===k)
  const id=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
- const check=x=>x&&typeof x.out==='boolean'&&typeof x.back==='boolean'&&(!x.back||x.out)&&['','丢失','损坏','补漆'].includes(x.issue)&&str(x.note,180)
+ const check=x=>x&&(x.care===undefined||str(x.care,90)&&/^[a-z0-9-]+$/.test(x.care))&&typeof x.out==='boolean'&&typeof x.back==='boolean'&&(!x.back||x.out)&&['','丢失','损坏','补漆'].includes(x.issue)&&str(x.note,180)
  const checkRow=()=>({out:false,back:false,issue:'',note:''})
  function valid(plan){
   if(!plan||!cur(plan.currency)||!['wishes','offers','budgets','trips'].every(k=>Array.isArray(plan[k])))return false
+  if(plan.care!==undefined&&!kitCare.valid(plan.care))return false
+  if(plan.inspections!==undefined&&!modelChecks.valid(plan.inspections))return false
   return plan.wishes.every(w=>w&&str(w.id,90)&&/^[a-z0-9-]+$/.test(w.id)&&game(w.game)&&str(w.name,140)&&w.name.trim()&&
    str(w.note,500)&&[0,1,2].includes(w.priority)&&Number.isSafeInteger(w.qty)&&w.qty>=1&&w.qty<=9999&&
    (w.kit40===undefined||w.kit40?.id!=='custom'&&validKit40({...w,unit:'盒'})))&&
@@ -60,16 +62,16 @@ const supplyPlan=(()=>{
    x.need+=u.q;x.configs.push(u)
    if(u.weapon!==undefined)for(let i=0;i<u.q;i++)x.weapons.push(u.weapon)
   }
-  function count(k,n,ready,painted,untracked,place,status,weapon){
+  function count(k,n,ready,painted,untracked,place,status,weapon,source){
    const code=key(k),x=groups.get(code)
    owned.set(code,(owned.get(code)||0)+n)
    if(!x)return
    x.all+=n;x.ready+=ready;x.painted+=painted
    x.built+=untracked?0:ready
    if(place&&!x.places.includes(place))x.places.push(place)
-   x.lots.push({n,place,status,ready})
+   x.lots.push({n,place,status,ready,source})
    if(game==='kt'){
-    for(let j=0;j<n&&x.weapons.length;j++){
+    for(let j=0;j<ready&&x.weapons.length;j++){
      const i=x.weapons.indexOf(weapon)
      if(i<0)break
      x.weapons.splice(i,1)
@@ -81,11 +83,11 @@ const supplyPlan=(()=>{
    const rows=read(g.own)||[]
    if(!Array.isArray(rows))throw Error('无法识别'+g.n+'的实物收藏。')
    if(g.k!==game){
-    for(const r of rows)for(const l of bench.allocations(r,game,edition)){
+    for(const [i,r] of rows.entries())for(const l of bench.allocations(r,game,edition)){
      if(!l.ok)continue
      const profile=JSON.stringify([l.unit,l.size])
      if(!shared.has(profile))shared.set(profile,[])
-     shared.get(profile).push({...l,place:[g.n,r.craft.place].filter(Boolean).join(' · '),tracked:r.craft.stages.some(Boolean)})
+     shared.get(profile).push({...l,source:{game:g.k,i,r,n:r.craft.total},place:[g.n,r.craft.place].filter(Boolean).join(' · '),tracked:r.craft.stages.some(Boolean)})
     }
     continue
    }
@@ -107,8 +109,8 @@ const supplyPlan=(()=>{
      bench.blocked(r)?bench.state[c.state]:r.loose&&!display?'散模待编队':''
     const ready=reason?0:Math.floor(bench.usable(r,n)/each)*each
     const untracked=!c?.stages.some(Boolean)
-    const status=reason||(untracked?'进度未登记':bench.summary(c))
-    count(k,n,ready,reason?0:c?.stages[4]||0,untracked,c?.place||'',status,r.s)
+    const status=reason||[untracked?'进度未登记':bench.summary(c),bench.holdText(c)].filter(Boolean).join(' · ')
+    count(k,n,ready,reason?0:Math.max(0,(c?.stages[4]||0)-bench.away(c)),untracked,c?.place||'',status,r.s,{game:g.k,i,r,n})
    })
   }
   for(const group of shared.values()){
@@ -121,7 +123,7 @@ const supplyPlan=(()=>{
    for(const x of group){
     const n=x.reason?0:Math.min(x.available,available)
     const note=x.reason||'已核对'+(n<x.n?' · 待拼齐':'')
-    count(x.unit,x.n,n,Math.min(n,x.painted),!x.tracked,x.place,'跨游戏 · '+note,x.size)
+    count(x.unit,x.n,n,Math.min(n,x.painted),!x.tracked,x.place,'跨游戏 · '+note,x.size,x.source)
     available-=n
    }
   }
@@ -129,7 +131,7 @@ const supplyPlan=(()=>{
    x.short=Math.max(0,x.need-x.all)
    x.unready=Math.max(0,x.need-x.ready)
    x.unpainted=Math.max(0,x.need-x.painted)
-   x.change=Math.max(0,x.weapons.length-x.short)
+   x.change=Math.max(0,x.weapons.length-x.unready)
   }
   return {groups:[...groups.values()],owned,key,game,current,catalog}
  }

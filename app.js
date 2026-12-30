@@ -381,9 +381,10 @@ function readMission6(a){
  }
 }
 const blankArmy=n=>({name:'第 '+n+' 战斗群',limit:3000,fac:'',side:'',dets:[{k:0,fac:'',rows:[]}],at:0})
-let armies={active:0,lists:[blankArmy(1)]},saveError=false
+let armies={active:0,lists:[blankArmy(1)]},saveError=false,lastBank6
 try{
- const raw=JSON.parse(localStorage.getItem(rosterKey)||'null')
+ lastBank6=localStorage.getItem(rosterKey)
+ const raw=JSON.parse(lastBank6||'null')
  if(raw?.lists?.[raw.active]){raw.lists.forEach(readMission6);armies=raw}
 }catch{saveError=true;showNotice('无法读取已存军队，本次编辑不落盘。')}
 let draftView6
@@ -391,7 +392,11 @@ const force=()=>draftView6??armies.lists[armies.active],det=()=>force().dets[for
 const allRows=()=>force().dets.flatMap(d=>d.rows)
 function keep(){
  if(saveError)return
- try{localStorage.setItem(rosterKey,JSON.stringify(armies))}
+ try{
+  if(ruleImpact.changedBank(rosterKey,lastBank6)){saveError=true;showNotice('另一页面已更新军表，本次修改未保存。请刷新后核对。');return}
+  const text=JSON.stringify(armies)
+  localStorage.setItem(rosterKey,text);lastBank6=text
+ }
  catch{saveError=true;showNotice('浏览器存储不可用，请导出当前军表。')}
  keepBrief()
 }
@@ -1013,6 +1018,7 @@ catch{ownError=true;showNotice('无法读取已存收藏，本次编辑不落盘
 function keepOwn(){
  if(ownError)return
  try{
+  if(ruleImpact.changedBank(rosterKey,lastBank6)){ownError=true;showNotice('另一页面已更新军表，本次修改未保存。请刷新后核对。');return}
   if(lastStock6!==localStorage.getItem(ownKey)){ownError=true;showNotice('另一页面已更新收藏，本次修改未保存。请刷新后核对。');return}
   bench.sync(owned)
   const text=JSON.stringify(owned)
@@ -1094,11 +1100,11 @@ function fieldList6(a,rows){
 function briefOf(){
  const text=rows=>{const s=ownSum(rows);return num6(s.pts)+' 分　·　'+num6(s.squads)+' 队　·　'+num6(s.models)+' 个模型'+ownParts6(s)}
  return {list:'军表',
-  lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],field:rows.length?fieldList6(a,rows):undefined,text:rows.length?listSnapshot6(a):'',none:!a.fac&&!rows.length}}),
+  lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,trialId:a.trialId,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],field:rows.length?fieldList6(a,rows):undefined,text:rows.length?listSnapshot6(a):'',none:!a.fac&&!rows.length}}),
   own:{items:owned.map(r=>{const e=ownUnit6(r);return {card:stockCard6(e),name:e.t,fac:ownFactions6[e.fac]||'军团通用',models:ownModels6(r),pts:r.loose||heldStock(r)?0:price6(r)*r.n,detail:[ownFactions6[r.fac],ownInfo(r)].filter(Boolean).join(' · ')}}),t:text(owned),n:ownSum(owned).models,f:[...Object.keys(ownFactions6),''].map(f=>[ownFactions6[f]||'军团通用',owned.filter(r=>r.fac===f)]).filter(x=>x[1].length).map(([n,rows])=>[n,text(rows)])}}
 }
 function looseBatch6(r){
- const rows=ownOf(r.id).filter(x=>x.loose&&!heldStock(x)&&!bench.blocked(x)&&x.fac===r.fac)
+ const rows=ownOf(r.id).filter(x=>x.loose&&!heldStock(x)&&!bench.blocked(x)&&!bench.held(x)&&x.fac===r.fac)
  return {rows,total:rows.reduce((n,x)=>n+x.n,0),need:byID[r.id].roster.base.reduce((a,b)=>a+b,0)}
 }
 function ownRow(r,i){
@@ -1143,6 +1149,7 @@ function ownAction(act,i,b){
   else{b.outerHTML=ownBtn(byID[i]);drawNav()}
   return
  }
+ if(bench.held(r)&&['ownmode','ownpack','ownmore','ownless','ownsplit','owndrop'].includes(act))return showNotice(bench.holdTip)
  if(act==='ownmode')switchStock(r)
  if(act==='ownpack'&&r.loose&&!heldStock(r)){
   const {rows,total,need}=looseBatch6(r)
@@ -1162,6 +1169,7 @@ function ownAction(act,i,b){
 }
 function ownEdit(el,box,isChange){
  const r=owned[box.dataset.own],set=el.dataset.ownset
+ if(bench.held(r)&&set!=='note'){showNotice(bench.holdTip);redrawOwn();return}
  if(set==='fac'){r.fac=el.value;redrawOwn();return}
  if(set==='note')r.note=el.value
  if(el.dataset.cnt)setCount(el,r,box,isChange)
@@ -1290,7 +1298,7 @@ function parseBackup(data){
   if(!dets.length)throw Error('empty army')
   readMission6(a)
   const settings=Object.fromEntries(Object.entries(policy.choices||{}).filter(([k,s])=>Object.hasOwn(choiceSpec(s).values,a[k])).map(([k])=>[k,a[k]]))
-  return {...settings,name:String(a.name||'未命名军队').slice(0,54),limit:int(a.limit,1,999999),fac:facOf(a.fac),side:['忠诚派','叛乱派'].includes(a.side)?a.side:'',dets,at:int(a.at,0,dets.length-1)}
+  return {...settings,...typeof a.trialId==='string'&&/^[a-z0-9-]{1,90}$/.test(a.trialId)&&{trialId:a.trialId},name:String(a.name||'未命名军队').slice(0,54),limit:int(a.limit,1,999999),fac:facOf(a.fac),side:['忠诚派','叛乱派'].includes(a.side)?a.side:'',dets,at:int(a.at,0,dets.length-1)}
  })
  if(!lists.length)throw Error('no army')
  const at=new Date(data.at)
@@ -1320,6 +1328,7 @@ function backupBox(){
  <p class="hint6">备份包含全部收藏和全部军表，不含星标和照片。${beforeImport?'撤销会回到导入前的状态，导入后所做的修改也会一并撤销。':'清除浏览器数据或更换设备前，请先导出一份。'}</p>`)+'</section>'
 }
 function applyBackup(merge){
+ if(owned.some(bench.held)||incoming.owned.some(bench.held))return showNotice('有未完成的借还或维修。请用完整档案一起恢复实物和记录。')
  const {owned:rows,armies:next}=incoming
  beforeImport=structuredClone({owned,armies})
  if(merge){
@@ -1385,7 +1394,7 @@ document.addEventListener('click',ev=>{
  }
  if(act==='fac'){setFac(v);freshOffer();keep();return current==='army'?redraw6():go6('army')}
  if(act==='new'){let n=armies.lists.findIndex(blank6);if(n<0)n=armies.lists.push(blankArmy(armies.lists.length+1))-1;armies.active=n;opened='';freshOffer();keep();return go6('army')}
- if(act==='dup'){const l=structuredClone(armies.lists[i]);l.name=(l.name+'（副本）').slice(0,54);armies.lists.splice(i+1,0,l);if(armies.active>i)armies.active++}
+ if(act==='dup'){const l=structuredClone(armies.lists[i]);delete l.trialId;l.name=(l.name+'（副本）').slice(0,54);armies.lists.splice(i+1,0,l);if(armies.active>i)armies.active++}
  if(act==='drop'){gone('删除 '+armies.lists[i].name);armies.lists.splice(i,1);if(!armies.lists.length)armies.lists.push(blankArmy(1));if(armies.active>=i)armies.active=Math.max(0,armies.active-1);opened='';freshOffer()}
  if(act==='det'){
   // A detachment of an ally's book is the ally's.

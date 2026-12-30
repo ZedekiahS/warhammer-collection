@@ -2,6 +2,12 @@
 // writes the bank. Price changes always use the same saved composition on both sides.
 const ruleImpact=(()=>{
  const keyFor=bank=>bank+'.impact.v1'
+ // Selecting another list only changes the active index. A second editor
+ // must not overwrite an experiment just created from the battle report.
+ function changedBank(key,before){
+  const now=localStorage.getItem(key)
+  return before!==now&&(!before||!now||JSON.stringify(JSON.parse(before).lists)!==JSON.stringify(JSON.parse(now).lists))
+ }
  const key=hh=>keyFor(hh?rosterKey:armyKey)
  const rev=hh=>{
   const label=hh?'荷鲁斯之乱 · 第三版':G.edition+' · '+G.updated
@@ -119,7 +125,7 @@ const ruleImpact=(()=>{
      changes.push({old,now,updates})
    }
    const newIssues=updated.issues.filter(t=>!l.issues.includes(t)),fixed=l.issues.filter(t=>!updated.issues.includes(t))
-   return {updated,notes,changes,newIssues,fixed}
+   return {army:a,updated,notes,changes,newIssues,fixed}
   })
  }
  const over=x=>x.total!==null&&x.total>x.cap
@@ -155,7 +161,63 @@ const ruleImpact=(()=>{
    return `<article class="impact-item"><h3>${esc(l.name)}</h3><p class="warn6">无法按当前资料重算，请核对旧军表与编制。${esc(error.message)}</p></article>`
   }
  }
+ function trialPage(root,hh,battleId,trialId){
+  const game=hh?'hh':G.id==='demo'?'tow':G.id,edition=game==='40k'?G.editionNo||11:0
+  const bank=hh?rosterKey:armyKey,archive='warhammer.collection.journals.v1'
+  const back=`<a class="act6" href="me.html#reviews/${game}/${esc(battleId)}">返回复盘</a>`
+  const warn=msg=>{root.innerHTML=`<p class="warn6">${esc(msg)}</p>${back}`}
+  try{
+   const before=localStorage.getItem(bank),saved=localStorage.getItem(archive)
+   if(hh?saveError:unsaved)return warn('当前军表无法保存，请先检查浏览器权限。')
+   const record=JSON.parse(saved)?.battles?.find(b=>b.battleId===battleId&&b.game===game&&b.done)
+   const s=record?.replay,idea=record?.observations?.find(x=>x.id===trialId)
+   if(!s||s.game!==game||s.edition!==edition||!idea||!/^[a-z0-9-]{1,90}$/.test(trialId)||!valid(s,hh)||s.last.lists.length!==1)
+    return warn('没有对应版次的军表快照，或这场战报已恢复编辑。')
+   const stored=JSON.parse(before)||{lists:[],active:0},existing=stored.lists.findIndex(a=>a.trialId===trialId)
+   if(existing>=0){
+    root.innerHTML=`<h1>已建立实验军表</h1><div class="lab-row"><a class="act6 solid6" href="#army/${existing}">${esc(stored.lists[existing].name)}</a>${back}</div>`
+    return
+   }
+   const recordList=s.last.lists[0],current=reprice(recordList,hh)
+   const issues=current.notes||[]
+   const invalid=!current.updated||!current.army||issues.length||current.updated.lines.length!==recordList.lines.length
+   const changed=current.changes?.length||s.last.stamp!==rev(hh).stamp
+   const title=recordList.name.slice(0,32)+' · 复盘 '+(idea.turn+1)+' 轮'
+   let name=title
+   for(let i=2;stored.lists.some(a=>a.name===name);i++)name=title+'（'+i+'）'
+   root.innerHTML=`<div class="lab-title"><div><small>${esc(s.last.label)}</small><h1>建立实验军表</h1></div>${back}</div>
+    <article class="impact-item"><h2>${esc(recordList.name)}</h2><p>第 ${Number(idea.turn)+1} 轮 · ${esc(idea.reason)}</p><p>下一局 · ${esc(idea.idea)}</p>
+    <p class="trial-points"><span>原记录 ${points(recordList)}</span>${current.updated?'<span>当前规则 '+points(current.updated)+'</span>':''}</p>
+    ${list(issues,'warn6')}${list(current.newIssues||[],'warn6')}
+    <details><summary>查看原军表 · ${recordList.lines.length} 支单位</summary><p style="white-space:pre-wrap">${esc(record.text)}</p></details>
+    ${invalid?'<p class="warn6">原配置无法完整带入，已保留原表和战报，未创建缺项副本。</p>':
+     `${changed?'<p class="warn6">规则或分值有变化，请按现有规则复核副本。</p>':''}
+      <p>仅新增一份副本。建立后可自行调整，原表和实物保持不变。</p>
+      <form class="lab-row trial-copy"><label>副本名称<input name="title" maxlength="54" required value="${esc(name)}"></label>
+      <button class="act6 solid6" type="submit">建立副本并编辑</button></form><p role="alert" class="warn6"></p>`}</article>`
+   if(invalid)return
+   const form=root.querySelector('form'),error=root.querySelector('[role=alert]')
+   form.onsubmit=e=>{
+    e.preventDefault()
+    const name=form.elements.namedItem('title').value.trim()
+    if(!name||stored.lists.some(x=>x.name===name)){error.textContent='请给实验军表一个未使用的名字。';return}
+    try{
+     if(localStorage.getItem(bank)!==before||localStorage.getItem(archive)!==saved){
+      error.textContent='战报或军表已在其他页面变化，请刷新后重新核对。';return
+     }
+     // Append to the saved bank, not its re-priced display copy. Existing
+     // rows (including unknown retired options) remain byte-for-byte values.
+     const copy={...current.army,trialId,name}
+     localStorage.setItem(bank,JSON.stringify({...stored,active:stored.lists.length,lists:[...stored.lists,copy]}))
+    }catch(e){error.textContent='副本未保存，请检查浏览器的存储权限和可用空间。';return}
+    history.replaceState(null,'','#army')
+    location.reload()
+   }
+  }catch(err){warn('无法读取原配置。'+err.message)}
+ }
  function show(root,hh){
+  const [,mode,battleId,trialId]=location.hash.split('/')
+  if(mode==='trial'&&battleId&&trialId)return trialPage(root,hh,battleId,trialId)
   let history,now,section='',error='',info=''
   const bank=hh?rosterKey:armyKey
   const locked=hh?saveError:unsaved
@@ -231,5 +293,5 @@ const ruleImpact=(()=>{
    return `<div class="impact-delta">原表 ${esc(item.total)} 分 → 本版带入 ${esc(price)} 分（${esc(delta(price-item.total))} 分）</div>`
   }catch{return '<p class="warn6">原版本对照不可用，请打开原版核对分数。</p>'}
  }
- return {capture,valid,keyFor,show,links,crossPrice}
+ return {capture,valid,keyFor,changedBank,show,links,crossPrice}
 })()

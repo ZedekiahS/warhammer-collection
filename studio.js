@@ -51,9 +51,9 @@ const studioData=(()=>{
  return {empty,valid,url,remaining,files,lab}
 })()
 
-const studioTabs={workshop:'制作进度',assembly:'拼装说明',parts:'零件盒',paints:'颜料库',recipes:'涂装配方'}
+const studioTabs={workshop:'制作进度',care:'借还维修',assembly:'拼装说明',parts:'零件盒',paints:'颜料库',recipes:'涂装配方'}
 function studioNav(page){
- return '<nav class="st-nav" aria-label="模型工坊">'+Object.entries(studioTabs).map(([k,t])=>
+ return '<nav class="st-nav st-shop" aria-label="模型工坊">'+Object.entries(studioTabs).map(([k,t])=>
   `<a href="#${k}" ${page===k?'aria-current="page"':''}>${t}</a>`).join('')+'</nav>'
 }
 function studioPage(root,page,game,ref,data,teams,planning,save){

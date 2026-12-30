@@ -38,6 +38,7 @@ const chronicleData=(()=>{
   (v.image===null||file(v.image))&&opt(v.parent)&&(!!v.parent===(v.kind==='reply'))&&typeof v.star==='boolean'&&typeof v.mine==='boolean'
  function valid(d){
   if(!d||d.profile!==null&&!profile(d.profile))return false
+  if(d.checks!==undefined&&(!Array.isArray(d.checks)||!d.checks.every(v=>v&&matchCheck.valid(v))||!uniq(d.checks)))return false
   for(const key of Object.keys(empty())){
    if(key==='profile')continue
    const rows=d[key]
@@ -102,5 +103,5 @@ const chronicleData=(()=>{
  }
  const overlap=(a,b)=>a.id!==b.id&&[a,b].every(v=>['pending','yes'].includes(v.status))&&
    Date.parse(a.start)<Date.parse(b.start)+60000*b.minutes&&Date.parse(b.start)<Date.parse(a.start)+60000*a.minutes
- return {empty,valid,files,id,str,name,game,gameList,profile,version,appointment,time,publicTypes,response,edition,same,compatible,outcome,result,record,points,status,teamOf,history,overlap}
+ return {empty,valid,files,id,str,name,file,date,game,gameList,profile,version,appointment,time,publicTypes,response,edition,same,compatible,outcome,result,record,points,status,teamOf,history,overlap}
 })()
