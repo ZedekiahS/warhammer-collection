@@ -380,7 +380,7 @@ const kitSeries40=[
 function kitFamily40(title){
  return title.replace(/[（(](?:(?:19|20)\d\d(?:\s+[^）)]+)?|旧版|新版|旧款|新款|旧装|新装|早期版)[)）]$/,'').trim()
 }
-function kitChooser40(form,old,copy,logs){
+function kitChooser40(form,old,copy,logs,planning){
  const game=form.elements.game.value,catalog=kitCatalogs.get(game),index=kitIndex.get(game)
  const panel=form.querySelector('.kit40'),e=form.elements,search=panel.querySelector('[type=search]')
  const results=panel.querySelector('.kit40-results'),preview=panel.querySelector('.kit40-preview')
@@ -615,11 +615,13 @@ function kitChooser40(form,old,copy,logs){
   const rows=plan(),target=panel.querySelector('.kit40-total')
   submit.disabled=!rows
   if(!target)return
+  preview.querySelector('[data-box-planning]')?.remove()
   if(box?.status==='preview'){target.textContent='预告款 · 暂未开放入库';return}
   if(!rows){target.textContent=choices.length?'请核对拼装选项及数量，每项最多登记 9,999 支或件。':'请添加至少一种模型。';return}
   const inv=kitStock(rows,game),loose=rows.reduce((n,r)=>n+(r.loose&&!cards[r.u??r.id]?.kind?r.n:0),0)
   const desc=[inv.n&&num(inv.n)+' 个模型',...inv.extra].filter(Boolean).join(' · ')
   target.innerHTML=`${old?'本笔合计':'将加入收藏'} <b>${desc}</b> · ${num(e.qty.value)} 盒${loose?`，含 ${loose} 个未满编散模`:''}`
+  if(!old&&planning&&box.id!=='custom')planning.boxPanel(target,game,box,recipe(),+e.qty.value)
  }
  const ages=[...quick.querySelectorAll('[data-age]')],advanced=[...extra.querySelectorAll('select')]
  const onlyBoxes=[series,purchased,size,builds,years]

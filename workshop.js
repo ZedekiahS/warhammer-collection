@@ -115,6 +115,23 @@ const bench=(()=>{
    return n?[{...row,n}]:[]
   })
  }
+ // Planning needs the same per-destination allocation as the game solver.
+ // Track the painted share in the same order as a physical batch split.
+ function allocations(r,game,edition){
+  if(!r?.craft)return []
+  const {craft:c}=fields(r),out=[]
+  let used=0
+  for(const l of c.links){
+   if(l.game!==game||l.edition!==edition)continue
+   const available=Math.min(l.n,Math.max(0,usable(r,c.total)-used))
+   const reason=!l.ok?'待核对':r.stockMode==='shelf'||r.stockMode==='old'?'来源仅收藏':blocked(r)?state[c.state]:
+    !available?'已拼装数量不足':''
+   const painted=Math.min(available,Math.max(0,c.stages[4]-used))
+   if(l.ok)used+=l.n
+   out.push({...l,available,painted,reason})
+  }
+  return out
+ }
  let cfg
  function incoming(){
   if(!cfg||document.body.dataset.journal!==cfg.game)return []
@@ -123,19 +140,7 @@ const bench=(()=>{
    if(g===cfg.game)continue
    try{
     const source=JSON.parse(localStorage.getItem(key(g))||'[]')
-    for(const r of source){
-     if(!r?.craft)continue
-     const {craft:c}=fields(r)
-     let used=0
-     for(const l of c.links){
-      if(l.game!==cfg.game||l.edition!==cfg.edition)continue
-      const available=Math.min(l.n,Math.max(0,usable(r,c.total)-used))
-      const reason=!l.ok?'待核对':r.stockMode==='shelf'||r.stockMode==='old'?'来源仅收藏':blocked(r)?state[c.state]:
-       !available?'已拼装数量不足':''
-      if(l.ok)used+=l.n
-      linked.push({...l,from:g,available,reason})
-     }
-    }
+    for(const r of source)for(const l of allocations(r,cfg.game,cfg.edition))linked.push({...l,from:g})
    }catch{linked.push({from:g,name:'收藏读取失败',reason:'请到原游戏核对',n:0})}
   }
   // Pool small lots of the same profile before asking this game's own card for the size.
@@ -311,5 +316,5 @@ const bench=(()=>{
   for(const r of rows)if(r.craft)resize(r,cfg.count(r))
  }
  return {labels,names,state,gameName,target,counts,summary,meter,strip,modal,fields,valid,fresh,set,split,pack,slice,resize,combine,spread,
-  blocked,usable,supply,local,setup,editor,sync,update,refresh,row,totals,applyFilter}
+  blocked,usable,allocations,supply,local,setup,editor,sync,update,refresh,row,totals,applyFilter}
 })()

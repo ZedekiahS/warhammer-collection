@@ -137,7 +137,7 @@ function unit(u){
  const f=facs.get(u.f)
  return crumbs([f.n,'f/'+f.id],[u.n])+`<div class="inside paper"><div class="readtools"><a href="#f/${f.id}">${icon('back',15)}${esc(f.n)}</a>${link(u.url,'原文')}${star('u/'+u.k,true)}</div>
  ${unitPlate(u)}
- ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}${modelsView.input(u)}</div>`:`<div class="tools6">${modelsView.input(u)}</div>`}${unitCard(u)}<footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
+ ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}${journalLink('planning','加入愿望单',(G.editionNo===10?'oldunit-':'unit-')+u.k)}${modelsView.input(u)}</div>`:`<div class="tools6">${modelsView.input(u)}</div>`}${unitCard(u)}<footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
 }
 function weapon(i){
  const w=wlist[i],ps=[...w.p.values()],hs=[...new Set(ps.map(p=>p.h))]

@@ -19,7 +19,7 @@ function records(g){
 const act=(h,t,main='')=>`<a class="act6 ${main}" href="${esc(h)}">${esc(t)}</a>`
 function listRow(g,l){
  const [sum,max]=l.p||[]
- return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}${l.editionNo===10?'?edition=10':''}#army/${Number(l.ordinal??l.i)}"><div>${esc(l.n)}<small>${[l.editionNo&&`第 ${l.editionNo} 版`,l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?act('#battles/'+g.k+'/'+l.i,'对战'):''}</div>`
+ return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}${l.editionNo===10?'?edition=10':''}#army/${Number(l.ordinal??l.i)}"><div>${esc(l.n)}<small>${[l.editionNo&&`第 ${l.editionNo} 版`,l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?'<div class="mytools">'+act('#planning/'+g.k+'/'+l.i,'备战')+act('#battles/'+g.k+'/'+l.i,'对战')+'</div>':''}</div>`
 }
 function gameBlock(g){
  const top=`<section class="mygame" style="--accent:${g.accent}"><header class="strip g-${g.k}"><i class="mark"></i><h2>${esc(g.n)}</h2><div>${g.army10?act(g.href+'?edition=10#lists','十版军表')+act(g.href+'#lists','十一版军表'):act(g.href+'#lists','写'+(g.word||'军表'))}${act(g.href+'#owned','收藏')}${act(g.href,'查资料')}</div></header>`
@@ -29,9 +29,10 @@ function gameBlock(g){
  return top+`<div class="mycols"><div><h3>${esc(g.word)}</h3>${g.rows.map(l=>listRow(g,l)).join('')||`<a class="myrow" href="${esc(g.href)}#lists"><div>还没有${esc(g.word)}<small>去建一份</small></div></a>`}</div>
  <div><h3>收藏${g.army10?(g.own.editionNo===10?' · 十版估值':g.own.editionNo===11?' · 十一版估值':' · 入库时估值'):''}</h3>${g.own.f.length?g.own.f.map(([n,t])=>`<a class="myrow" href="${ownHref}"><div>${esc(n)}<small>${esc(t)}</small></div></a>`).join('')+(g.own.f.length>1?`<p class="hint6">合计　${esc(g.own.t)}</p>`:''):`<a class="myrow" href="${esc(g.href)}#owned"><div>还没有登记收藏<small>去添加已有的模型</small></div></a>`}</div></div></section>`
 }
-let leaveWorkshop
+let leaveWorkshop,leaveBattle
 function draw(){
  if(leaveWorkshop){leaveWorkshop();leaveWorkshop=null}
+ if(leaveBattle){leaveBattle();leaveBattle=null}
  const all=GAMES.map(records),have=all.filter(g=>!g.none),none=all.filter(g=>g.none),lists=all.reduce((n,g)=>n+g.lists,0),models=all.reduce((n,g)=>n+g.models,0)
  const me=document.getElementById('me'),count=document.getElementById('mycount')
  // Unreadable records and collections without a summary have no number here, so a zero is left out.
@@ -44,8 +45,8 @@ function draw(){
  if(count)count.innerHTML=sums.map(([n,t])=>`<div><b>${num(n)}</b><small>${t}</small></div>`).join('')||`<small>${have.length?'已有记录':'还没有记录'}</small>`
  if(!me)return
  const [page,game,ref]=location.hash.slice(1).split('/')
- const journals=page==='purchases'||page==='battles'||page==='backup'
- const tabs=[['','军表与收藏'],['workshop','模型工坊'],['purchases','购买记录'],['battles','对战记录'],['backup','档案备份']]
+ const journals=['purchases','planning','battles','backup'].includes(page)
+ const tabs=[['','军表与收藏'],['workshop','模型工坊'],['planning','备战与愿望单'],['purchases','购买记录'],['battles','对战记录'],['backup','档案备份']]
  me.innerHTML='<a href="index.html">‹ 兵种与规则</a><nav class="archive-nav" aria-label="我的档案">'+tabs.map(([k,t])=>`<a href="#${k}" ${(journals||page==='workshop'?page:'')===k?'aria-current="page"':''}>${t}</a>`).join('')+'</nav>'
  if(page==='workshop'){leaveWorkshop=workshopPage(me,all,game,ref);return}
  if(page==='backup')fullArchive(me)
@@ -67,8 +68,25 @@ document.addEventListener('click',event=>{
 const archiveKey='warhammer.collection.journals.v1'
 function validArchive(data){
  return data?.version===1&&Array.isArray(data.purchases)&&data.purchases.every(validPurchase)
+  &&(data.planning===undefined||supplyPlan.valid(data.planning))
   &&new Set(data.purchases.map(p=>p.id)).size===data.purchases.length
   &&Array.isArray(data.battles)&&data.battles.every(validBattle)
+}
+function journalForm(label,body,ok,submit){
+ const d=bench.modal(label)
+ d.classList.add('journal-dialog')
+ d.innerHTML=`<form><header><h2>${esc(label)}</h2><button type="button" class="act6">取消</button></header>
+  <section>${body}</section><footer><span role="alert"></span><button type="submit" class="act6 solid6">${ok}</button></footer></form>`
+ d.querySelector('header button').onclick=()=>d.close()
+ const form=d.querySelector('form')
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const message=submit(form.elements)
+  if(message===true)d.close()
+  else d.querySelector('[role=alert]').textContent=message||'未能保存，请查看页面提示。'
+ }
+ d.showModal()
+ return d
 }
 function journalPage(me,all,page,game,ref){
  const status=document.createElement('p'),root=document.createElement('div')
@@ -136,7 +154,8 @@ function journalPage(me,all,page,game,ref){
    old.push(act(g.href+(isBattle?'#lists':'#owned'),g.n))
    continue
   }
-  for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,editionNo:l.editionNo,name:l.n,fac:l.f,text:l.text,operation:l.operation,points:l.p?l.p.join(' / ')+' 分':l.u})
+  for(const l of g.rows)if(l.text)teams.push({game:g.k,i:l.i,editionNo:l.editionNo,name:l.n,fac:l.f,text:l.text,operation:l.operation,
+   field:fieldGuide.valid(l.field)?l.field:null,points:l.p?l.p.join(' / ')+' 分':l.u})
   // Count interchangeable models by card, so reorganising squads never creates another purchase.
   for(const item of g.own.items||[]){
    if(item.models===0)continue
@@ -146,16 +165,27 @@ function journalPage(me,all,page,game,ref){
   }
  }
  if(old.length)status.innerHTML='部分旧记录暂时无法关联。请打开对应游戏更新摘要，再回到这里。 '+old.join(' ')
+ const planning=planningDesk(data,teams,next=>{
+  if(!save({...data,planning:next}))return false
+  data.planning=next
+  return true
+ })
+ if(page==='planning')return planning.page(root,game,ref)
  let link={}
- if(!isBattle&&ref==='new-box'&&kitCatalogs.get(game)?.boxes.length)link={kit:true,game}
+ if(!isBattle&&ref?.startsWith('wish-')){
+  const wish=data.planning?.wishes.find(w=>w.game===game&&w.id===ref.slice(5))
+  if(wish&&(!wish.kit40||kitOf40(wish)))link=planning.order(wish)
+  else status.textContent='愿望单条目或对应盒装已变化，请先核对愿望单。'
+ }
+ else if(!isBattle&&ref==='new-box'&&kitCatalogs.get(game)?.boxes.length)link={kit:true,game}
  else if(game&&ref!=null){
   const picked=isBattle?teams.find(t=>t.game===game&&String(t.i)===ref):[...stock.values()].find(s=>s.game===game&&encodeURIComponent(s.card)===ref)
   if(picked)link=isBattle?{game,i:picked.i}:{game,key:picked.key}
   else status.textContent='这条记录暂时无法关联。请回到对应游戏确认军表或收藏已保存。'
  }
  if(game)history.replaceState(null,'','#'+page)
- if(isBattle)showBattles(root,data.battles,()=>save(),teams,link)
- else showPurchases(root,data.purchases,receipt=>save(data,receipt),[...stock.values()],link,beginKit)
+ if(isBattle)leaveBattle=showBattles(root,data.battles,()=>save(),teams,link)
+ else showPurchases(root,data.purchases,receipt=>save(data,receipt),[...stock.values()],link,beginKit,planning)
 }
 
 function journalBackup(root,data,save){
@@ -167,7 +197,7 @@ function journalBackup(root,data,save){
  const file=root.querySelector('#log-file'),preview=root.querySelector('#log-preview')
  root.querySelector('#log-out').onclick=()=>{
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({app:archiveKey,...data},null,1)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({app:archiveKey,version:1,purchases:data.purchases,battles:data.battles},null,1)],{type:'application/json'}))
   a.download='战锤档案馆-购买和对战-'+new Date().toISOString().slice(0,10)+'.json'
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6000)
  }
@@ -178,7 +208,7 @@ function journalBackup(root,data,save){
   try{
    const item=JSON.parse(await input.text())
    if(item?.app!==archiveKey||!validArchive(item))throw Error('invalid backup')
-   const next={version:1,purchases:item.purchases,battles:item.battles}
+   const next={version:1,purchases:item.purchases,battles:item.battles,planning:data.planning}
    preview.innerHTML=`<p>备份「${esc(input.name)}」包含 ${counts(next)}。导入会替换本机的 ${counts(data)}，建议先导出当前记录。</p>
     <div class="tools6"><button class="act6">确认替换记录</button><button class="act6">取消</button></div>`
    const [ok,cancel]=preview.querySelectorAll('button')

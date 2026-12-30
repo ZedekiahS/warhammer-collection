@@ -61,7 +61,9 @@ const archiveFiles=(()=>{
    return {game:g.k,models:m?.own?.n??(own.length?null:0),lots:own.length,lists,stars,
     links:own.reduce((s,r)=>s+(r.craft?.links.length||0),0)}
   })
-  return {stats,purchases:data[archiveKey]?.purchases.length||0,battles:data[archiveKey]?.battles.length||0}
+  const plan=data[archiveKey]?.planning
+  return {stats,purchases:data[archiveKey]?.purchases.length||0,battles:data[archiveKey]?.battles.length||0,
+   wishes:plan?.wishes.length||0,trips:plan?.trips.length||0}
  }
  // The database name and store come only from the installed game. The existing
  // five databases stay at version 1. Transfer state lives in a separate store.
@@ -251,7 +253,7 @@ function fullArchive(me){
  box.className='archive-all'
  const picker=!!(window.showOpenFilePicker&&window.showSaveFilePicker)
  box.innerHTML=`<h1>档案备份</h1><div class="archive-title"><div><h2>完整档案</h2>
-  <p>收藏与制作进度、跨游戏关联、军表、购买、对战、星标、浏览记录、偏好设置和个人照片。</p>
+  <p>收藏与制作进度、跨游戏关联、军表、愿望单、报价与预算、装箱清单、购买、对战、星标、浏览记录、偏好设置和个人照片。</p>
   <p>${GAMES.some(g=>g.army10)?'40K 十版和十一版的军表分别保留，实物与照片共用。':''}规则库和商品图不用重复备份。</p></div>
   <div class="archive-buttons"><button class="act6 solid6" data-full-out>导出完整档案</button>
    <button class="act6" data-full-in>导入完整档案</button><input hidden type="file" accept=".whpack,application/octet-stream" data-full-file></div></div>
@@ -280,7 +282,7 @@ function fullArchive(me){
   return `<div class="archive-tally">${stats.map(x=>`<div class="g-${x.game}"><i class="mark" aria-hidden="true"></i>
     <span>${esc(kitLabel(x.game))}</span><b>${x.models==null?num(x.lots)+' 批':num(x.models)+' 个模型'}</b>
     <span>${num(x.lists)} 份军表</span><span>${num(x.stars)} 个星标</span><span>${num(x.links)} 个关联</span></div>`).join('')}</div>
-   <p>${num(purchases)} 笔购买　${num(battles)} 场对战　${num(photos.length)} 张照片${photos.length?' · '+mb.toFixed(1)+' MB':''}</p>`
+   <p>${num(purchases)} 笔购买　${num(s.summary.wishes)} 项愿望　${num(s.summary.trips)} 份清单　${num(battles)} 场对战　${num(photos.length)} 张照片${photos.length?' · '+mb.toFixed(1)+' MB':''}</p>`
  }
  function say(t,error=false){
   status.textContent=t

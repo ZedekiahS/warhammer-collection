@@ -11,11 +11,28 @@ function validBattle(b){
  const round=n=>Number.isInteger(n)&&n>=1&&n<=b.rounds.length
  return pair(b.decks,cards=>Array.isArray(cards)&&cards.every(c=>typeof c?.title==='string'&&c.title.trim()&&!/[\r\n]/.test(c.title)
   &&(c.draw===undefined||round(c.draw))&&(c.result===undefined?c.at===undefined:['done','drop'].includes(c.result)&&round(c.draw)&&round(c.at)&&c.draw<=c.at))
-  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)&&operations.valid(b)
+  &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)&&operations.valid(b)&&battleConsole.valid(b)
 }
 
 function showBattles(root,logs,save,teams,link={}){
  let filter='',index=-1,turn=0
+ const history=[]
+ let typing
+ const controls=battleConsole.create(root,{
+  read:()=>({b:logs[index],j:turn,undo:history.length>0}),
+  save(b,label){
+   if(!store(b,label))return false
+   for(const input of root.querySelectorAll('[data-value="cp"]'))input.value=b.rounds[turn].cp[+input.dataset.side]??''
+   return true
+  },
+  undo(){
+   const item=history.at(-1)
+   if(!item||!store(item.before,'',null,true))return
+   history.pop()
+   turn=item.turn
+   desk()
+  }
+ })
  root.classList.add('battlelog')
  const sides=['我方','对手'],results={win:'胜',draw:'平',loss:'负'},round=()=>({score:[0,0],cp:[null,null],note:''})
  const game=k=>GAMES.find(g=>g.k===k)
@@ -31,6 +48,7 @@ function showBattles(root,logs,save,teams,link={}){
  const today=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
  const snapshot=b=>b.text?`<details class="bl-snapshot"><summary>查看当时的军表　${esc([b.fac,b.points].filter(Boolean).join(' · '))}</summary><pre>${esc(b.text)}</pre></details>`:''
  function home(){
+  controls.reset();history.length=0;typing=null
   index=-1
   const list=logs.map((b,i)=>({b,i})).filter(x=>!filter||x.b.game===filter).sort((x,y)=>y.b.date.localeCompare(x.b.date)||y.i-x.i)
   const finished=list.filter(x=>x.b.done),live=list.filter(x=>!x.b.done)
@@ -50,17 +68,28 @@ function showBattles(root,logs,save,teams,link={}){
  }
  // Switch a single record transactionally. The caller owns persistence and
  // displays storage errors. A failed save must leave the shared array intact.
- function store(b){
+ function store(b,label='手动调整',input=null,undo=false){
   const at=index<0?logs.length:index,prev=logs[at]
+  const merge=!!input&&input===typing&&history.length>0
+  if(prev&&b&&!undo)battleConsole.ledger(prev,b,label,merge?history.at(-1).before:null)
   if(b)logs[at]=b
   else logs.splice(at,1)
-  if(save()){index=at;return true}
+  if(save()){
+   if(!b||!prev||b.done!==prev.done)history.length=0
+   else if(!undo&&!merge){
+    history.push({before:prev,turn})
+    if(history.length>20)history.shift()
+   }
+   typing=input
+   index=at;return true
+  }
   if(!prev)logs.pop()
   else if(b)logs[at]=prev
   else logs.splice(at,0,prev)
   return false
  }
  function editor(preset={}){
+  controls.stop()
   const current=logs[index],k=current?.game||game(preset.game)?.k||filter||GAMES[0].k
   const old=current||{date:today(),name:'',opponent:'',mission:'',decks:[[],[]],rounds:[round()],override:'',done:false}
   const text=(key,title,value,extra='')=>field(title,`<input name="${key}" value="${esc(value)}" ${extra}>`)
@@ -69,6 +98,8 @@ function showBattles(root,logs,save,teams,link={}){
    <div class="bl-pair">${field('游戏',`<select name="game" ${current?'disabled':''}>${options(k)}</select>`)}
    ${text('date','对战日期',old.date,'type="date" required')}</div>
    <div data-bl-team></div>
+   <p class="bl-tip" data-bl-roster></p>
+   <label hidden class="fc-flag" data-bl-replace><input type="checkbox" name="replaceField"> 更换军表会重新载入场上单位和提醒，清空各轮单位状态，保留比分和任务。确认更换</label>
    <div class="bl-pair">${text('name','我方名称',old.name,'required placeholder="军表或玩家名称"')}${text('opponent','对手名称',old.opponent,'required placeholder="对手或军队名称"')}</div>
    ${text('mission','任务（选填）',old.mission,'placeholder="任务名称或场地"')}
    <details class="bl-snapshot" data-bl-preview><summary>军表快照</summary><pre></pre></details>
@@ -86,6 +117,10 @@ function showBattles(root,logs,save,teams,link={}){
    if(team&&team!==current)e.name.value=team.name
    preview.hidden=!team?.text
    preview.querySelector('pre').textContent=team?.text||''
+   form.querySelector('[data-bl-roster]').textContent=team?.field?'将载入 '+team.field.units.length+' 支单位、'+team.field.rules.length+' 条阶段提醒。':
+    team?.text?'旧军表只有文字。可打开对应游戏更新军表，也可以手动添加单位。':'开局后可以手动添加双方单位。'
+   form.querySelector('[data-bl-replace]').hidden=!(current?.field&&team!==current)
+   e.replaceField.checked=false
   }
   function listTeams(id){
    const picks=teams.flatMap((t,i)=>t.game===e.game.value?[opt(i,[t.editionNo&&`第 ${t.editionNo} 版`,t.name,t.fac,t.points].filter(Boolean).join(' · '),t.i===id)]:[])
@@ -122,11 +157,13 @@ function showBattles(root,logs,save,teams,link={}){
   form.onsubmit=ev=>{
    ev.preventDefault()
    const team=chosen()
-   const b={...old,game:e.game.value,date:e.date.value,name:e.name.value.trim(),opponent:e.opponent.value.trim(),mission:e.mission.value.trim(),
+   const b={...structuredClone(old),game:e.game.value,date:e.date.value,name:e.name.value.trim(),opponent:e.opponent.value.trim(),mission:e.mission.value.trim(),
     editionNo:team?.editionNo,fac:team?.fac||'',points:team?.points||'',text:team?.text||'',decks:[]}
    if(!b.name||!b.opponent)return error('请填写双方名称。')
    const issue=missions.apply(b)||ops.apply(b)
    if(issue)return error(issue)
+   if(current?.field&&team!==current&&!e.replaceField.checked)return error('请先确认是否重置场上状态。')
+   if(team!==current&&(current?.field||team?.field))battleConsole.attach(b,team?.field)
    if(!b.ops40&&!b.ops)for(let i=0;i<2;i++){
     const titles=e['deck'+i].value.split('\n').map(s=>s.trim()).filter(Boolean)
     if(new Set(titles).size!==titles.length)return error(sides[i]+'牌堆有重复牌名，请保留一张。')
@@ -166,12 +203,14 @@ function showBattles(root,logs,save,teams,link={}){
     ${snapshot(b)}
     <div class="bl-rounds" aria-label="计分回合">${b.rounds.map((x,j)=>btn('round/'+j,`第 ${j+1} ${word} <span data-round="${j}">${operations.points(b,j).join(' − ')}</span>`,j===turn?'bl-active':'',`aria-pressed="${j===turn}"`)).join('')}
     ${b.done||b.ops&&(!operations.live(b)||b.rounds.length>=operations.cap(b))||!b.ops&&!progress.next?'':btn('next',b.ops40?'＋ 新战斗轮':b.ops?'＋ 新'+word:'＋ 新回合','',progress.next?'':'hidden')}</div>
+    <section class="fc-desk" data-console aria-label="对战控制台"></section>
     <div class="bl-pair">${panel(0)}${panel(1)}</div>
     ${b.done?'':`<p class="bl-tip">${b.ops?'下方任务分自动累加。此处只填修正分或额外奖励。'+(noCP?'':b.game==='kt'?'CP 初始为 2，之后沿用上轮余额，增减手动记录。':'每轮单独记录 CP。'):'得分按回合累加。CP 只记录余额，可留空。新回合沿用上回合余额，不自动增减。'}<span role="status"></span></p>`}
     ${b.done?(r.note?'<p class="bl-notes">'+esc(r.note)+'</p>':''):field('第 '+(turn+1)+' '+word+'笔记',`<textarea rows="2" placeholder="目标、判定或关键行动" data-value="note">${esc(r.note)}</textarea>`)}
     ${b.ops?operations.board(b,turn):b.ops40?missionBoard40(b,turn,btn):hasCards?'<h3>自定义任务牌</h3><p class="bl-tip">'+(!b.done&&!latest?'牌堆显示整场当前状态。切到最新回合可抽牌和处理手牌。':'完成和弃置只作记录，分数由双方填写。')+'</p><div class="bl-pair">'+hand(b,0)+hand(b,1)+'</div>':''}
     <div class="bl-bottom"><span class="bl-tip">${b.done?'恢复编辑后可修正分数及判定。':'记录保存在当前浏览器。'}</span>${btn('delete','删除记录','bl-danger')}</div>
     <dialog data-bl-dialog></dialog>`
+  controls.mount()
  }
  function confirmAction(remove){
   const b=logs[index],d=root.querySelector('dialog')
@@ -182,7 +221,7 @@ function showBattles(root,logs,save,teams,link={}){
   d.innerHTML+=`<div class="bl-actions">${btn('close','取消')}${remove?btn('remove','确认删除','bl-danger'):btn('finish','保存战报','solid6')}</div>`
   d.showModal()
  }
- function editRound(el){
+ function editRound(el,typingInput=false){
   const b=logs[index],k=el.dataset.value
   if(!k||!b||b.done)return
   if(!el.validity.valid)return
@@ -191,15 +230,20 @@ function showBattles(root,logs,save,teams,link={}){
   else r[k][+el.dataset.side]=el.value===''&&k==='cp'?null:Number(el.value)
   const rounds=b.rounds.slice();rounds[turn]=r
   const changed={...b,rounds}
-  if(!store(changed)){desk();return}
+  if(!store(changed,'手动调整',typingInput?el:null)){desk();return}
+  controls.mount()
   root.querySelector('[data-total]').textContent=totals(changed)
   root.querySelector('[data-round="'+turn+'"]').textContent=operations.points(changed,turn).join(' − ')
   if(changed.ops&&changed.game==='aos'&&k==='score'&&turn<changed.rounds.length-1)desk()
   root.querySelector('[role=status]').textContent=' 已保存'
  }
- root.oninput=ev=>editRound(ev.target)
+ root.oninput=ev=>editRound(ev.target,true)
+ root.addEventListener('focusout',()=>{typing=null})
  root.onchange=({target:el})=>{
-  if(el.matches('[data-op]'))return operations.amend(root,logs[index],turn,el,store)
+  if(el.matches('[data-op]')){
+   operations.amend(root,logs[index],turn,el,store)
+   return controls.mount()
+  }
   if(el.matches('[data-bl-filter]')){filter=el.value;home();return}
   if(el.matches('input[data-value]')){
    if(!el.validity.valid)el.reportValidity()
@@ -232,11 +276,15 @@ function showBattles(root,logs,save,teams,link={}){
    return editRound(el)
   }
   const b=structuredClone(logs[index])
-  if(action==='finish'){b.override=dialog.querySelector('select').value;b.done=true;dialog.close()}
+  if(action==='finish'){
+   b.override=dialog.querySelector('select').value;b.done=true;dialog.close()
+   if(b.clock?.running>=0)battleConsole.switchClock(b,-1)
+  }
   else if(action==='resume')b.done=false
   else if(action==='next'){
    if(!operations.progress(b).next)return
    const r=round();if(!b.ops||b.game!=='aos')r.cp=b.rounds.at(-1).cp.slice();b.rounds.push(r)
+   battleConsole.advance(b)
    operations.record(b)
   }else if(action==='deal40'||action==='pay40'||action==='swap40'){
    if(turn!==b.rounds.length-1||!playMission40(b,i,action,j))return
@@ -257,11 +305,12 @@ function showBattles(root,logs,save,teams,link={}){
    delete c.result;delete c.at
   }
   else return
-  if(store(b)){
+  if(store(b,({pay40:'任务牌支出',swap40:'任务牌更换',challenge10:'挑战者',trade10:'任务交换',adapt10:'适者生存'})[action]||'任务结算')){
    if(action==='next')turn=b.rounds.length-1
    desk()
   }
  }
  if(link.game)editor(link)
  else home()
+ return controls.stop
 }

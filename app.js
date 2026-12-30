@@ -351,7 +351,7 @@ function readEntry(e){
   body+=moreRule(e)
   if(also.length)body+=header(({'武器':'已匹配的初始装备单位','装备表':'使用此表的单位','特规':'拥有此规则的单位','军团规则':'同军团规则'})[e.kind],'<span class="subcount">'+also.length+'</span>')+asrows(also,true)
  }
- return bar(e.c,e.t)+`<div class="inside paper"><div class="readtools"><a href="#${e.c}">${icon('back',15)}${cats[e.c]}</a>${link(e.url,'原文')}${bookmark(e,true)}</div>${unit?'<div class="bar6">'+btn6('add:'+e.id,'加入军表','plus','solid6')+ownBtn(e)+link6('army','我的军表','flag')+link6('org/'+group6(e),'派系编制','list')+photoInput(e)+'</div>':''}${body}<footer><a href="#about">第三版 · 数据来源与说明</a><button data-do="top">回到顶部 ↑</button></footer></div>`
+ return bar(e.c,e.t)+`<div class="inside paper"><div class="readtools"><a href="#${e.c}">${icon('back',15)}${cats[e.c]}</a>${link(e.url,'原文')}${bookmark(e,true)}</div>${unit?'<div class="bar6">'+btn6('add:'+e.id,'加入军表','plus','solid6')+ownBtn(e)+journalLink('planning','加入愿望单','unit-'+e.fac+'/'+e.key)+link6('army','我的军表','flag')+link6('org/'+group6(e),'派系编制','list')+photoInput(e)+'</div>':''}${body}<footer><a href="#about">第三版 · 数据来源与说明</a><button data-do="top">回到顶部 ↑</button></footer></div>`
 }
 function about(){
  if(isDemo)return bar('about')+`<div class="inside paper"><h1>军团档案馆</h1>
@@ -925,7 +925,7 @@ function plan(){
     rows:d.rows.map((r,j)=>roleOf(r,d)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>(e.role===k||seatFor(e,d,k))&&named6(e,d,k)&&!barred(e,d)&&!(kept[k]?.left<=0&&!kept[k].ens.includes(e.en))).map(e=>offer6(e,d,k))}))}
  }
  return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">◆ 为优选位。自动检查分数、编制、换装数量和前置条件。自动分配的装备可逐件指定。部署及临场选择请核对任务原文。</p>',
-  top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download')+(saveError||!allRows().length?'':journalLink('battles','开始对战',armies.active)),
+  top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download')+(saveError||!allRows().length?'':journalLink('planning','备战清单',armies.active)+journalLink('battles','开始对战',armies.active)),
   conf:[{at:'fac',t:'主力派系',v:factions[a.fac]||'未选择'},{at:'side',t:'阵营',v:a.side||'未选'},{at:'limit',t:'分数上限',v:num6(a.limit)+' 分'},...armyChoices(a).map(([k,s])=>({at:k,t:s.label,v:choiceSpec(s).values[a[k]]||'未选'}))],
   blocks:a.dets.map(block),tail:`<div class="tools6">${btn6('adddet','增设分队','plus')}</div>${lack()}`,
   opts:()=>r?editor6(r,i,j):opened==='+'?addPanel():opened[0]==='d'&&a.dets[opened.slice(1)]?detPanel(+opened.slice(1)):confPanel()}
@@ -1065,10 +1065,33 @@ function listSnapshot6(a){
  const previous=draftView6
  try{draftView6=a;return armyText6(false)}finally{draftView6=previous}
 }
+function fieldList6(a,rows){
+ const list=fieldGuide.make('hh')
+ for(const r of rows){
+  const u=byID[r.id],i=list.units.length,q=nModels(r)
+  if(!q)continue
+  const lifeAt={10:9,8:6,7:5,5:2,4:2,3:2}
+  const hp=fieldGuide.life(u.models.map(m=>m[lifeAt[m.length]??6]))
+  const carrier=r.ride&&rows.find(x=>x.transportId===r.ride)
+  list.units.push({k:u.fac+'/'+u.key,id:u.id,n:u.t,q,hp,gear:fieldGuide.clean(describe6(r)),
+   ...(carrier&&{relation:'搭乘 '+byID[carrier.id].t})})
+  for(const en of rulesOf(r)){
+   const rule=findRule(en)
+   if(rule)list.rule(rule.t,rule.summary,'','单位特规',i)
+  }
+  for(const [en,cn,body] of u.effects||[])list.rule(cn||en,body,'','专属能力',i)
+  for(const key of u.related||[]){
+   const rule=ruleMap.get(key)
+   if(rule)list.rule(rule.t,rule.summary,'','相关规则',i)
+  }
+ }
+ for(const t of tcards)if(t.fac===a.fac&&t.type==='军团特规')list.rule(t.t,t.summary||t.text,'',t.type)
+ return list.result()
+}
 function briefOf(){
  const text=rows=>{const s=ownSum(rows);return num6(s.pts)+' 分　·　'+num6(s.squads)+' 队　·　'+num6(s.models)+' 个模型'+ownParts6(s)}
  return {list:'军表',
-  lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],text:rows.length?listSnapshot6(a):'',none:!a.fac&&!rows.length}}),
+  lists:armies.lists.map((a,i)=>{const rows=a.dets.flatMap(d=>d.rows);return {i,n:a.name,f:factions[a.fac]||'',u:rows.length+' 支单位',p:[sum6(rows),a.limit],field:rows.length?fieldList6(a,rows):undefined,text:rows.length?listSnapshot6(a):'',none:!a.fac&&!rows.length}}),
   own:{items:owned.map(r=>{const e=ownUnit6(r);return {card:stockCard6(e),name:e.t,fac:ownFactions6[e.fac]||'军团通用',models:ownModels6(r),pts:r.loose||heldStock(r)?0:price6(r)*r.n,detail:[ownFactions6[r.fac],ownInfo(r)].filter(Boolean).join(' · ')}}),t:text(owned),n:ownSum(owned).models,f:[...Object.keys(ownFactions6),''].map(f=>[ownFactions6[f]||'军团通用',owned.filter(r=>r.fac===f)]).filter(x=>x[1].length).map(([n,rows])=>[n,text(rows)])}}
 }
 function looseBatch6(r){

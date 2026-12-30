@@ -123,7 +123,7 @@ def build(folder=None, portal=None, boxes=False):
                         "<style>" + shared_style() + "</style>")
     page = page.replace('<link rel="stylesheet" href="models.css">', "<style>" + read(ROOT / "models.css") + "</style>")
     page = page.replace('<link rel="stylesheet" href="workshop.css">', "<style>" + read(ROOT / "workshop.css") + "</style>")
-    for script in ("browse.js", "models.js", "roster.js", "workshop.js", "models6.js", "transport6.js", "missions6.js", "draft6.js", "app.js"):
+    for script in ("browse.js", "models.js", "roster.js", "workshop.js", "field-guide.js", "models6.js", "transport6.js", "missions6.js", "draft6.js", "app.js"):
         page = page.replace(f'<script src="{script}"></script>',
                             "<script>" + read(ROOT / script) + "</script>")
     page = page.replace('<script src="demo.js"></script>',

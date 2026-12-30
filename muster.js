@@ -515,7 +515,7 @@ function plan(){
  const a=army();spots.clear()
  const issues=warnings(a),row=a.rows.find(r=>r.id===openRow)
  return {word:W.list,name:a.name,count:a.rows.length,meter:meter(a),issues,hint:stockNotice(a)+hint(a),conf:confRows(a),blocks:(mode.board||board)(a),tail:lack(a),opts:()=>row?rowEditor(a,row):confPanel(a),
-  top:unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':'',undo:undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):'',tools:a.rows.length?act('text','导出','save')+(unsaved?'':journalLink('battles','开始对战',G.editionNo===10?'10-'+armies.active:armies.active)):''}
+  top:unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':'',undo:undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):'',tools:a.rows.length?act('text','导出','save')+(unsaved?'':journalLink('planning','备战清单',G.editionNo===10?'10-'+armies.active:armies.active)+journalLink('battles','开始对战',G.editionNo===10?'10-'+armies.active:armies.active)):''}
 }
 const select=id=>{openRow=+id||0;redraw()}
 const showCard=k=>unitPlate(units.get(k))+unitCard(units.get(k))
@@ -676,9 +676,74 @@ function ownedPage(){
  <div class="tools6"><input type="search" data-ownfind="q" placeholder="查找要添加的${W.unit}，中英文均可" aria-label="查找要添加的${W.unit}" value="${esc(ownFind.q)}">${field(G.facWord||'派系',`<select data-ownfind="fac">${facOptions(ownFind.fac)}</select>`)}${G.boxCatalog&&!unsaved?journalLink('purchases','购入盒装','new-box'):''}${journalLink('purchases','购买记录')}</div>
  <div id="ownhit">${ownHits()}</div>${bench.totals()}<div id="ownlist">${ownList()}</div><p class="hint6">在「编辑」里切换建军用途。旧盒请先核对所选规则下的单位、装备与底座。仅收藏的模型不参加补齐、拆并或缺口计算。${scored?'分数按首支单位的价格和所选换装累计，不含强化。':''}</p>${backupBox()}`)
 }
-// The personal page (me.js) has no game data, so every save leaves it a summary: names, points and counts.
+// Use the same expressions as the roster and the stock check, including
+// handler models and any extra units supplied by a regiment of renown.
+function fieldList(a){
+ const list=fieldGuide.make(G.id)
+ function include(k,q,r){
+  const u=units.get(k),i=list.units.length
+  if(!u||!q)return
+  const hp=fieldGuide.life((u.stats||[]).flatMap(s=>{
+   const at=s.c.indexOf('生命')
+   return at<0?[]:s.r.map(row=>row[at+1])
+  }))
+  const relation=[]
+  if(r)for(const [id,t] of [[r.ride,'搭乘'],[r.to,A.regs?'编入':A.cats?'隶属':'附属']]){
+   const target=id&&a.rows.find(x=>x.id===id&&x!==r)
+   if(target)relation.push(t+' '+which(a,target))
+  }
+  const gear=r?fieldGuide.clean(rowInfo(a,r)): '著名兵团'
+  list.units.push({k,n:u.n,q,hp,gear,...(!scored&&r?{weapon:r.s}:{}),
+   ...(relation.length?{relation:relation.join('、')}:{})})
+  list.sections(u.sec,i,s=>!['武器特性','受损','附属限制'].includes(s.h))
+  if(!r)return
+  if(G.id==='40k'&&r.e){
+   const selected=enhOf(a,r.e)
+   for(const s of selected?.d?.sec||[])if(s.h?.includes('强化'))
+    for(const [n,en,body,tag] of s.items||[])if(en===r.e)list.rule(n,body,tag,s.h,i)
+  }
+  if(G.id==='aos')for(const x of powersOf(a,r))if(x.at)selectedPower(x,i)
+  if(G.id==='tow'&&A.cats)for(const item of carried(r))list.rule(item.i[0],rankItemText(item.i),'','已选物品',i)
+ }
+ function selectedPower(x,i,whole=false){
+  const p=x.at.split('/'),[s,j]=p.at(-1).split('-')
+  const section=(p[0]==='det'?f.dets[p[1]].sec:f.sec)[s]
+  if(whole)list.sections([section],i)
+  else{
+   const row=section.items[j]
+   if(row)list.rule(row[0],row[2],row[3],section.h,i)
+  }
+ }
+ const f=facs.get(a.fac)
+ for(const r of a.rows)include(r.u,models(r),r)
+ for(const [k,q] of mode.needs?.(a)||[])include(k,q)
+ if(G.id==='40k'){
+  list.sections(f?.sec,-1,s=>!s.h||s.h==='派系规则')
+  for(const d of patrol(a)?[patrolDet(a)]:detsOf(a))if(d)
+   list.sections(d.sec,-1,s=>!s.h?.includes('强化'))
+ }else if(G.id==='aos'&&A.regs){
+  const det=f.dets?.[hostOf(a)?.d]
+  list.sections((det||f).sec,-1,s=>s.h==='战斗特性')
+  for(const key of a.dets){
+   const x=detOf(a.fac,key)
+   if(x?.at)selectedPower(x,-1,['S','P','M'].includes(key[0]))
+   else if(x?.note)list.rule(x.n,x.note,'','已选学派')
+  }
+ }else if(G.id==='kt'&&A.kit){
+  list.sections(f.sec,-1,s=>s.h==='派系规则'||!f.team?.ploy&&['战略计策','交火计策'].includes(s.h))
+  for(const key of a.dets){
+   const x=detOf(a.fac,key)
+   if(x?.t)list.rule(x.n,x.t,'',x.g||'组队选项')
+  }
+ }else{
+  list.sections(f?.sec,-1,s=>['派系规则','军队特殊规则'].includes(s.h))
+  if(A.cats)list.sections(f.dets?.[hostOf(a)?.d]?.sec,-1,s=>s.h==='军队特殊规则')
+ }
+ return list.result()
+}
+// The personal page uses a snapshot instead of opening all the game readers.
 const brief=()=>({list:W.list,
- lists:armies.lists.map((a,i)=>({i,n:a.name,f:facs.get(a.fac)?.n||'',u:`${a.rows.length} ${W.n}${W.unit}`,p:scored?[total(a),limitOf(a)]:null,operation:a.fac&&a.rows.length?mode.operation?.(a):undefined,text:a.fac&&a.rows.length?armyText(a,false):'',none:!a.fac&&!a.rows.length})),
+ lists:armies.lists.map((a,i)=>({i,n:a.name,f:facs.get(a.fac)?.n||'',u:`${a.rows.length} ${W.n}${W.unit}`,p:scored?[total(a),limitOf(a)]:null,field:a.fac&&a.rows.length?fieldList(a):undefined,operation:a.fac&&a.rows.length?mode.operation?.(a):undefined,text:a.fac&&a.rows.length?armyText(a,false):'',none:!a.fac&&!a.rows.length})),
  own:{items:owned.map(r=>{const u=stockUnit(r);return {card:r.edSource?.raw.u||r.u,name:u.n,fac:facs.get(u.f)?.n||'其他收藏',models:ownSum([r]).models,pts:ownSum([r]).pts,detail:ownInfo(r)}}),
   t:ownText(owned),n:ownSum(owned).models,f:stockFac.map(f=>[f.n,owned.filter(r=>stockUnit(r).f===f.id)]).filter(x=>x[1].length).map(([n,rows])=>[n,ownText(rows)])}})
 // When it cannot be made or stored it is removed, so that the personal page never shows an outdated one.

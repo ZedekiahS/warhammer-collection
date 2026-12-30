@@ -78,13 +78,13 @@
 @media(max-width:720px){#purchases .kit40-preview ul{display:block}#purchases .kit40-search input{font-size:16px}#purchases .kit40-top{align-items:flex-start}}
 
 /* Keep all four edges of the printed package visible. The photo and the selection are separate controls. */
-#purchases .kit40-photo{position:relative;display:grid;place-items:center;overflow:hidden;flex:none;width:clamp(94px,10vw,122px);aspect-ratio:1;
+:is(#purchases,.planning) .kit40-photo{position:relative;display:grid;place-items:center;overflow:hidden;flex:none;width:clamp(94px,10vw,122px);aspect-ratio:1;
  background:linear-gradient(125deg,#f7f3e9,#e0d7c6);border:1px solid var(--hair);cursor:zoom-in}
-#purchases .kit40-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
-#purchases .kit40-photo[hidden]{display:none}
-#purchases .kit40-photo svg{position:absolute;right:0;bottom:0;color:#fff3d7;background:#181511cf;padding:5px;width:26px;height:26px}
-#purchases .kit40-photo:hover svg{background:#61371b}
-#purchases .kit40-photo span{position:absolute;left:0;bottom:0;color:#ffedc9;background:#191614ec;font-size:12px;line-height:22px;padding:0 5px}
+:is(#purchases,.planning) .kit40-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+:is(#purchases,.planning) .kit40-photo[hidden]{display:none}
+:is(#purchases,.planning) .kit40-photo svg{position:absolute;right:0;bottom:0;color:#fff3d7;background:#181511cf;padding:5px;width:26px;height:26px}
+:is(#purchases,.planning) .kit40-photo:hover svg{background:#61371b}
+:is(#purchases,.planning) .kit40-photo span{position:absolute;left:0;bottom:0;color:#ffedc9;background:#191614ec;font-size:12px;line-height:22px;padding:0 5px}
 #purchases .kit40-missing{font-size:13px;color:var(--muted)}
 #purchases .buy-item .kit40-photo{float:left;width:88px;margin:0 14px 6px 0}
 #purchases .kit40-preview .kit40-top .kit40-photo{width:clamp(110px,17vw,182px)}
@@ -108,18 +108,18 @@
 #purchases .kit40:not(.kit40-comparing) .kit40-gallery .kit40-result:has(.kit40-photo:not([hidden])) :is(.kit40-codes,.kit40-contents){display:none}
 #purchases .kit40-gallery .kit40-result:has(.kit40-photo:not([hidden])) .kit40-number{display:block;font:12px/1.55 var(--sans);font-variant-numeric:tabular-nums;color:var(--muted)}
 #purchases .kit40-gallery .kit40-missing{margin:10px 12px 0}
-#purchases .kit40-view[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(850px,94vw);max-width:96vw;height:min(90dvh,980px);max-height:95dvh;padding:0;overflow:hidden}
-#purchases .kit40-view::backdrop{background:#060505d9}
-#purchases .kit40-view :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;margin:0;flex-wrap:nowrap}
-#purchases .kit40-view h2{font-size:clamp(17px,2.3vw,23px);margin:0;color:var(--fg);letter-spacing:.02em}
-#purchases .kit40-view header div{overflow-wrap:anywhere;max-height:23dvh;overflow:auto}
-#purchases .kit40-view img{width:100%;height:100%;min-height:0;object-fit:contain;background:#fff}
-#purchases .kit40-view button{flex:none}
-#purchases .kit40-view button:disabled{opacity:.45;cursor:default}
-#purchases .kit40-view .buy-actions{flex:none}
+:is(#purchases,.planning) .kit40-view[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(850px,94vw);max-width:96vw;height:min(90dvh,980px);max-height:95dvh;padding:0;overflow:hidden}
+:is(#purchases,.planning) .kit40-view::backdrop{background:#060505d9}
+:is(#purchases,.planning) .kit40-view :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;margin:0;flex-wrap:nowrap}
+:is(#purchases,.planning) .kit40-view h2{font-size:clamp(17px,2.3vw,23px);margin:0;color:var(--fg);letter-spacing:.02em}
+:is(#purchases,.planning) .kit40-view header div{overflow-wrap:anywhere;max-height:23dvh;overflow:auto}
+:is(#purchases,.planning) .kit40-view img{width:100%;height:100%;min-height:0;object-fit:contain;background:#fff}
+:is(#purchases,.planning) .kit40-view button{flex:none}
+:is(#purchases,.planning) .kit40-view button:disabled{opacity:.45;cursor:default}
+:is(#purchases,.planning) .kit40-view .buy-actions{flex:none}
 #purchases .kit40-caption{font-size:14px;max-height:16dvh;overflow:auto}
 #purchases .kit40-caption a{white-space:nowrap}
-#purchases .kit40-view p{align-self:center;text-align:center}
+:is(#purchases,.planning) .kit40-view p{align-self:center;text-align:center}
 @media(max-width:850px){
  #purchases .kit40-extra{grid-template-columns:repeat(3,minmax(0,1fr))}
  #purchases .kit40-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
@@ -141,10 +141,10 @@
  #purchases .kit40-gallery b{font-size:15px}
  #purchases .kit40-preview .kit40-top{align-items:center;gap:10px}
  #purchases .kit40-preview .kit40-top b{font-size:16px}
- #purchases .kit40-view :is(header,footer){padding:10px 12px;gap:8px}
- #purchases .kit40-view footer{flex-direction:column;align-items:stretch}
- #purchases .kit40-view .buy-actions{justify-content:space-between}
- #purchases .kit40-view .act6{padding-inline:9px}
+ :is(#purchases,.planning) .kit40-view :is(header,footer){padding:10px 12px;gap:8px}
+ :is(#purchases,.planning) .kit40-view footer{flex-direction:column;align-items:stretch}
+ :is(#purchases,.planning) .kit40-view .buy-actions{justify-content:space-between}
+ :is(#purchases,.planning) .kit40-view .act6{padding-inline:9px}
 }
 @media(max-width:490px){
  #purchases .kit40-quick button{padding-inline:6px}
@@ -154,9 +154,9 @@
  #purchases .kit40-preview .kit40-top:has(.kit40-photo){display:grid;grid-template-columns:auto minmax(0,1fr)}
  #purchases .kit40-preview .kit40-top .kit40-photo{grid-row:span 2;width:32vw}
  #purchases .kit40-preview [data-change-kit]{justify-self:start}
- #purchases .kit40-photo{width:23vw}
- #purchases .kit40-photo svg{width:21px;height:21px;padding:3px}
- #purchases .kit40-photo span{font-size:11px;line-height:20px;padding:0 3px}
+ :is(#purchases,.planning) .kit40-photo{width:23vw}
+ :is(#purchases,.planning) .kit40-photo svg{width:21px;height:21px;padding:3px}
+ :is(#purchases,.planning) .kit40-photo span{font-size:11px;line-height:20px;padding:0 3px}
  #purchases .kit40-gallery{gap:8px}
  #purchases .kit40-gallery [data-kit]{padding:7px}
  #purchases .kit40 .kit40-switch{gap:6px;font-size:13px}

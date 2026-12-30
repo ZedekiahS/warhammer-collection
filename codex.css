@@ -17,10 +17,10 @@
 .archive-nav a{display:grid;place-items:center;position:relative;min-height:46px;text-align:center}
 .archive-nav a[aria-current]{color:var(--gold);box-shadow:inset 0 -2px var(--brass)}
 .archive-nav a[aria-current]:after{content:"";position:absolute;bottom:-3px;left:50%;width:8px;height:8px;background:var(--gold);transform:translateX(-50%) rotate(45deg)}
-.mast+.archive-nav{margin:0 auto 15px;gap:clamp(10px,2.8vw,40px)}
+.mast+.archive-nav{margin:0 auto 15px;gap:clamp(8px,1.9vw,32px)}
 @media(max-width:760px){
  .mast+.archive-nav,#me .archive-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:15px;gap:2px 8px}
- #me .archive-nav a:first-child{grid-column:span 2}
+ .mast+.archive-nav a:first-child{grid-column:1/-1;min-height:32px}
  .archive-nav a{min-height:42px}
 }
 .portal:has(#me){max-width:1200px}

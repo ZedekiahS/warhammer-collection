@@ -6,6 +6,7 @@ function validPurchase(b){
  const game=k=>GAMES.some(g=>g.k===k)
  const quantity=n=>Number.isSafeInteger(n)&&n>0&&n<=999999999
  if(!b||!text(b.id,100)||!name(b.id)||!text(b.name,140)||!name(b.name)||!(b.game===''||game(b.game)))return false
+ if(b.wish!==undefined&&!text(b.wish,90))return false
  if(!quantity(b.qty)||!['盒','件'].includes(b.unit)||!text(b.channel,100)||!text(b.note,1000))return false
  if(!text(b.currency,3)||!/^[A-Z]{3}$/.test(b.currency)||!(b.cents===null||Number.isSafeInteger(b.cents)&&b.cents>=0&&b.cents<=999999999999))return false
  if(!text(b.date,10))return false
@@ -22,7 +23,7 @@ function validPurchase(b){
  return true
 }
 
-function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
+function showPurchases(root,logs,save,stock,link={},beginKit=()=>true,planning){
  root.id='purchases'
  kitViewer40(root)
  const gameName=k=>GAMES.find(g=>g.k===k)?.n||'通用'
@@ -136,6 +137,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   }
   if(open&&room(source))add(source)
   const entry=old||{name:open?source.name:'',qty:1,unit:'盒',game:from.game||filter,date:'',channel:'',currency:'CNY',cents:null,note:''}
+  if(from.wish)Object.assign(entry,{name:from.wish.name,unit:kit?'盒':'件',qty:from.qty,currency:from.currency})
   if(kit&&!old)entry.game=target
   const codes=[...new Set(['CNY','HKD','TWD','USD','GBP','EUR','JPY','AUD','CAD','SGD','NZD','KRW',entry.currency])]
   root.innerHTML=`<div class="buy-head"><h1>${old?'编辑购买':'登记购买'}</h1>${button('back','返回清单')}</div>
@@ -188,7 +190,7 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
     <div class="buy-save"><span class="warn6" role="alert"></span>${button('cancel','取消')}<button class="act6 solid6" type="submit">${kit?(old?'保存并同步库存':'保存并加入收藏'):'保存记录'}</button></div>
    </form>`
   const form=find('form'),fields=form.elements,searchBox=find('.buy-tools input'),gameBox=find('.buy-tools select')
-  const picker=kit?kitChooser40(form,old,from.copy,logs):null
+  const picker=kit?kitChooser40(form,old,from.copy,logs,planning):null
   const selector=find('[data-kit-game]')
   if(selector)selector.onchange=()=>switchEntry(true,selector.value)
   function switchEntry(useKit,key=fields.game.value){
@@ -257,6 +259,8 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
     item.kit40=picker.recipe()
     item.links=kitLinks40(rows,item.game)
    }else if(old?.kit40)item.kit40=old.kit40
+   const wish=old?.wish||from.wish?.id
+   if(wish&&entry.game===item.game&&(old||from.wish)?.kit40?.id===item.kit40?.id)item.wish=wish
    if(!validPurchase(item)||(!kit&&links.some(x=>x.models>cap(x)))){warning.textContent='请检查金额、日期和关联模型数量。';return}
    const sync=kit&&(!old||picker.corrected()||old.qty!==item.qty||JSON.stringify(old.kit40)!==JSON.stringify(item.kit40))
    if(!replace(old,item,sync?{old,next:item,stage:fields.stage?.value}:null))return
@@ -271,7 +275,8 @@ function showPurchases(root,logs,save,stock,link={},beginKit=()=>true){
   root.scrollIntoView({block:'start'})
   if(!kit)fields.product.focus({preventScroll:true})
  }
- if(link.kit&&kits)edit(null,link,true)
+ if(link.wish)edit(null,link,link.kit)
+ else if(link.kit&&kits)edit(null,link,true)
  else if(link.game||link.key)edit(null,link)
  else ledger()
 }
