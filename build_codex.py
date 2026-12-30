@@ -7,9 +7,10 @@ import argparse
 import base64
 import html
 import json
+import re
 from pathlib import Path
 
-from build import shared_style
+from build import analysis_files, shared_style
 from model_media import box_images, copy_media, model_images
 
 ROOT = Path(__file__).resolve().parent
@@ -91,6 +92,11 @@ def page(data, label, accent, script=None, key="demo", folder=None, tenth=None):
                   'if(G.editionNo===10)G.goods40=editions40[11].goods40')
     elif script is None:
         script = "const G=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    if tenth:
+        shell = analysis_files(shell, {str(g["editionNo"]): json.dumps(g, ensure_ascii=False, sort_keys=True)
+                                       for g in (tenth, data)})
+    else:
+        shell = analysis_files(shell, {"current": script})
     shell = shell.replace('<script src="codex-demo.js"></script>', f"<script>{looks};\n{script}</script>")
     shell = shell.replace('<link rel="stylesheet" href="models.css">', "<style>" + read("models.css") + "</style>")
     shell = shell.replace('<link rel="stylesheet" href="workshop.css">', "<style>" + read("workshop.css") + "</style>")
@@ -544,6 +550,32 @@ def game_missions(folder, key):
     return p
 
 
+def studio_catalog(folder):
+    path = folder / "studio.json"
+    if not path.is_file():
+        return {}
+    source = json.loads(path.read_text(encoding="utf-8-sig"))
+    for game in source.get("guides", {}).values():
+        for slugs in game.values():
+            if not isinstance(slugs, list) or not all(re.fullmatch("[a-z0-9-]+", s) for s in slugs):
+                raise ValueError("拼装说明书索引无效")
+    if source.get("paints"):
+        if not source.get("license") or not re.fullmatch("[0-9a-f]{40}", source["revision"]):
+            raise ValueError("缺少色卡来源或许可")
+        for brand, line, name, code, colour, retired, metal in source["paints"]:
+            if not (brand and name and re.fullmatch("#[a-fA-F0-9]{6}", colour)
+                    and all(isinstance(v, str) for v in (brand, line, name, code))
+                    and all(isinstance(v, bool) for v in (retired, metal))):
+                raise ValueError("色卡记录无效")
+    return source
+
+
+def studio_arms(units):
+    # Only the names shown on each profile. A profile can include optional weapons.
+    return {u["k"]: list(dict.fromkeys(row[0] for group in u.get("wp", []) for row in group["r"]))
+            for u in units if u.get("wp")}
+
+
 def shell(title, body, stats, art, journals=None):
     """Page around the game pages: the portal, or the personal page when it has an element with id "me"."""
     games = [{"k": key, "n": name, "edition": "第 10 / 11 版" if "count10" in stats[key] else edition, "accent": accent, "href": stats[key]["href"], **stats[key]["store"]}
@@ -556,11 +588,11 @@ def shell(title, body, stats, art, journals=None):
         scripts = f"<script>const JOURNALS={local}</script>"
         scripts += "<script>" + read("field-guide.js") + "</script>"
         scripts += "<script>" + read("missions10.js") + "</script>"
-        for name in ("boxes40", "purchases", "missions40", "operations", "battlelog", "workshop", "archive", "field-console"):
+        for name in ("boxes40", "purchases", "missions40", "operations", "battlelog", "workshop", "archive", "field-console", "studio"):
             css += "\n" + read(name + ".css")
             scripts += "<script>" + read(name + ".js") + "</script>"
         css += "\n" + read("planning.css")
-        for name in ("workshop-hub", "planning-core", "planning"):
+        for name in ("workshop-hub", "planning-core", "planning", "impact"):
             scripts += "<script>" + read(name + ".js") + "</script>"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -621,10 +653,15 @@ def main():
     if args.hh:
         stats["hh"] = {"href": args.hh, "count": args.hh_count, "unit": "张单位卡", "store": HH_STORE}
     if args.data:
+        arms = {}
+        journals["studio"] = dict(studio_catalog(args.data), arms=arms)
         if args.hh:
             figures = model_images(args.data, args.out, "hh")
             boxes = game_boxes(args.data, "hh", args.hh_data)
             if boxes:
+                arms["hh"] = {u["fac"] + "/" + u["key"]: list(dict.fromkeys(
+                    row[1] or row[0] for _, group in u["gear"] for row in group))
+                    for u in json.loads(read(args.hh_data / "cards6.json"))}
                 box_images(args.data, args.out, "hh", boxes, figures)
                 journals.setdefault("catalogs", {})["hh"] = boxes
         for key, title, edition, accent in GAMES[1:]:
@@ -680,6 +717,9 @@ def main():
                         box_images(args.data, args.out, key, boxes, figures)
                         journals.setdefault("catalogs", {})[key] = boxes
                         data["boxCatalog"] = True
+                arms[key] = studio_arms(data["units"])
+                if tenth:
+                    arms["40k-10"] = studio_arms(tenth["units"])
                 (args.out / f"{key}.html").write_text(page(data, title, accent, None, key, args.data / "art", tenth), encoding="utf-8")
                 stats[key] = {"href": f"{key}.html", "count": len(data["units"]), "unit": data.get("unitWord", "张单位卡"),
                               "store": store(data["id"])}

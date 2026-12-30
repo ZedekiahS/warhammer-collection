@@ -34,7 +34,9 @@ const index=[
  ...G.rules.map((r,i)=>({h:'r/'+i,t:r.n,e:r.en,s:r.c,k:'规则'})),
  ...wlist.map((w,i)=>({h:'w/'+i,t:w.n,e:w.en,s:w.u.size+' 个单位使用',k:'武器'}))
 ].map(x=>({...x,q:norm(x.t)+'|'+norm(x.e)}))
-const nav=[['home','home',(G.facWord||'派系')+'总览'],...(G.army?[['owned','box','我的收藏'],['lists','flag',G.army.sizes?'我的军表':'我的名单']]:[]),['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则']].filter(([k])=>k!=='rules'||G.rules.length)
+paths.lab='M3 12h5m8 0h5M12 3v5m0 8v5M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M11 12h2'
+paths.delta='M5 5h14l-3-3m3 17H5l3 3M7 15l3-5 3 3 4-5'
+const nav=[['home','home',(G.facWord||'派系')+'总览'],...(G.army?[['owned','box','我的收藏'],['lists','flag',G.army.sizes?'我的军表':'我的名单']]:[]),['tactics','lab','战术实验室'],...G.army?[['impact','delta','版本变化']]:[],['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['weapons','weapon','武器库'],['rules','book','核心规则']].filter(([k])=>k!=='rules'||G.rules.length)
 const names={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',...(G.army&&Object.fromEntries(['army','build','opts'].map(k=>[k,G.army.sizes?'我的军表':'我的名单'])))}
 let page='home',args=[]
 const text=t=>{
@@ -137,7 +139,7 @@ function unit(u){
  const f=facs.get(u.f)
  return crumbs([f.n,'f/'+f.id],[u.n])+`<div class="inside paper"><div class="readtools"><a href="#f/${f.id}">${icon('back',15)}${esc(f.n)}</a>${link(u.url,'原文')}${star('u/'+u.k,true)}</div>
  ${unitPlate(u)}
- ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}${journalLink('planning','加入愿望单',(G.editionNo===10?'oldunit-':'unit-')+u.k)}${modelsView.input(u)}</div>`:`<div class="tools6">${modelsView.input(u)}</div>`}${unitCard(u)}<footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
+ ${u.buy?`<div class="tools6">${u.buy.own?'':act('take:'+u.k,'加入'+W.list,'plus')}${ownBtn(u)}<a class="act6" href="#tactics/${esc(u.k)}">${icon('lab',16)}战术试算</a>${journalLink('planning','加入愿望单',(G.editionNo===10?'oldunit-':'unit-')+u.k)}${modelsView.input(u)}</div>`:`<div class="tools6">${modelsView.input(u)}</div>`}${unitCard(u)}<footer><a href="#about">版本与来源</a><button data-do="top">回到顶部 ↑</button></footer></div>`
 }
 function weapon(i){
  const w=wlist[i],ps=[...w.p.values()],hs=[...new Set(ps.map(p=>p.h))]
@@ -194,12 +196,15 @@ function render(){
  else if(page==='f'&&facs.has(args[0])){const f=facs.get(args[0]);body=faction(f,args[1],args[2]);title=f.n}
  else if(page==='w'&&wlist[args[0]]){body=weapon(+args[0]);title=wlist[args[0]].n}
  else if(page==='r'&&G.rules[args[0]]){body=rule(+args[0]);title=G.rules[args[0]].n}
+ else if(page==='tactics'||G.army&&page==='impact')body=crumbs([names[page]])+'<div class="inside catalog analysis" id="analysis"></div>'
  else if(page==='about')body=about()
  else if(G.army&&Object.hasOwn(musterPages,page))body=musterPages[page]()
  else if(names[page]&&page!=='home')body=listPage(page)
  else{page='home';body=home()}
  if(['u','r','w'].includes(page)){prefs.history=[raw,...prefs.history.filter(x=>x!==raw)].slice(0,50);persist()}
  drawNav();$('main').innerHTML=body
+ if(page==='tactics')tacticalLab.mount($('analysis'),false,args[0],G.army?armies.lists:[])
+ if(page==='impact')ruleImpact.show($('analysis'),false)
  jumpBar()
  document.title=(title||names[page]||G.title)+' · '+G.title
  const at=page==='f'&&/^\d+-\d+$/.test(args.at(-1))&&$('i'+args.at(-1))

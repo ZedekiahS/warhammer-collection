@@ -9,7 +9,8 @@ const archiveFiles=(()=>{
  function keys(){
   return [...new Set([archiveKey,...GAMES.flatMap(g=>[g.own,g.mine,g.army,prefs(g),...g.army10?[g.army10,prefs(g,true)]:[]])])]
  }
- const raw=()=>Object.fromEntries(keys().map(k=>[k,localStorage.getItem(k)]))
+ const reports=()=>GAMES.flatMap(g=>[g.army,g.army10].filter(Boolean).map(ruleImpact.keyFor))
+ const raw=()=>Object.fromEntries([...keys(),...reports().filter(k=>localStorage.getItem(k)!==null)].map(k=>[k,localStorage.getItem(k)]))
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
  async function digest(blob){
   check(globalThis.crypto?.subtle,'请通过本机 127.0.0.1 或 HTTPS 打开档案馆以校验备份。')
@@ -25,9 +26,9 @@ const archiveFiles=(()=>{
    number(l.at)&&l.at<l.dets.length&&l.dets.every(d=>number(d?.k)&&Array.isArray(d.rows)&&d.rows.every(r=>number(r?.id)&&record(r.count))):
    Array.isArray(l.rows)&&l.rows.every(r=>text(r?.u)&&record(r.g))))
  function validate(values){
-  check(record(values)&&same(Object.keys(values).sort(),keys().sort()),'游戏或规则版本不匹配，请使用相同的档案馆资料。')
+  check(record(values)&&same(Object.keys(values).filter(k=>!reports().includes(k)).sort(),keys().sort()),'游戏或规则版本不匹配，请使用相同的档案馆资料。')
   const data={}
-  for(const k of keys()){
+  for(const k of Object.keys(values)){
    if(values[k]===null)continue
    check(text(values[k]))
    data[k]=JSON.parse(values[k],(p,v)=>{
@@ -47,6 +48,8 @@ const archiveFiles=(()=>{
     (!m.own.items||Array.isArray(m.own.items)&&m.own.items.every(x=>number(x?.models)&&text(x.name))),g.n+'的收藏摘要无效。')
    let lists=0,stars=0
    for(const k of [g.army,g.army10].filter(Boolean)){
+    const history=data[ruleImpact.keyFor(k)]
+    if(history!==undefined)check(ruleImpact.valid(history,hh),g.n+'的版本对照无效。')
     const a=data[k]
     if(a===undefined)continue
     check(listBank(a,hh),g.n+'的军表格式无效。')
@@ -61,8 +64,9 @@ const archiveFiles=(()=>{
    return {game:g.k,models:m?.own?.n??(own.length?null:0),lots:own.length,lists,stars,
     links:own.reduce((s,r)=>s+(r.craft?.links.length||0),0)}
   })
-  const plan=data[archiveKey]?.planning
+  const plan=data[archiveKey]?.planning,studio=data[archiveKey]?.studio
   return {stats,purchases:data[archiveKey]?.purchases.length||0,battles:data[archiveKey]?.battles.length||0,
+   studio:studio&&[studio.manuals.length,studio.parts.length,studio.paints.length,studio.recipes.length],
    wishes:plan?.wishes.length||0,trips:plan?.trips.length||0}
  }
  // The database name and store come only from the installed game. The existing
@@ -113,6 +117,25 @@ const archiveFiles=(()=>{
   return id(k)||Array.isArray(k)&&k.length===4&&k[0]==='progress'&&id(k[1])&&number(k[2])&&number(k[3])&&k[3]<=5
  }
  const types=['image/jpeg','image/webp','image/png']
+ // Manuals and recipe images are immutable. Their hashes travel in the journal.
+ // Referenced files follow the photo payload, so older archives require no migration.
+ const attachment=hash=>state(['studio',hash])
+ const references=values=>studioData.files(JSON.parse(values[archiveKey])?.studio)
+ async function checkFile(blob,photo){
+  check(blob instanceof Blob&&blob.size>0&&blob.size<=32*1024*1024,'附件须在 32 MB 以内。')
+  if(!photo&&blob.type==='application/pdf'){
+   check((await blob.slice(0,5).text())==='%PDF-','文件缺少 PDF 标记。')
+  }else{
+   check(types.includes(blob.type),'请选择 JPG、PNG 或 WebP 图片。')
+   try{(await createImageBitmap(blob)).close()}catch{throw Error('无法打开这张图片。')}
+  }
+ }
+ async function storeFile(blob,photo){
+  await checkFile(blob,photo)
+  const hash=await digest(blob)
+  await state(['studio',hash],blob.slice(0,blob.size,blob.type))
+  return {hash,name:blob.name,type:blob.type}
+ }
  async function snapshot(){
   const values=raw(),summary=validate(values),photos=[],blobs=[]
   for(const g of GAMES){
@@ -122,8 +145,15 @@ const archiveFiles=(()=>{
     blobs.push(blob)
    }
   }
+  const documents=[]
+  for(const [hash,type] of references(values)){
+   const blob=await attachment(hash)
+   check(blob?.type===type&&await digest(blob)===hash,'工坊附件缺失或损坏，请重新选择文件。')
+   documents.push({hash,type,size:blob.size})
+   blobs.push(blob)
+  }
   check(same(values,raw()),'数据刚有变动，请重新操作。')
-  return {manifest:{version:1,at:new Date().toISOString(),values,photos},blobs,summary,stamp:await hashJSON([values,photos])}
+  return {manifest:{version:1,at:new Date().toISOString(),values,photos,...documents.length&&{documents}},blobs,summary,stamp:await hashJSON([values,photos])}
  }
  async function pack(s){
   const data=encoder.encode(JSON.stringify(s.manifest))
@@ -156,6 +186,17 @@ const archiveFiles=(()=>{
    blobs.push(blob)
    offset+=p.size
   }
+  const required=references(values),documents=manifest.documents??[]
+  check(Array.isArray(documents)&&documents.length===required.size,'工坊附件数量不符。')
+  for(const p of documents){
+   check(p&&required.has(p.hash)&&required.get(p.hash)===p.type&&number(p.size)&&offset+p.size<=file.size,'工坊附件目录无效。')
+   const blob=file.slice(offset,offset+p.size,p.type)
+   await checkFile(blob,false)
+   check(await digest(blob)===p.hash,'工坊附件校验失败。')
+   required.delete(p.hash)
+   blobs.push(blob)
+   offset+=p.size
+  }
   check(offset===file.size,'文件长度有误。')
   return {manifest,blobs,summary,stamp:await hashJSON([values,photos])}
  }
@@ -167,10 +208,10 @@ const archiveFiles=(()=>{
  }
  function writeText(values){
   // Free only keys which shrink first, so a replacement can fit even near quota.
-  const changed=keys().filter(k=>localStorage.getItem(k)!==values[k])
+  const changed=[...keys(),...reports()].filter(k=>localStorage.getItem(k)!==(values[k]??null))
   changed.sort((a,b)=>(values[a]?.length||0)-(localStorage.getItem(a)?.length||0)-(values[b]?.length||0)+(localStorage.getItem(b)?.length||0))
   for(const k of changed){
-   if(values[k]===null)localStorage.removeItem(k)
+   if(values[k]==null)localStorage.removeItem(k)
    else localStorage.setItem(k,values[k])
   }
  }
@@ -185,6 +226,9 @@ const archiveFiles=(()=>{
    const done=[]
    let writing=false
    try{
+    for(const [i,p] of (next.manifest.documents||[]).entries()){
+     await state(['studio',p.hash],next.blobs[next.manifest.photos.length+i])
+    }
     for(const g of GAMES){
      const group=s=>s.manifest.photos.filter(p=>p.game===g.k)
      if(same(group(a),group(next)))continue
@@ -244,7 +288,7 @@ const archiveFiles=(()=>{
   check(saved.stamp===current.stamp,'写入后未能核对同步文件，请保留本机备份。')
   await state('sync',{handle,stamp:current.stamp})
  }
- return {snapshot,pack,unpack,restore,state,download,errorText,authorize,publish,portraits}
+ return {snapshot,pack,unpack,restore,state,download,errorText,authorize,publish,portraits,storeFile,attachment}
 })()
 
 function fullArchive(me){
@@ -253,7 +297,7 @@ function fullArchive(me){
  box.className='archive-all'
  const picker=!!(window.showOpenFilePicker&&window.showSaveFilePicker)
  box.innerHTML=`<h1>档案备份</h1><div class="archive-title"><div><h2>完整档案</h2>
-  <p>收藏与制作进度、跨游戏关联、军表、愿望单、报价与预算、装箱清单、购买、对战、星标、浏览记录、偏好设置和个人照片。</p>
+  <p>收藏与制作进度、跨游戏关联、拼装说明和附件、零件、颜料与配方、军表与版本对照、愿望单、报价与预算、装箱清单、购买、对战、星标、浏览记录、偏好设置和个人照片。</p>
   <p>${GAMES.some(g=>g.army10)?'40K 十版和十一版的军表分别保留，实物与照片共用。':''}规则库和商品图不用重复备份。</p></div>
   <div class="archive-buttons"><button class="act6 solid6" data-full-out>导出完整档案</button>
    <button class="act6" data-full-in>导入完整档案</button><input hidden type="file" accept=".whpack,application/octet-stream" data-full-file></div></div>
@@ -282,7 +326,7 @@ function fullArchive(me){
   return `<div class="archive-tally">${stats.map(x=>`<div class="g-${x.game}"><i class="mark" aria-hidden="true"></i>
     <span>${esc(kitLabel(x.game))}</span><b>${x.models==null?num(x.lots)+' 批':num(x.models)+' 个模型'}</b>
     <span>${num(x.lists)} 份军表</span><span>${num(x.stars)} 个星标</span><span>${num(x.links)} 个关联</span></div>`).join('')}</div>
-   <p>${num(purchases)} 笔购买　${num(s.summary.wishes)} 项愿望　${num(s.summary.trips)} 份清单　${num(battles)} 场对战　${num(photos.length)} 张照片${photos.length?' · '+mb.toFixed(1)+' MB':''}</p>`
+   <p>${num(purchases)} 笔购买　${num(s.summary.wishes)} 项愿望　${num(s.summary.trips)} 份清单　${num(battles)} 场对战　${num(photos.length)} 张照片${s.summary.studio?'　'+s.summary.studio.map((n,i)=>num(n)+[' 份说明',' 项零件',' 种颜料',' 份配方'][i]).join('　')+'　'+num(s.manifest.documents?.length||0)+' 个附件':''}${s.blobs.length?' · '+mb.toFixed(1)+' MB':''}</p>`
  }
  function say(t,error=false){
   status.textContent=t
@@ -350,7 +394,7 @@ function fullArchive(me){
    if(handle&&(await api.unpack(await handle.getFile())).stamp!==incoming.stamp)throw Error('预览后同步文件发生变化，请重新检查。')
    await api.restore(incoming,current)
    if(handle)await api.state('sync',{handle,stamp:incoming.stamp})
-   afterRestore('已恢复完整档案，含 '+num(incoming.blobs.length)+' 张照片。')
+   afterRestore('已恢复完整档案，含 '+num(incoming.manifest.photos.length)+' 张照片、'+num(incoming.manifest.documents?.length||0)+' 个工坊附件。')
   })
   if(push)btn('push').onclick=()=>action('正在核对并写入…',async()=>{
    await api.publish(handle,current,incoming)
@@ -361,7 +405,7 @@ function fullArchive(me){
  btn('full-out').onclick=()=>action('正在校验并打包…',async()=>{
   const s=await api.snapshot()
   api.download(await api.pack(s))
-  say('已生成完整档案，含 '+num(s.blobs.length)+' 张照片。')
+  say('已生成完整档案，含 '+num(s.manifest.photos.length)+' 张照片、'+num(s.manifest.documents?.length||0)+' 个工坊附件。')
  })
  btn('full-in').onclick=()=>file.click()
  file.onchange=()=>{

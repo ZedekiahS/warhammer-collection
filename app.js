@@ -43,7 +43,9 @@ function source(k){
 }
 
 const root='https://wahapedia.ru/heresy3/factions/legiones-astartes/'
-const nav=[['home','home','阵营总览'],['owned','units','我的收藏'],['lists','flag','我的军表'],['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['units','infantry','军团通用单位'],['weapons','weapon','武器库'],['gear','other','换装价目表'],['org','list','派系编制'],['rules','book','特规与能力'],['traits','flag','军团规则']]
+paths.lab='M3 12h5m8 0h5M12 3v5m0 8v5M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M11 12h2'
+paths.delta='M5 5h14l-3-3m3 17H5l3 3M7 15l3-5 3 3 4-5'
+const nav=[['home','home','阵营总览'],['owned','units','我的收藏'],['lists','flag','我的军表'],['tactics','lab','战术实验室'],['impact','delta','版本变化'],['stars','star','我的星标'],['history','clock','最近查看'],['all','units','全部单位'],['units','infantry','军团通用单位'],['weapons','weapon','武器库'],['gear','other','换装价目表'],['org','list','派系编制'],['rules','book','特规与能力'],['traits','flag','军团规则']]
 const cats={...Object.fromEntries(nav.map(([k,,n])=>[k,n])),about:'版本与来源',others:'黑盾与游侠骑士',army:'我的军表',build:'我的军表',opts:'我的军表'}
 const roles={'Warlord':'统帅','High Command':'最高指挥','Command':'指挥','Retinue':'侍从','Elites':'精英','Troops':'部队','Support':'支援','Heavy Assault':'重型突击','Heavy Transport':'重型运输','Transport':'运输','Recon':'侦察','Fast Attack':'快速攻击','Armour':'装甲','War Engine':'战争引擎','Lords of War':'战争之王','Fortification':'工事'}
 const roleico=['low','crest','flag','units','elite','infantry','plus','heavy','track','track','search','wing','fort','heavy','low','fort']
@@ -351,7 +353,7 @@ function readEntry(e){
   body+=moreRule(e)
   if(also.length)body+=header(({'武器':'已匹配的初始装备单位','装备表':'使用此表的单位','特规':'拥有此规则的单位','军团规则':'同军团规则'})[e.kind],'<span class="subcount">'+also.length+'</span>')+asrows(also,true)
  }
- return bar(e.c,e.t)+`<div class="inside paper"><div class="readtools"><a href="#${e.c}">${icon('back',15)}${cats[e.c]}</a>${link(e.url,'原文')}${bookmark(e,true)}</div>${unit?'<div class="bar6">'+btn6('add:'+e.id,'加入军表','plus','solid6')+ownBtn(e)+journalLink('planning','加入愿望单','unit-'+e.fac+'/'+e.key)+link6('army','我的军表','flag')+link6('org/'+group6(e),'派系编制','list')+photoInput(e)+'</div>':''}${body}<footer><a href="#about">第三版 · 数据来源与说明</a><button data-do="top">回到顶部 ↑</button></footer></div>`
+ return bar(e.c,e.t)+`<div class="inside paper"><div class="readtools"><a href="#${e.c}">${icon('back',15)}${cats[e.c]}</a>${link(e.url,'原文')}${bookmark(e,true)}</div>${unit?'<div class="bar6">'+btn6('add:'+e.id,'加入军表','plus','solid6')+ownBtn(e)+link6('tactics/'+e.id,'战术试算','lab')+journalLink('planning','加入愿望单','unit-'+e.fac+'/'+e.key)+link6('army','我的军表','flag')+link6('org/'+group6(e),'派系编制','list')+photoInput(e)+'</div>':''}${body}<footer><a href="#about">第三版 · 数据来源与说明</a><button data-do="top">回到顶部 ↑</button></footer></div>`
 }
 function about(){
  if(isDemo)return bar('about')+`<div class="inside paper"><h1>军团档案馆</h1>
@@ -925,7 +927,7 @@ function plan(){
     rows:d.rows.map((r,j)=>roleOf(r,d)===k?entry6(r,i,j):'').filter(Boolean),units:mine.filter(e=>(e.role===k||seatFor(e,d,k))&&named6(e,d,k)&&!barred(e,d)&&!(kept[k]?.left<=0&&!kept[k].ens.includes(e.en))).map(e=>offer6(e,d,k))}))}
  }
  return {word:'军表',name:a.name,count:allRows().length,meter:meter(),issues,hint:'<p class="hint6">◆ 为优选位。自动检查分数、编制、换装数量和前置条件。自动分配的装备可逐件指定。部署及临场选择请核对任务原文。</p>',
-  top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download')+(saveError||!allRows().length?'':journalLink('planning','备战清单',armies.active)+journalLink('battles','开始对战',armies.active)),
+  top:saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':'',undo:undo6(),tools:btn6('export','导出','download')+(saveError||!allRows().length?'':link6('tactics/list-'+armies.active,'战术试算','lab')+journalLink('planning','备战清单',armies.active)+journalLink('battles','开始对战',armies.active)),
   conf:[{at:'fac',t:'主力派系',v:factions[a.fac]||'未选择'},{at:'side',t:'阵营',v:a.side||'未选'},{at:'limit',t:'分数上限',v:num6(a.limit)+' 分'},...armyChoices(a).map(([k,s])=>({at:k,t:s.label,v:choiceSpec(s).values[a[k]]||'未选'}))],
   blocks:a.dets.map(block),tail:`<div class="tools6">${btn6('adddet','增设分队','plus')}</div>${lack()}`,
   opts:()=>r?editor6(r,i,j):opened==='+'?addPanel():opened[0]==='d'&&a.dets[opened.slice(1)]?detPanel(+opened.slice(1)):confPanel()}
@@ -989,7 +991,7 @@ function listsPage(){
  const xs=briefOf().lists.filter(l=>!l.none);if(!xs.length)return startPage()
  const hue=f=>[...legions,...friends][[...foes,...allies].indexOf(f)]?.color
  return bar('lists')+`<div class="inside catalog desk6"><div class="head6"><h1>我的军表</h1>${btn6('new','新建军表','plus','solid6')}</div>${saveError?'<p class="warn6">本地保存不可用，离开前请导出军表。</p>':''}<span id="undo6">${undo6()}</span>
- ${listsView(xs.map(l=>({...l,hue:hue(armies.lists[l.i].fac)})),'军表')}${backupBox()}</div>`
+ ${ruleImpact.links(true)}${listsView(xs.map(l=>({...l,hue:hue(armies.lists[l.i].fac)})),'军表')}${backupBox()}</div>`
 }
 // Models the player owns. Each entry is one unit configuration (same shape as a roster row) held n times.
 // Kits without a playable profile stay outside byID, the unit picker and all draft pools.
@@ -1059,6 +1061,7 @@ function keepBrief(){
  if(saveError||ownError)return
  const key=storagePrefix+'liber-cn-mine-v1'
  try{localStorage.setItem(key,JSON.stringify(briefOf()))}catch{localStorage.removeItem(key)}
+ ruleImpact.capture(true)
 }
 const stockCard6=e=>e.fac==='@'?e.id:JSON.stringify([e.fac,e.en])
 function listSnapshot6(a){
@@ -1455,6 +1458,7 @@ function handle6(ev){
 document.addEventListener('input',handle6)
 document.addEventListener('change',handle6)
 function extraPage(c){
+ if(c==='tactics'||c==='impact')return bar(c)+'<div class="inside catalog analysis" id="analysis"></div>'
  if(c==='org')return orgPage()
  if(c==='army'||c==='build'||c==='opts')return armyPage()
  if(c==='lists')return listsPage()
@@ -1512,6 +1516,8 @@ function render(){
  drawNav()
  document.title=(entry?entry.t:current==='home'?'荷鲁斯之乱':cats[current])+' · 军团档案馆 · 第三版'
  $('main').innerHTML=entry?readEntry(entry):current==='home'?landing():current==='about'?about():extraPage(current)
+ if(current==='tactics')tacticalLab.mount($('analysis'),true,b,armies.lists)
+ if(current==='impact')ruleImpact.show($('analysis'),true)
  window.scrollTo(0,0)
 }
 document.addEventListener('click',ev=>{

@@ -30,6 +30,12 @@
 #me .list-and-play{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:10px}
 #me .list-and-play .myrow{margin:0}
 #me .list-and-play .act6{color:var(--gold)}
+#me .mycols>div{min-width:0;container-type:inline-size}
+@container (max-width:535px){
+ #me .list-and-play{grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:18px}
+ #me .list-and-play .mytools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #me .list-and-play .act6{justify-content:center;min-height:40px;background:var(--panel)}
+}
 #me .warn6:empty{display:none}
 @media(max-width:580px){
  .archive-nav,#me .archive-nav{width:100%;justify-content:space-between;gap:3px;font-size:clamp(12px,3.65vw,16px)}

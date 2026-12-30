@@ -19,10 +19,10 @@ function records(g){
 const act=(h,t,main='')=>`<a class="act6 ${main}" href="${esc(h)}">${esc(t)}</a>`
 function listRow(g,l){
  const [sum,max]=l.p||[]
- return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}${l.editionNo===10?'?edition=10':''}#army/${Number(l.ordinal??l.i)}"><div>${esc(l.n)}<small>${[l.editionNo&&`第 ${l.editionNo} 版`,l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?'<div class="mytools">'+act('#planning/'+g.k+'/'+l.i,'备战')+act('#battles/'+g.k+'/'+l.i,'对战')+'</div>':''}</div>`
+ return `<div class="list-and-play"><a class="myrow ${sum>max?'over':''}" href="${esc(g.href)}${l.editionNo===10?'?edition=10':''}#army/${Number(l.ordinal??l.i)}"><div>${esc(l.n)}<small>${[l.editionNo&&`第 ${l.editionNo} 版`,l.f,l.u].filter(Boolean).map(esc).join('　·　')}</small></div><b>${l.p?num(sum)+' / '+num(max)+' 分':''}</b>${l.p?`<div class="track6"><i style="width:${Math.min(100,100*sum/max)||0}%"></i></div>`:''}</a>${l.text?'<div class="mytools">'+act(g.href+(l.editionNo===10?'?edition=10':'')+'#tactics/list-'+Number(l.ordinal??l.i),'试算')+act('#planning/'+g.k+'/'+l.i,'备战')+act('#battles/'+g.k+'/'+l.i,'对战')+'</div>':''}</div>`
 }
 function gameBlock(g){
- const top=`<section class="mygame" style="--accent:${g.accent}"><header class="strip g-${g.k}"><i class="mark"></i><h2>${esc(g.n)}</h2><div>${g.army10?act(g.href+'?edition=10#lists','十版军表')+act(g.href+'#lists','十一版军表'):act(g.href+'#lists','写'+(g.word||'军表'))}${act(g.href+'#owned','收藏')}${act(g.href,'查资料')}</div></header>`
+ const top=`<section class="mygame" style="--accent:${g.accent}"><header class="strip g-${g.k}"><i class="mark"></i><h2>${esc(g.n)}</h2><div>${g.army10?act(g.href+'?edition=10#lists','十版军表')+act(g.href+'#lists','十一版军表'):act(g.href+'#lists','写'+(g.word||'军表'))}${act(g.href+'#owned','收藏')}${act(g.href,'查资料')}${act(g.href+'#impact','版本变化')}</div></header>`
  if(g.broken)return top+'<p class="warn6">这个游戏的记录无法读取。请打开它的页面查看，或导入之前的备份。</p></section>'
  if(g.old)return top+`<p>已有 ${g.lists} 份军表、${g.held} 条收藏。<a class="more" href="${esc(g.href)}#lists">打开一次</a>后，这里会显示名称和分数。</p></section>`
  const ownHref=esc(g.href)+(g.own.editionNo===10?'?edition=10':'')+'#owned'
@@ -45,14 +45,16 @@ function draw(){
  if(count)count.innerHTML=sums.map(([n,t])=>`<div><b>${num(n)}</b><small>${t}</small></div>`).join('')||`<small>${have.length?'已有记录':'还没有记录'}</small>`
  if(!me)return
  const [page,game,ref]=location.hash.slice(1).split('/')
- const journals=['purchases','planning','battles','backup'].includes(page)
+ const craft=['assembly','parts','paints','recipes'].includes(page)
+ const journals=craft||['purchases','planning','battles','backup'].includes(page)
  const tabs=[['','军表与收藏'],['workshop','模型工坊'],['planning','备战与愿望单'],['purchases','购买记录'],['battles','对战记录'],['backup','档案备份']]
- me.innerHTML='<a href="index.html">‹ 兵种与规则</a><nav class="archive-nav" aria-label="我的档案">'+tabs.map(([k,t])=>`<a href="#${k}" ${(journals||page==='workshop'?page:'')===k?'aria-current="page"':''}>${t}</a>`).join('')+'</nav>'
+ me.innerHTML='<a href="index.html">‹ 兵种与规则</a><nav class="archive-nav" aria-label="我的档案">'+tabs.map(([k,t])=>`<a href="#${k}" ${(craft?'workshop':journals||page==='workshop'?page:'')===k?'aria-current="page"':''}>${t}</a>`).join('')+'</nav>'
+ if(craft||page==='workshop')me.insertAdjacentHTML('beforeend',studioNav(page))
  if(page==='workshop'){leaveWorkshop=workshopPage(me,all,game,ref);return}
  if(page==='backup')fullArchive(me)
  if(journals)return journalPage(me,all,page,game,ref)
  me.insertAdjacentHTML('beforeend',`<h1>我的</h1><p>${have.length?sums.map(([n,t])=>(t==='个模型'?'收藏 ':'')+num(n)+' '+t).join('　·　')||'已有记录':'还没有军表或收藏。选一个游戏开始。'}</p>${have.map(gameBlock).join('')}
- ${none.length?`<section class="mygame"><h2 class="gamesh">${have.length?'其他游戏':'开始记录'}</h2><div class="nones">${none.map(g=>`<div class="mynone strip g-${g.k}"><i class="mark"></i><h3>${esc(g.n)}</h3><div class="mytools">${act(g.href+'#lists','写军表')}${act(g.href+'#owned','收藏')}</div></div>`).join('')}</div></section>`:''}
+ ${none.length?`<section class="mygame"><h2 class="gamesh">${have.length?'其他游戏':'开始记录'}</h2><div class="nones">${none.map(g=>`<div class="mynone strip g-${g.k}"><i class="mark"></i><h3>${esc(g.n)}</h3><div class="mytools">${act(g.href+'#lists','写军表')}${act(g.href+'#owned','收藏')}${act(g.href+'#tactics','战术试算')}</div></div>`).join('')}</div></section>`:''}
  <p class="hint6">记录和照片保存在当前浏览器。换设备前请到<a class="more" href="#backup">档案备份</a>导出完整档案或连接同步文件。</p>`)
 }
 // Also when the browser returns to this page with its back button.
@@ -68,6 +70,7 @@ document.addEventListener('click',event=>{
 const archiveKey='warhammer.collection.journals.v1'
 function validArchive(data){
  return data?.version===1&&Array.isArray(data.purchases)&&data.purchases.every(validPurchase)
+  &&(data.studio===undefined||studioData.valid(data.studio))
   &&(data.planning===undefined||supplyPlan.valid(data.planning))
   &&new Set(data.purchases.map(p=>p.id)).size===data.purchases.length
   &&Array.isArray(data.battles)&&data.battles.every(validBattle)
@@ -79,9 +82,18 @@ function journalForm(label,body,ok,submit){
   <section>${body}</section><footer><span role="alert"></span><button type="submit" class="act6 solid6">${ok}</button></footer></form>`
  d.querySelector('header button').onclick=()=>d.close()
  const form=d.querySelector('form')
- form.onsubmit=e=>{
+ form.onsubmit=async e=>{
   e.preventDefault()
-  const message=submit(form.elements)
+  const button=form.querySelector('button[type=submit]')
+  if(button.disabled)return
+  let message=submit(form.elements)
+  if(message instanceof Promise){
+   button.disabled=true
+   try{message=await message}
+   catch(error){message=error.message||'未能保存附件，请检查本机可用空间。'}
+   finally{button.disabled=false}
+   if(!d.open)return
+  }
   if(message===true)d.close()
   else d.querySelector('[role=alert]').textContent=message||'未能保存，请查看页面提示。'
  }
@@ -171,6 +183,14 @@ function journalPage(me,all,page,game,ref){
   return true
  })
  if(page==='planning')return planning.page(root,game,ref)
+ if(['assembly','parts','paints','recipes'].includes(page)){
+  leaveWorkshop=studioPage(root,page,game,ref,data,teams,planning,next=>{
+   if(!save({...data,studio:next}))return status.textContent
+   data.studio=next
+   return true
+  })
+  return
+ }
  let link={}
  if(!isBattle&&ref?.startsWith('wish-')){
   const wish=data.planning?.wishes.find(w=>w.game===game&&w.id===ref.slice(5))
@@ -208,7 +228,7 @@ function journalBackup(root,data,save){
   try{
    const item=JSON.parse(await input.text())
    if(item?.app!==archiveKey||!validArchive(item))throw Error('invalid backup')
-   const next={version:1,purchases:item.purchases,battles:item.battles,planning:data.planning}
+   const next={...data,purchases:item.purchases,battles:item.battles}
    preview.innerHTML=`<p>备份「${esc(input.name)}」包含 ${counts(next)}。导入会替换本机的 ${counts(data)}，建议先导出当前记录。</p>
     <div class="tools6"><button class="act6">确认替换记录</button><button class="act6">取消</button></div>`
    const [ok,cancel]=preview.querySelectorAll('button')

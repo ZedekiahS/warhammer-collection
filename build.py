@@ -1,6 +1,7 @@
 """Build a standalone archive from the demo or a trusted, local data directory."""
 import argparse
 import base64
+import hashlib
 import html
 import json
 from pathlib import Path
@@ -24,6 +25,17 @@ def shared_style():
     """Keep the shared backdrop available when a single HTML file is opened offline."""
     image = base64.b64encode((ROOT / "art" / "armoury.webp").read_bytes()).decode()
     return read(ROOT / "style.css").replace("art/armoury.webp", "data:image/webp;base64," + image)
+
+
+def analysis_files(page, sources):
+    """Track the active rules data separately for each edition, even if dates match."""
+    revisions = {key: hashlib.sha256(source.encode()).hexdigest()[:12] for key, source in sources.items()}
+    page = page.replace('<link rel="stylesheet" href="analysis.css">',
+                        "<style>" + read(ROOT / "analysis.css") + "</style>")
+    for name in ("combat", "tactics", "impact"):
+        tag = "const ruleRevisions=" + json.dumps(revisions) + ";\n" if name == "impact" else ""
+        page = page.replace(f'<script src="{name}.js"></script>', "<script>" + tag + read(ROOT / (name + ".js")) + "</script>")
+    return page
 
 
 def attach_roster(data, roster):
@@ -112,6 +124,7 @@ def build(folder=None, portal=None, boxes=False):
         page = page.replace('<body class="demo">', '<body>')
     else:
         media, data = "", read(ROOT / "demo.js")
+    page = analysis_files(page, {"hh": data})
     if portal:
         if boxes:
             page = page.replace('<body', '<body data-boxes', 1)

@@ -515,7 +515,7 @@ function plan(){
  const a=army();spots.clear()
  const issues=warnings(a),row=a.rows.find(r=>r.id===openRow)
  return {word:W.list,name:a.name,count:a.rows.length,meter:meter(a),issues,hint:stockNotice(a)+hint(a),conf:confRows(a),blocks:(mode.board||board)(a),tail:lack(a),opts:()=>row?rowEditor(a,row):confPanel(a),
-  top:unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':'',undo:undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):'',tools:a.rows.length?act('text','导出','save')+(unsaved?'':journalLink('planning','备战清单',G.editionNo===10?'10-'+armies.active:armies.active)+journalLink('battles','开始对战',G.editionNo===10?'10-'+armies.active:armies.active)):''}
+  top:unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':'',undo:undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):'',tools:a.rows.length?act('text','导出','save')+(unsaved?'':jump('tactics/list-'+armies.active,'战术试算','lab')+journalLink('planning','备战清单',G.editionNo===10?'10-'+armies.active:armies.active)+journalLink('battles','开始对战',G.editionNo===10?'10-'+armies.active:armies.active)):''}
 }
 const select=id=>{openRow=+id||0;redraw()}
 const showCard=k=>unitPlate(units.get(k))+unitCard(units.get(k))
@@ -532,7 +532,7 @@ function listsPage(){
  if(other40&&args[0]==='from'&&/^\d+$/.test(args[1]))return previewEdition40(+args[1])
  const xs=brief().lists.filter(l=>!l.none);if(!xs.length)return startPage(army())
  return crumbs([names.lists])+`<div class="inside catalog desk6"><div class="head6"><h1>${names.lists}</h1>${act('new','新建'+W.list,'plus','solid6')}</div>${unsaved?'<p class="warn6">本地保存不可用，离开前请导出备份。</p>':''}<span id="undo6">${undo?.at==='army'?act('undo','撤销 · '+undo.t,'back'):''}</span>
- ${editionBar()}${listsView(xs.map(l=>({...l,hue:hue(armies.lists[l.i].fac)})),W.list)}${backupBox()}</div>`
+ ${editionBar()}${ruleImpact.links(false)}${listsView(xs.map(l=>({...l,hue:hue(armies.lists[l.i].fac)})),W.list)}${backupBox()}</div>`
 }
 const ownSum=rows=>rows.reduce((s,r)=>{
  const kind=supply40(r.u)?.kind
@@ -747,7 +747,11 @@ const brief=()=>({list:W.list,
  own:{items:owned.map(r=>{const u=stockUnit(r);return {card:r.edSource?.raw.u||r.u,name:u.n,fac:facs.get(u.f)?.n||'其他收藏',models:ownSum([r]).models,pts:ownSum([r]).pts,detail:ownInfo(r)}}),
   t:ownText(owned),n:ownSum(owned).models,f:stockFac.map(f=>[f.n,owned.filter(r=>stockUnit(r).f===f.id)]).filter(x=>x[1].length).map(([n,rows])=>[n,ownText(rows)])}})
 // When it cannot be made or stored it is removed, so that the personal page never shows an outdated one.
-function saveBrief(){if(!unsaved)try{localStorage.setItem(mineKey,JSON.stringify(editionBrief40(brief())))}catch{localStorage.removeItem(mineKey)}}
+function saveBrief(){
+ if(unsaved)return
+ try{localStorage.setItem(mineKey,JSON.stringify(editionBrief40(brief())))}catch{localStorage.removeItem(mineKey)}
+ ruleImpact.capture(false)
+}
 // Shown on the home page of the game: the list in work and the collection.
 const mineStrip=()=>{
  const a=army(),s=ownSum(owned)

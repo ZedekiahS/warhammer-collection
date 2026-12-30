@@ -16,7 +16,7 @@ function switchEdition40(no){
  const next=new URL(location.href)
  next.searchParams.set('edition',no)
  const preview=['army','build','opts'].includes(page)&&army().fac
- next.hash=page==='owned'?'owned':preview?'lists/from/'+armies.active:'lists'
+ next.hash=page==='impact'?'impact':page==='owned'?'owned':preview?'lists/from/'+armies.active:'lists'
  location.assign(next)
 }
 // Use source sizes, option names and quantities. Never let the destination's
@@ -161,7 +161,7 @@ function previewEdition40(index){
  const back=`<a class="act6" href="?edition=${other40.editionNo}#army/${index}">返回原军表</a>`
  return desk('lists',`<section class="copy40"><h2>${esc(source.name)} · 切换至${esc(G.edition)}</h2>
  <p class="hint6">按${esc(G.edition)}重新计分并检查编制。另存副本后，可在军表中继续修改。原表与收藏保持不变。</p>
- ${meter(list)}
+ ${meter(list)}${ruleImpact.crossPrice(bank,index,source,total(list))}
  <p>${esc(facs.get(a.fac).n)} · 已带入 ${rows.length} / ${source.rows.length} 支单位</p>
  ${[...notes,...issues].map(t=>`<p class="warn6">${esc(t)}</p>`).join('')}
  <div class="tools6">${act('editioncopy','另存为'+G.edition+'军表','copy','solid6',unsaved||!!source.rows.length&&!rows.length)}${jump('lists','查看本版军表')}${back}</div>

@@ -718,7 +718,7 @@ const kitText=(r,c=scene(r))=>{
  const xs=taken(r,c),assigned=new Map(rankAssign(r,xs).parts.map(({x,ids})=>[x,ids]))
  return [...xs.filter(x=>x.q!=='i'&&x.i.ride!=='foot'&&x.key!=='m:On foot').map(x=>optText(x)+(assigned.has(x)?'（'+(assigned.get(x).join('、')||'无可用模型')+(assigned.get(x).length?' 号':'')+'）':'')),...carried(r,c,xs).map(x=>x.i[0]+(x.n>1?' ×'+x.n:''))].join('、')
 }
-const rankInfo=(a,r)=>[r.to>0?'分遣队':'',{M:'佣兵',A:'盟军'}[r.e]||'',rankProfile(a,r),units.get(r.u).buy.feature||has(units.get(r.u),'C')&&rankModels(r)===1?'':rankModels(r)+' 个模型',kitText(r),rankTowText(a,r),r.note]
+const rankInfo=(a,r)=>[r.to>0?'分遣队':'',{M:'佣兵',A:'盟军'}[r.e]||'',rankProfile(a,r),units.get(r.u).buy.feature||has(units.get(r.u),'C')&&rankModels(r)===1?'':rankModels(r)+' 个模型',kitText(r,sceneIn(a,r)),rankTowText(a,r),r.note]
 function rankFields(a,r){
  const u=units.get(r.u),can=detachable(a,r),hosts_=u.buy.dc||has(u,'D')?a.rows.filter(x=>x!==r&&x.e===r.e&&detachable(a,x)?.ks.includes(u.k)):[]
  return (hosts_.length||r.to>0?field('编成',`<select data-set="to">${has(u,'D')?'':opt(0,'独立单位',r.to)}${r.to>0&&!hosts_.some(x=>x.id===r.to)?opt(r.to,'原单位已移除',r.to):''}${hosts_.map(x=>opt(x.id,`${units.get(x.u).n}的分遣队`+(hosts_.filter(y=>y.u===x.u).length>1?`（${bodies(x)} 人）`:''),r.to)).join('')}</select>`):'')

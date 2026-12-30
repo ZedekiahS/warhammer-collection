@@ -70,6 +70,7 @@ function planningDesk(data,teams,save){
   const lists=teams.filter(t=>t.game===game&&t.field)
   const bought=logs.filter(p=>p.game===game&&p.kit40?.id===box.id).reduce((s,p)=>s+p.qty,0)
   slot.innerHTML=`<div class="pl-flex">${button('wish-kit','加入愿望单')} <a class="more" href="#planning/wishes">查看愿望单 ›</a>
+   <a class="more" href="#assembly/${game}/${encodeURIComponent(box.id)}" target="_blank" rel="noopener">拼装说明 ↗</a>
    ${bought?`<span>已购过 ${num(bought)} 盒</span>`:''}</div><span role="status"></span>
    ${other.length?`<p>其他游戏的同货号清单 · ${esc(other.join('、'))}。请核对拼法、装备和底座。</p>`:''}
    ${lists.length?`<label>对照军表<select data-compare-team>${selector(lists,choice(lastCompare))}</select></label><p data-comparison></p>`:''}`
@@ -395,5 +396,5 @@ function planningDesk(data,teams,save){
   }
   drawList()
  }
- return {page,boxPanel,order}
+ return {page,boxPanel,order,wish}
 }
