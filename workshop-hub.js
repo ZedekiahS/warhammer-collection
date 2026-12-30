@@ -65,6 +65,7 @@ function workshopPage(me,all,game,ref){
      ${games.some(a=>a.k!==g.k)?`<button class="act6" data-associate="${idx}">跨游戏关联</button>`:''}
      ${sku?act('#assembly/'+g.k+'/'+encodeURIComponent(sku),'拼装说明'):''}
      ${act('#recipes/'+g.k+'/'+encodeURIComponent(item.name),'涂装配方')}
+     ${act('#gallery/'+g.k+'/unit-'+encodeURIComponent(item.card),'收录作品')}
      <a class="more" href="${esc(link)}">收藏与照片 ›</a></div></article>`
   }).join('')
   el('[data-wk-list]').innerHTML=list||(rows.length?'<p>没有符合筛选条件的模型。</p>':'<div class="wk-start"><p>还没有制作记录</p><a class="act6 solid6" href="#purchases">购入盒装</a></div>')

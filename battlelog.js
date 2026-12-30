@@ -1,6 +1,7 @@
 // A record is independent of the live army. Results use round points, not
 // the CP balances or the number of cards played.
 function validBattle(b){
+ if(!b||['battleId','campaignId','meetId','friendId'].some(k=>b[k]!==undefined&&!chronicleData.id(b[k])))return false
  const pair=(a,test)=>Array.isArray(a)&&a.length===2&&a.every(test)
  const integer=n=>Number.isInteger(n)&&Math.abs(n)<=999999
  const date=typeof b?.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(b.date)&&new Date(b.date+'T00:00:00Z')
@@ -14,7 +15,7 @@ function validBattle(b){
   &&new Set(cards.map(c=>c.title.trim())).size===cards.length)&&validOps40(b)&&operations.valid(b)&&battleConsole.valid(b)
 }
 
-function showBattles(root,logs,save,teams,link={}){
+function showBattles(root,logs,save,teams,link={},book=chronicleData.empty()){
  let filter='',index=-1,turn=0
  const history=[]
  let typing
@@ -37,7 +38,7 @@ function showBattles(root,logs,save,teams,link={}){
  const sides=['我方','对手'],results={win:'胜',draw:'平',loss:'负'},round=()=>({score:[0,0],cp:[null,null],note:''})
  const game=k=>GAMES.find(g=>g.k===k)
  const score=operations.totals
- const result=b=>{const [x,y]=score(b);return b.override||operations.decision(b)||(x===y?'draw':x>y?'win':'loss')}
+ const result=chronicleData.outcome
  const btn=(k,t,cl='',more='')=>`<button type="button" class="act6 ${cl}" data-battle="${k}" ${more}>${t}</button>`
  const opt=(k,t,on)=>`<option value="${esc(k)}"${on?' selected':''}>${esc(t)}</option>`
  const options=k=>GAMES.map(g=>opt(g.k,g.n,k===g.k)).join('')
@@ -91,13 +92,20 @@ function showBattles(root,logs,save,teams,link={}){
  function editor(preset={}){
   controls.stop()
   const current=logs[index],k=current?.game||game(preset.game)?.k||filter||GAMES[0].k
-  const old=current||{date:today(),name:'',opponent:'',mission:'',decks:[[],[]],rounds:[round()],override:'',done:false}
+  const m=preset.event,c=preset.campaign
+  const locked=preset.edition||current?.campaignId&&book.campaigns.find(x=>x.id===current.campaignId)?.edition||
+   current?.meetId&&book.meets.find(x=>x.id===current.meetId)?.edition
+  const day=m?new Date(m.start):null
+  const old=current||{date:day?new Date(+day-day.getTimezoneOffset()*60000).toISOString().slice(0,10):today(),name:preset.force?.name||'',
+   opponent:m?.rival||'',mission:m?.name||'',battleId:supplyPlan.id(),...c&&{campaignId:c.id},...m&&{meetId:m.id},...m?.friend&&{friendId:m.friend},decks:[[],[]],rounds:[round()],override:'',done:false}
   const text=(key,title,value,extra='')=>field(title,`<input name="${key}" value="${esc(value)}" ${extra}>`)
   const submit=current?'保存修改':'开始对战'
   root.innerHTML=heading(current?'编辑对战':'新建对战',btn('cancel','返回'))+`<form data-bl-edit>
-   <div class="bl-pair">${field('游戏',`<select name="game" ${current?'disabled':''}>${options(k)}</select>`)}
+   <div class="bl-pair">${field('游戏',`<select name="game" ${current||m||c?'disabled':''}>${options(k)}</select>`)}
    ${text('date','对战日期',old.date,'type="date" required')}</div>
+   ${m||c?`<p class="bl-tip">${esc([c?.name,m?.place,m?.format,m?.rules].filter(Boolean).join('　'))}</p>`:''}
    <div data-bl-team></div>
+   ${book.friends.length?field('关联好友',`<select name="friend">${opt('','不关联',!old.friendId)}${book.friends.map(f=>opt(f.id,f.name,f.id===old.friendId)).join('')}</select>`):''}
    <p class="bl-tip" data-bl-roster></p>
    <label hidden class="fc-flag" data-bl-replace><input type="checkbox" name="replaceField"> 更换军表会重新载入场上单位和提醒，清空各轮单位状态，保留比分和任务。确认更换</label>
    <div class="bl-pair">${text('name','我方名称',old.name,'required placeholder="军表或玩家名称"')}${text('opponent','对手名称',old.opponent,'required placeholder="对手或军队名称"')}</div>
@@ -111,6 +119,10 @@ function showBattles(root,logs,save,teams,link={}){
    <div class="bl-actions"><button class="act6 solid6" type="submit">${submit}</button>${btn('cancel','取消')}</div></form>`
   const form=root.querySelector('form'),e=form.elements,preview=form.querySelector('[data-bl-preview]')
   const error=t=>{form.querySelector('[role=alert]').textContent=t}
+  if(e.friend)e.friend.onchange=()=>{
+   const f=book.friends.find(x=>x.id===e.friend.value)
+   if(f)e.opponent.value=f.name
+  }
   const chosen=()=>e.team.value==='keep'?current:e.team.value===''?null:teams[+e.team.value]
   function previewTeam(){
    const team=chosen()
@@ -123,7 +135,7 @@ function showBattles(root,logs,save,teams,link={}){
    e.replaceField.checked=false
   }
   function listTeams(id){
-   const picks=teams.flatMap((t,i)=>t.game===e.game.value?[opt(i,[t.editionNo&&`第 ${t.editionNo} 版`,t.name,t.fac,t.points].filter(Boolean).join(' · '),t.i===id)]:[])
+   const picks=teams.flatMap((t,i)=>t.game===e.game.value&&(!locked||chronicleData.edition(t)===locked)?[opt(i,[t.editionNo&&`第 ${t.editionNo} 版`,t.name,t.fac,t.points].filter(Boolean).join(' · '),t.i===id)]:[])
    form.querySelector('[data-bl-team]').innerHTML=field('我方军表',`<select name="team">${current?opt('keep','保留本场原始记录',true):''}${opt('','手动填写，不关联军表')}${picks.join('')}</select>`)
    if(id!=null&&!chosen())error('原军表已不可用，请重新选择或手动填写。')
    let selectedEdition=chosen()?.editionNo??(chosen()?11:0)
@@ -151,6 +163,7 @@ function showBattles(root,logs,save,teams,link={}){
   }
   listTeams(preset.i)
   const missions=setupMission40(form,current,chosen),ops=operations.setup(form,current,chosen,logs)
+  if(locked&&e.edition40){e.edition40.value=String(locked);e.edition40.disabled=true;missions.sync()}
   deckTools()
   e.deck0.oninput=e.deck1.oninput=deckTools
   e.game.onchange=()=>{e.name.value='';error('');listTeams();missions.sync();ops.sync();deckTools()}
@@ -158,10 +171,12 @@ function showBattles(root,logs,save,teams,link={}){
    ev.preventDefault()
    const team=chosen()
    const b={...structuredClone(old),game:e.game.value,date:e.date.value,name:e.name.value.trim(),opponent:e.opponent.value.trim(),mission:e.mission.value.trim(),
-    editionNo:team?.editionNo,fac:team?.fac||'',points:team?.points||'',text:team?.text||'',decks:[]}
+    editionNo:team?.editionNo||locked||(e.game.value==='40k'?current?.editionNo:undefined),fac:team?.fac||'',points:team?.points||'',text:team?.text||'',decks:[]}
+   if(e.friend){if(e.friend.value)b.friendId=e.friend.value;else delete b.friendId}
    if(!b.name||!b.opponent)return error('请填写双方名称。')
    const issue=missions.apply(b)||ops.apply(b)
    if(issue)return error(issue)
+   if(locked&&chronicleData.edition(b)!==locked)return error('请选择约定的规则版本。')
    if(current?.field&&team!==current&&!e.replaceField.checked)return error('请先确认是否重置场上状态。')
    if(team!==current&&(current?.field||team?.field))battleConsole.attach(b,team?.field)
    if(!b.ops40&&!b.ops)for(let i=0;i<2;i++){
@@ -196,15 +211,23 @@ function showBattles(root,logs,save,teams,link={}){
   const word=operations.turnWord(b),noCP=b.ops&&['hh','tow'].includes(b.game),progress=operations.progress(b)
   const panel=i=>`<section class="bl-side"><h3>${sides[i]}</h3>${(noCP?['score']:['score','cp']).map(k=>b.done?`<div class="bl-final"><span>${k==='score'?(b.ops?'额外分 / 修正':'本回合得分'):'回合末 CP'}</span><b>${r[k][i]??'—'}</b></div>`:counter(r,i,k)).join('')}</section>`
   const summary=b.done?`<span class="bl-${result(b)}">我方${{win:'获胜',draw:'平局',loss:'落败'}[result(b)]}</span> · ${b.override?'手动判定':operations.judge(b)+operations.endLabel(b)}`:'进行中 · 第 '+b.rounds.length+' '+word
+  const extra=[
+   b.campaignId&&book.campaigns.some(c=>c.id===b.campaignId)&&act('#campaigns/'+b.game+'/'+b.campaignId,'返回战役'),
+   b.meetId&&book.meets.some(m=>m.id===b.meetId)&&act('#events/'+b.game+'/'+b.meetId,'查看约战'),
+   snapshot(b)
+  ].filter(Boolean)
+  const related=extra.length?'<div class="bl-related">'+extra.join('')+'</div>':''
   root.innerHTML=heading(b.done?'对战战报':'战场计分',bar)
    +`<div class="bl-banner strip g-${b.game}"><div class="bl-caption"><i class="mark" aria-hidden="true"></i><div>${gameLabel(b)}<h3>${esc(b.mission||livePack40(b)?.title||'未填写任务')}</h3></div></div>
     <div class="bl-score"><b>${esc(b.name)}</b><strong data-total>${totals(b)}</strong><b>${esc(b.opponent)}</b></div>
     <div class="bl-verdict">${summary}</div></div>
-    ${snapshot(b)}
+    ${b.done?`<div class="bl-actions">${btn('chronicle','记入战役')}${btn('post','分享战报')}</div>`:''}
+    ${b.done?related:''}
     <div class="bl-rounds" aria-label="计分回合">${b.rounds.map((x,j)=>btn('round/'+j,`第 ${j+1} ${word} <span data-round="${j}">${operations.points(b,j).join(' − ')}</span>`,j===turn?'bl-active':'',`aria-pressed="${j===turn}"`)).join('')}
     ${b.done||b.ops&&(!operations.live(b)||b.rounds.length>=operations.cap(b))||!b.ops&&!progress.next?'':btn('next',b.ops40?'＋ 新战斗轮':b.ops?'＋ 新'+word:'＋ 新回合','',progress.next?'':'hidden')}</div>
     <section class="fc-desk" data-console aria-label="对战控制台"></section>
     <div class="bl-pair">${panel(0)}${panel(1)}</div>
+    ${b.done?'':related}
     ${b.done?'':`<p class="bl-tip">${b.ops?'下方任务分自动累加。此处只填修正分或额外奖励。'+(noCP?'':b.game==='kt'?'CP 初始为 2，之后沿用上轮余额，增减手动记录。':'每轮单独记录 CP。'):'得分按回合累加。CP 只记录余额，可留空。新回合沿用上回合余额，不自动增减。'}<span role="status"></span></p>`}
     ${b.done?(r.note?'<p class="bl-notes">'+esc(r.note)+'</p>':''):field('第 '+(turn+1)+' '+word+'笔记',`<textarea rows="2" placeholder="目标、判定或关键行动" data-value="note">${esc(r.note)}</textarea>`)}
     ${b.ops?operations.board(b,turn):b.ops40?missionBoard40(b,turn,btn):hasCards?'<h3>自定义任务牌</h3><p class="bl-tip">'+(!b.done&&!latest?'牌堆显示整场当前状态。切到最新回合可抽牌和处理手牌。':'完成和弃置只作记录，分数由双方填写。')+'</p><div class="bl-pair">'+hand(b,0)+hand(b,1)+'</div>':''}
@@ -276,6 +299,17 @@ function showBattles(root,logs,save,teams,link={}){
    return editRound(el)
   }
   const b=structuredClone(logs[index])
+  if((action==='chronicle'||action==='post')&&b.done){
+   if(!b.battleId){
+    b.battleId=supplyPlan.id()
+    if(!store(b,'关联战报'))return
+   }
+   const linked=book.entries.find(x=>x.report?.id===b.battleId)
+   const c=book.campaigns.find(v=>v.id===(linked?.campaign||b.campaignId)&&chronicleData.compatible(v,b))
+   const dest=c?c.id+(linked?'':'/report-'+b.battleId):'report-'+b.battleId
+   location.hash=action==='post'?'#community/'+b.game+'/report-'+b.battleId:'#campaigns/'+b.game+'/'+dest
+   return
+  }
   if(action==='finish'){
    b.override=dialog.querySelector('select').value;b.done=true;dialog.close()
    if(b.clock?.running>=0)battleConsole.switchClock(b,-1)
@@ -310,7 +344,8 @@ function showBattles(root,logs,save,teams,link={}){
    desk()
   }
  }
- if(link.game)editor(link)
+ if(link.open!=null){index=link.open;turn=logs[index].rounds.length-1;desk()}
+ else if(link.game)editor(link)
  else home()
  return controls.stop
 }

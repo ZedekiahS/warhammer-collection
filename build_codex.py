@@ -588,11 +588,11 @@ def shell(title, body, stats, art, journals=None):
         scripts = f"<script>const JOURNALS={local}</script>"
         scripts += "<script>" + read("field-guide.js") + "</script>"
         scripts += "<script>" + read("missions10.js") + "</script>"
-        for name in ("boxes40", "purchases", "missions40", "operations", "battlelog", "workshop", "archive", "field-console", "studio"):
+        for name in ("boxes40", "purchases", "missions40", "operations", "battlelog", "workshop", "archive", "field-console", "studio", "chronicle"):
             css += "\n" + read(name + ".css")
             scripts += "<script>" + read(name + ".js") + "</script>"
         css += "\n" + read("planning.css")
-        for name in ("workshop-hub", "planning-core", "planning", "impact"):
+        for name in ("workshop-hub", "planning-core", "planning", "impact", "chronicle-core", "worlds", "club-core", "club"):
             scripts += "<script>" + read(name + ".js") + "</script>"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -635,7 +635,7 @@ def portal(stats, art):
         cards.append(f'<a class="game g-{key}" {style} href="{html.escape(info["href"])}"><div>{inner}</div></a>' if info
                      else f'<div class="game wait g-{key}" {style}><div>{inner}</div></div>')
     return shell("战锤档案馆", f"""<header class="mast"><h1>战锤档案馆</h1><a class="mycard" href="me.html"><h2>我的</h2><div id="mycount"></div></a></header>
-<nav class="archive-nav" aria-label="档案"><a aria-current="page" href="index.html">兵种与规则</a><a href="me.html">军表与收藏</a><a href="me.html#workshop">模型工坊</a><a href="me.html#planning">备战与愿望单</a><a href="me.html#purchases">购买记录</a><a href="me.html#battles">对战记录</a><a href="me.html#backup">档案备份</a></nav>
+<nav class="archive-nav" aria-label="档案"><a aria-current="page" href="index.html">兵种与规则</a><a href="me.html">军表与收藏</a><a href="me.html#workshop">模型工坊</a><a href="me.html#planning">备战与愿望单</a><a href="me.html#purchases">购买记录</a><a href="me.html#battles">对战记录</a><a href="me.html#forces">军团史册</a><a href="me.html#events">约战与好友</a><a href="me.html#backup">档案备份</a></nav>
 <nav class="games" aria-label="游戏">{''.join(cards)}</nav>""", stats, art)
 
 

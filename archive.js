@@ -37,7 +37,7 @@ const archiveFiles=(()=>{
    })
    check(data[k]!==null)
   }
-  if(data[archiveKey]!==undefined)check(validArchive(data[archiveKey]),'购买或对战记录格式无效。')
+  if(data[archiveKey]!==undefined)check(validArchive(data[archiveKey]),'个人记录格式无效。')
   const stats=GAMES.map(g=>{
    const own=data[g.own]??[],m=data[g.mine],hh=g.k==='hh'
    check(Array.isArray(own)&&own.every((r,i)=>number(r?.n)&&r.n>0&&
@@ -64,8 +64,9 @@ const archiveFiles=(()=>{
    return {game:g.k,models:m?.own?.n??(own.length?null:0),lots:own.length,lists,stars,
     links:own.reduce((s,r)=>s+(r.craft?.links.length||0),0)}
   })
-  const plan=data[archiveKey]?.planning,studio=data[archiveKey]?.studio
+  const plan=data[archiveKey]?.planning,studio=data[archiveKey]?.studio,book=data[archiveKey]?.chronicle
   return {stats,purchases:data[archiveKey]?.purchases.length||0,battles:data[archiveKey]?.battles.length||0,
+   chronicle:book&&[book.forces.length,book.campaigns.length,book.entries.length,book.works.length,book.notes.length,book.friends.length,book.meets.length,book.posts.length],
    studio:studio&&[studio.manuals.length,studio.parts.length,studio.paints.length,studio.recipes.length],
    wishes:plan?.wishes.length||0,trips:plan?.trips.length||0}
  }
@@ -120,7 +121,10 @@ const archiveFiles=(()=>{
  // Manuals and recipe images are immutable. Their hashes travel in the journal.
  // Referenced files follow the photo payload, so older archives require no migration.
  const attachment=hash=>state(['studio',hash])
- const references=values=>studioData.files(JSON.parse(values[archiveKey])?.studio)
+ const references=values=>{
+  const data=JSON.parse(values[archiveKey])
+  return new Map([...studioData.files(data?.studio),...chronicleData.files(data?.chronicle)])
+ }
  async function checkFile(blob,photo){
   check(blob instanceof Blob&&blob.size>0&&blob.size<=32*1024*1024,'附件须在 32 MB 以内。')
   if(!photo&&blob.type==='application/pdf'){
@@ -148,7 +152,7 @@ const archiveFiles=(()=>{
   const documents=[]
   for(const [hash,type] of references(values)){
    const blob=await attachment(hash)
-   check(blob?.type===type&&await digest(blob)===hash,'工坊附件缺失或损坏，请重新选择文件。')
+   check(blob?.type===type&&await digest(blob)===hash,'档案附件缺失或损坏，请重新选择文件。')
    documents.push({hash,type,size:blob.size})
    blobs.push(blob)
   }
@@ -187,12 +191,12 @@ const archiveFiles=(()=>{
    offset+=p.size
   }
   const required=references(values),documents=manifest.documents??[]
-  check(Array.isArray(documents)&&documents.length===required.size,'工坊附件数量不符。')
+  check(Array.isArray(documents)&&documents.length===required.size,'档案附件数量不符。')
   for(const p of documents){
-   check(p&&required.has(p.hash)&&required.get(p.hash)===p.type&&number(p.size)&&offset+p.size<=file.size,'工坊附件目录无效。')
+   check(p&&required.has(p.hash)&&required.get(p.hash)===p.type&&number(p.size)&&offset+p.size<=file.size,'档案附件目录无效。')
    const blob=file.slice(offset,offset+p.size,p.type)
    await checkFile(blob,false)
-   check(await digest(blob)===p.hash,'工坊附件校验失败。')
+   check(await digest(blob)===p.hash,'档案附件校验失败。')
    required.delete(p.hash)
    blobs.push(blob)
    offset+=p.size
@@ -288,7 +292,7 @@ const archiveFiles=(()=>{
   check(saved.stamp===current.stamp,'写入后未能核对同步文件，请保留本机备份。')
   await state('sync',{handle,stamp:current.stamp})
  }
- return {snapshot,pack,unpack,restore,state,download,errorText,authorize,publish,portraits,storeFile,attachment}
+ return {snapshot,pack,unpack,restore,state,download,errorText,authorize,publish,portraits,pictures,storeFile,attachment}
 })()
 
 function fullArchive(me){
@@ -297,7 +301,7 @@ function fullArchive(me){
  box.className='archive-all'
  const picker=!!(window.showOpenFilePicker&&window.showSaveFilePicker)
  box.innerHTML=`<h1>档案备份</h1><div class="archive-title"><div><h2>完整档案</h2>
-  <p>收藏与制作进度、跨游戏关联、拼装说明和附件、零件、颜料与配方、军表与版本对照、愿望单、报价与预算、装箱清单、购买、对战、星标、浏览记录、偏好设置和个人照片。</p>
+  <p>收藏与制作进度、跨游戏关联、拼装说明和附件、零件、颜料与配方、军表与版本对照、愿望单、报价与预算、装箱清单、购买、对战、星标、浏览记录、偏好设置、个人照片、军团史册、作品照片、好友、约战和分享墙。</p>
   <p>${GAMES.some(g=>g.army10)?'40K 十版和十一版的军表分别保留，实物与照片共用。':''}规则库和商品图不用重复备份。</p></div>
   <div class="archive-buttons"><button class="act6 solid6" data-full-out>导出完整档案</button>
    <button class="act6" data-full-in>导入完整档案</button><input hidden type="file" accept=".whpack,application/octet-stream" data-full-file></div></div>
@@ -322,11 +326,18 @@ function fullArchive(me){
  let busy=false,paired,undo
  function report(s){
   const {stats,purchases,battles}=s.summary
-  const photos=s.manifest.photos,mb=s.blobs.reduce((n,b)=>n+b.size,0)/1048576
+  const photos=s.manifest.photos,documents=s.manifest.documents||[],mb=s.blobs.reduce((n,b)=>n+b.size,0)/1048576
+  const images=documents.filter(f=>f.type.startsWith('image/')).length
+  const row=(label,items)=>`<div><b>${label}</b><span>${items.join('　')}</span></div>`
   return `<div class="archive-tally">${stats.map(x=>`<div class="g-${x.game}"><i class="mark" aria-hidden="true"></i>
     <span>${esc(kitLabel(x.game))}</span><b>${x.models==null?num(x.lots)+' 批':num(x.models)+' 个模型'}</b>
     <span>${num(x.lists)} 份军表</span><span>${num(x.stars)} 个星标</span><span>${num(x.links)} 个关联</span></div>`).join('')}</div>
-   <p>${num(purchases)} 笔购买　${num(s.summary.wishes)} 项愿望　${num(s.summary.trips)} 份清单　${num(battles)} 场对战　${num(photos.length)} 张照片${s.summary.studio?'　'+s.summary.studio.map((n,i)=>num(n)+[' 份说明',' 项零件',' 种颜料',' 份配方'][i]).join('　')+'　'+num(s.manifest.documents?.length||0)+' 个附件':''}${s.blobs.length?' · '+mb.toFixed(1)+' MB':''}</p>`
+   <div class="archive-included">
+    ${row('个人记录',[num(purchases)+' 笔购买',num(s.summary.wishes)+' 项愿望',num(s.summary.trips)+' 份清单',num(battles)+' 场对战'])}
+    ${s.summary.studio?row('模型工坊',s.summary.studio.map((n,i)=>num(n)+[' 份说明',' 项零件',' 种颜料',' 份配方'][i])):''}
+    ${s.summary.chronicle?row('史册与约战',s.summary.chronicle.map((n,i)=>num(n)+[' 支军团',' 场战役',' 个章节',' 件作品',' 篇故事',' 位好友',' 场约战',' 条分享或评论'][i])):''}
+    ${row('照片与附件',[num(photos.length)+' 张单位与进度照',num(images)+' 张附件图片',num(documents.length-images)+' 份 PDF',...(s.blobs.length?[mb.toFixed(1)+' MB']:[])])}
+   </div>${images?'<p class="hint6">作品、徽章、分享和工坊中的图片按附件保存。同一张附件图片只备份一次。</p>':''}`
  }
  function say(t,error=false){
   status.textContent=t
@@ -394,7 +405,7 @@ function fullArchive(me){
    if(handle&&(await api.unpack(await handle.getFile())).stamp!==incoming.stamp)throw Error('预览后同步文件发生变化，请重新检查。')
    await api.restore(incoming,current)
    if(handle)await api.state('sync',{handle,stamp:incoming.stamp})
-   afterRestore('已恢复完整档案，含 '+num(incoming.manifest.photos.length)+' 张照片、'+num(incoming.manifest.documents?.length||0)+' 个工坊附件。')
+   afterRestore('已恢复完整档案，含 '+num(incoming.manifest.photos.length)+' 张照片、'+num(incoming.manifest.documents?.length||0)+' 个档案附件。')
   })
   if(push)btn('push').onclick=()=>action('正在核对并写入…',async()=>{
    await api.publish(handle,current,incoming)
@@ -405,7 +416,7 @@ function fullArchive(me){
  btn('full-out').onclick=()=>action('正在校验并打包…',async()=>{
   const s=await api.snapshot()
   api.download(await api.pack(s))
-  say('已生成完整档案，含 '+num(s.manifest.photos.length)+' 张照片、'+num(s.manifest.documents?.length||0)+' 个工坊附件。')
+  say('已生成完整档案，含 '+num(s.manifest.photos.length)+' 张照片、'+num(s.manifest.documents?.length||0)+' 个档案附件。')
  })
  btn('full-in').onclick=()=>file.click()
  file.onchange=()=>{

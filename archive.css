@@ -27,3 +27,13 @@
  .archive-preview{padding-inline:9px}
  .archive-buttons .act6{padding:8px 11px;font-size:14px}
 }
+.archive-included,.archive-tally{background:#110f0d96;padding:6px 14px;border:1px solid var(--hair)}
+.archive-included>div{display:grid;grid-template-columns:7em minmax(0,1fr);padding:6px 0;font:15px/1.7 var(--sans);color:var(--word)}
+.archive-included b{color:var(--gold);font-family:var(--serif)}
+.archive-included span{text-wrap:pretty}
+.archive-tally>div:last-child{border-bottom:0}
+@media(max-width:600px){
+ .archive-tally{padding:4px 8px}
+ .archive-included>div{grid-template-columns:1fr}
+ .archive-included>div+div{border-top:1px solid var(--hair)}
+}

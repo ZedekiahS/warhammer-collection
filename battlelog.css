@@ -88,3 +88,37 @@
  .battlelog .bl-count .act6{font-size:18px}
  .battlelog .bl-score strong{font-size:23px}
 }
+/* A live game needs room for the scoring buttons, even on a narrow table phone. */
+#me .bl-menu{display:none}
+.battlelog .bl-related{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
+.battlelog .bl-related details{flex:1 1 215px}
+.battlelog .bl-related details[open]{flex-basis:100%}
+.battlelog:has(.fc-desk) .bl-banner{padding-block:12px}
+.battlelog:has(.fc-desk) .bl-score{padding:3px 0}
+.battlelog:has(.fc-desk) .bl-rounds{margin:10px 0}
+.battlelog .bl-rounds+.fc-desk{margin:8px 0 12px}
+.battlelog .bl-caption>div{min-width:0}
+@media(max-width:760px){
+ .portal:has(.fc-desk){padding-top:8px}
+ #me:has(.fc-desk) .bl-menu{display:inline-flex;float:right;min-height:40px}
+ #me:has(.fc-desk) .bl-menu:after{content:'▾'}
+ #me:has(.fc-desk) .bl-menu[aria-expanded=true]:after{content:'▴'}
+ #me:has(.fc-desk) .bl-menu[aria-expanded=false]+.archive-nav{display:none}
+ #me .battlelog:has(.fc-desk){margin-top:8px;clear:both}
+ .battlelog:has(.fc-desk)>.bl-bar{gap:8px;margin-bottom:8px}
+ #me .battlelog:has(.fc-desk)>.bl-bar h1{font-size:19px;letter-spacing:0}
+ .battlelog:has(.fc-desk) .bl-bar .bl-actions{flex:1;justify-content:flex-end;gap:6px}
+ .battlelog:has(.fc-desk) .bl-bar .act6{padding-inline:8px}
+ .battlelog:has(.fc-desk) .bl-banner{padding:10px 12px}
+ .battlelog:has(.fc-desk) .bl-caption h3{font-size:18px}
+ .battlelog:has(.fc-desk) .bl-caption .mark{width:36px;height:36px}
+ .battlelog:has(.fc-desk) .bl-caption{gap:8px}
+ .battlelog:has(.fc-desk) .bl-score b{font-size:16px}
+ .battlelog:has(.fc-desk) .bl-rounds .act6{min-width:78px;padding:5px 8px}
+ .battlelog .bl-side .bl-count{padding:6px 0}
+ .battlelog .bl-side h3{margin-bottom:0}
+}
+@media(max-width:435px){
+ #me .battlelog:has(.fc-desk)>.bl-bar h1{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ .battlelog:has(.fc-desk)>.bl-bar .act6{flex:1;justify-content:center}
+}
